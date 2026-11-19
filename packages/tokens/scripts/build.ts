@@ -1,35 +1,52 @@
 /**
- * Token pipeline, run once per colour mode (light, dark):
- *   sources/<theme>/base.tokens.json + <mode>.tokens.json (vendor vocabulary, DTCG)
- *     → adapter → build/canonical/<theme>.<mode>.tokens.json (canonical DTCG, validated)
- *     → Style Dictionary → dist/css/<theme>.<mode>.css + dist/json/themes/<theme>.<mode>.json
- *   tenants/<tenant>/<mode>.tokens.json (partial canonical DTCG)
- *     → Style Dictionary → dist/css/tenant-<tenant>.<mode>.css + dist/json/tenants/<tenant>.<mode>.json
+ * Static design-system build (presets + fixture tenants), in the frozen format.
+ *
+ *   sources/<preset>/base.tokens.json + <mode>.tokens.json   vendor vocabulary, DTCG
+ *     → adapter map → derive rules → complete canonical set per mode
+ *   tenants/<tenant>/<mode>.tokens.json                      partial canonical overrides
+ *     → compiled over every preset → design system `<tenant>--<preset>`
+ *
+ * Each design system is published through the DesignSystemStore into
+ * dist/ds/<id>/<version>/{tokens.css,tokens.json,manifest.json} (+ current.json).
+ * Style Dictionary formats the CSS in memory (no temp files).
+ * Also emitted: dist/css/all.css (every system, for no-flash boot) and
+ * dist/systems.json (the built-in catalog imported by `@ds/tokens`).
  */
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import StyleDictionary from 'style-dictionary';
-import { colorModes } from '../src/canonical.ts';
+import type { DesignTokens } from 'style-dictionary/types';
 import {
+  canonicalTokenNames,
+  canonicalVersion,
+  colorModes,
+  type CanonicalTokenMap,
+  type CanonicalTokenName,
+  type ColorMode,
+} from '../src/canonical.ts';
+import { deriveMissing } from '../src/derive.ts';
+import { FsDesignSystemStore } from '../src/store-fs.ts';
+import { fixtureSystemId, systemSelector, systemWithoutModeSelector, type DesignSystem, type TokenOrigin } from '../src/system.ts';
+import {
+  assertCompleteCanonical,
   assertPartialCanonical,
   canonicalToDtcg,
   flattenDtcg,
   mergeDtcg,
+  orderCanonical,
   tenantSources,
   themeSources,
   type DtcgTree,
 } from '../src/adapters/index.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const buildDir = join(root, 'build');
 const distDir = join(root, 'dist');
+const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { version: string };
 
 const readJson = async (rel: string) => JSON.parse(await readFile(join(root, rel), 'utf8')) as DtcgTree;
-const writeJson = async (abs: string, data: unknown) => {
-  await mkdir(dirname(abs), { recursive: true });
-  await writeFile(abs, `${JSON.stringify(data, null, 2)}\n`);
-};
+const flatStrings = (tree: DtcgTree) =>
+  Object.fromEntries(Object.entries(flattenDtcg(tree)).map(([k, v]) => [k, String(v)]));
 
 // Canonical names map 1:1 to CSS vars: color.brand.background → --ds-color-brand-background
 StyleDictionary.registerTransform({
@@ -38,87 +55,130 @@ StyleDictionary.registerTransform({
   transform: (token) => `ds-${token.path.join('-')}`,
 });
 
-// Flat { 'color.brand.background': '#0F6CBD' } consumed by the runtime engine and inspector.
-StyleDictionary.registerFormat({
-  name: 'json/canonical-flat',
-  format: ({ dictionary }) => {
-    const flat: Record<string, string> = {};
-    for (const token of dictionary.allTokens) {
-      flat[token.path.join('.')] = String(token.$value ?? token.value);
-    }
-    return `${JSON.stringify(flat, null, 2)}\n`;
-  },
-});
-
-async function runStyleDictionary(sourceFile: string, cssFile: string, jsonFile: string, selector: string) {
+async function formatCss(tokens: CanonicalTokenMap, selector: string): Promise<string> {
   const sd = new StyleDictionary({
-    source: [sourceFile],
+    tokens: canonicalToDtcg(tokens, { descriptions: false }) as DesignTokens,
     usesDtcg: true,
     log: { verbosity: 'silent', warnings: 'disabled' },
     platforms: {
       css: {
         transforms: ['name/ds-canonical'],
-        buildPath: `${join(distDir, 'css')}/`,
-        files: [{ destination: cssFile, format: 'css/variables', options: { selector, outputReferences: false } }],
-      },
-      json: {
-        transforms: ['name/ds-canonical'],
-        buildPath: `${join(distDir, 'json')}/`,
-        files: [{ destination: jsonFile, format: 'json/canonical-flat' }],
+        files: [{ destination: 'tokens.css', format: 'css/variables', options: { selector, outputReferences: false, showFileHeader: false } }],
       },
     },
   });
-  await sd.buildAllPlatforms();
+  const [file] = await sd.formatPlatform('css');
+  return String(file.output);
+}
+
+/**
+ * Precedence: authored > base (the `extends` preset) > derived. Derive rules only fill
+ * tokens that neither the system nor its base provides, so authoring one token never
+ * silently rewrites a value the base set deliberately (e.g. Fluent's radius.surface).
+ * Presets have no base: every value is authored by the vendor source or derived.
+ */
+function compileMode(authored: Record<string, string>, base: CanonicalTokenMap | undefined, label: string) {
+  assertPartialCanonical(authored, label);
+  const { tokens: merged, derived } = deriveMissing({ ...base, ...authored });
+  const tokens = orderCanonical(merged as Record<string, string>);
+  assertCompleteCanonical(tokens, label);
+  const derivedSet = new Set<string>(derived);
+  const origins = Object.fromEntries(
+    canonicalTokenNames.map((n): [CanonicalTokenName, TokenOrigin] => [
+      n,
+      n in authored ? 'authored' : derivedSet.has(n) ? 'derived' : 'base',
+    ]),
+  ) as Record<CanonicalTokenName, TokenOrigin>;
+  return { tokens, origins };
+}
+
+async function artifactsFor(system: DesignSystem) {
+  const { id } = system.manifest;
+  const noMode = systemWithoutModeSelector(id);
+  const { light, dark } = system.tokens;
+  // Light also covers an element with no data-ds-mode (OS light, or no JS); the platform
+  // default also paints :root so an unattributed page is still themed.
+  const lightSelector = [...(id === 'default' ? [':root'] : []), systemSelector(id, 'light'), noMode].join(', ');
+  const css = [
+    await formatCss(light, lightSelector),
+    await formatCss(dark, systemSelector(id, 'dark')),
+    `@media (prefers-color-scheme: dark) {\n${await formatCss(dark, noMode)}}\n`,
+  ];
+  return {
+    'tokens.css': css.join('\n'),
+    'tokens.json': `${JSON.stringify(system.tokens, null, 2)}\n`,
+    'manifest.json': `${JSON.stringify(system.manifest, null, 2)}\n`,
+  };
 }
 
 async function main() {
-  await rm(buildDir, { recursive: true, force: true });
+  await rm(join(root, 'build'), { recursive: true, force: true });
   await rm(distDir, { recursive: true, force: true });
+  const store = new FsDesignSystemStore(join(distDir, 'ds'));
+  const systems: DesignSystem[] = [];
 
-  for (const { id, dir, adapter } of themeSources) {
-    const base = await readJson(`${dir}/base.tokens.json`);
-    for (const mode of colorModes) {
-      const canonical = adapter(mergeDtcg(base, await readJson(`${dir}/${mode}.tokens.json`)));
-      const canonicalFile = join(buildDir, 'canonical', `${id}.${mode}.tokens.json`);
-      await writeJson(canonicalFile, canonicalToDtcg(canonical));
-      const scoped = `[data-ds-theme="${id}"][data-ds-mode="${mode}"]`;
-      const selector = id === 'default' && mode === 'light' ? `:root, ${scoped}` : scoped;
-      await runStyleDictionary(canonicalFile, `${id}.${mode}.css`, `themes/${id}.${mode}.json`, selector);
-      console.log(`theme  ${`${id}.${mode}`.padEnd(16)} ${Object.keys(canonical).length} canonical tokens`);
+  const modeRecord = <T>(make: (mode: ColorMode) => T) =>
+    Object.fromEntries(colorModes.map((m) => [m, make(m)])) as Record<ColorMode, T>;
+
+  const presets = new Map<string, DesignSystem>();
+  for (const preset of themeSources) {
+    const base = await readJson(`${preset.dir}/base.tokens.json`);
+    const modes = await Promise.all(
+      colorModes.map(async (mode) =>
+        compileMode(preset.map(mergeDtcg(base, await readJson(`${preset.dir}/${mode}.tokens.json`))), undefined, `${preset.id}.${mode}`),
+      ),
+    );
+    const byMode = modeRecord((m) => modes[colorModes.indexOf(m)]);
+    const system: DesignSystem = {
+      manifest: {
+        id: preset.id,
+        label: preset.label,
+        version,
+        canonicalVersion,
+        modes: [...colorModes],
+        origins: modeRecord((m) => byMode[m].origins),
+      },
+      tokens: modeRecord((m) => byMode[m].tokens as CanonicalTokenMap),
+    };
+    presets.set(preset.id, system);
+    systems.push(system);
+  }
+
+  for (const tenant of tenantSources) {
+    const overrides = modeRecord(() => ({}) as Record<string, string>);
+    for (const mode of colorModes) Object.assign(overrides[mode], flatStrings(await readJson(`${tenant.dir}/${mode}.tokens.json`)));
+    if (Object.values(overrides).every((o) => Object.keys(o).length === 0)) continue; // platform = the presets themselves
+    for (const preset of presets.values()) {
+      const id = fixtureSystemId(tenant.id, preset.manifest.id);
+      const byMode = modeRecord((m) => compileMode(overrides[m], preset.tokens[m], `${id}.${m}`));
+      systems.push({
+        manifest: {
+          id,
+          label: `${tenant.name} on ${preset.manifest.label}`,
+          version,
+          canonicalVersion,
+          extends: preset.manifest.id,
+          modes: [...colorModes],
+          origins: modeRecord((m) => byMode[m].origins),
+        },
+        tokens: modeRecord((m) => byMode[m].tokens as CanonicalTokenMap),
+      });
     }
   }
 
-  for (const { id, dir } of tenantSources) {
-    for (const mode of colorModes) {
-      const tree = await readJson(`${dir}/${mode}.tokens.json`);
-      const flat = Object.fromEntries(Object.entries(flattenDtcg(tree)).map(([k, v]) => [k, String(v)]));
-      assertPartialCanonical(flat, `tenant ${id}.${mode}`);
-      const canonicalFile = join(buildDir, 'tenants', `${id}.${mode}.tokens.json`);
-      await writeJson(canonicalFile, canonicalToDtcg(flat));
-      const name = `${id}.${mode}`;
-      if (Object.keys(flat).length === 0) {
-        // Style Dictionary has nothing to emit for an empty tenant; write empty outputs directly.
-        await writeJson(join(distDir, 'json', 'tenants', `${name}.json`), {});
-        await mkdir(join(distDir, 'css'), { recursive: true });
-        await writeFile(join(distDir, 'css', `tenant-${name}.css`), `/* tenant ${name}: no overrides */\n`);
-      } else {
-        const selector = `[data-ds-tenant="${id}"][data-ds-mode="${mode}"]`;
-        await runStyleDictionary(canonicalFile, `tenant-${name}.css`, `tenants/${name}.json`, selector);
-      }
-      console.log(`tenant ${name.padEnd(16)} ${Object.keys(flat).length} overrides`);
-    }
+  const allCss: string[] = [];
+  for (const system of systems) {
+    const artifacts = await artifactsFor(system);
+    await store.publishVersion(system.manifest.id, version, artifacts);
+    await store.setCurrent(system.manifest.id, version);
+    allCss.push(artifacts['tokens.css']);
+    console.log(`system ${system.manifest.id.padEnd(20)} ${canonicalTokenNames.length} tokens × ${colorModes.length} modes`);
   }
 
-  // all.css: every theme × mode, then tenants (same selector specificity, so tenants
-  // win by source order). Lets an app paint the right tokens from data-ds-* attributes
-  // set by a pre-paint script, before the runtime engine boots.
-  const cssFiles = [
-    ...themeSources.flatMap(({ id }) => colorModes.map((m) => `${id}.${m}.css`)),
-    ...tenantSources.flatMap(({ id }) => colorModes.map((m) => `tenant-${id}.${m}.css`)),
-  ];
-  const parts = await Promise.all(cssFiles.map((f) => readFile(join(distDir, 'css', f), 'utf8')));
-  await writeFile(join(distDir, 'css', 'all.css'), parts.join('\n'));
-  console.log(`css    all.css          ${cssFiles.length} files bundled`);
+  await mkdir(join(distDir, 'css'), { recursive: true });
+  await writeFile(join(distDir, 'css', 'all.css'), allCss.join('\n'));
+  await writeFile(join(distDir, 'systems.json'), `${JSON.stringify({ canonicalVersion, systems }, null, 2)}\n`);
+  console.log(`css    all.css              ${systems.length} design systems bundled`);
 }
 
 main().catch((err) => {

@@ -1,3 +1,4 @@
+/** React bindings for the token engine (`@ds/engine/react`). */
 import {
   createContext,
   useCallback,
@@ -7,145 +8,110 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import {
   colorModeList,
-  colorModePreferences,
-  tenantIds,
-  tenantList,
-  themeIds,
-  themeList,
   type CanonicalTokenMap,
   type ColorMode,
   type ColorModeMeta,
   type ColorModePreference,
-  type TenantId,
-  type TenantMeta,
-  type ThemeId,
-  type ThemeMeta,
+  type DesignSystem,
 } from '@ds/tokens';
-import { applyTokens, resolveTokens } from './resolve';
+import {
+  applySelection,
+  applyTokens,
+  getSystemMode,
+  readSelection,
+  resolveMode,
+  resolveTokens,
+  watchSystemMode,
+  writeSelection,
+} from './core';
 
 export interface DesignSystemContextValue {
-  theme: ThemeId;
-  tenant: TenantId;
+  /** The selected design system (data: manifest + tokens). */
+  system: DesignSystem;
   /** The mode actually rendered (system preference resolved). */
   mode: ColorMode;
   /** What the user chose: light, dark or system. */
   modePreference: ColorModePreference;
-  setTheme: (theme: ThemeId) => void;
-  setTenant: (tenant: TenantId) => void;
+  setSystem: (id: string) => void;
   setModePreference: (mode: ColorModePreference) => void;
-  /** Currently resolved canonical tokens. */
+  /** Resolved canonical tokens for the current system and mode. */
   tokens: CanonicalTokenMap;
-  themes: ThemeMeta[];
-  tenants: TenantMeta[];
+  systems: DesignSystem[];
   modes: ColorModeMeta[];
 }
 
 const DesignSystemContext = createContext<DesignSystemContextValue | null>(null);
 
 export interface DesignSystemProviderProps {
-  /** Initial (uncontrolled) or current (controlled) theme. */
-  theme?: ThemeId;
-  tenant?: TenantId;
+  /** Initial (uncontrolled) or current (controlled) design-system id. Defaults to `default`. */
+  system?: string;
   /** Initial (uncontrolled) or current (controlled) colour-mode preference. Defaults to `system`. */
   mode?: ColorModePreference;
-  onThemeChange?: (theme: ThemeId) => void;
-  onTenantChange?: (tenant: TenantId) => void;
+  onSystemChange?: (id: string) => void;
   onModeChange?: (mode: ColorModePreference) => void;
+  /** Design systems that can be selected (e.g. `builtInSystems` from `@ds/tokens/catalog`, or loaded from the store). */
+  systems: DesignSystem[];
   /**
-   * `document`: tokens are applied to <html> (apps).
-   * `local`: tokens are applied to a wrapping <div> (Storybook, side-by-side previews).
+   * `document`: attributes go on <html>; the page's tokens.css supplies values (apps).
+   * `local`: attributes and inline tokens go on a wrapping <div class="ds-root"> (Storybook, previews).
    */
   scope?: 'document' | 'local';
-  /** Persist the selection to localStorage under this key (document scope only). */
+  /** Write tokens inline on the target. Defaults to true for `local`, false for `document`. */
+  inlineTokens?: boolean;
+  /**
+   * Persist `{ system, mode }` to localStorage under this key (document scope, client-rendered apps).
+   * Server-rendered apps pass `system`/`mode` from the request (cookie) instead.
+   */
   storageKey?: string;
   children: ReactNode;
 }
 
-interface Stored {
-  theme?: ThemeId;
-  tenant?: TenantId;
-  mode?: ColorModePreference;
-}
-
-function readStored(storageKey: string | undefined): Stored {
-  if (!storageKey || typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, string>;
-    return {
-      theme: themeIds.includes(parsed.theme as ThemeId) ? (parsed.theme as ThemeId) : undefined,
-      tenant: tenantIds.includes(parsed.tenant as TenantId) ? (parsed.tenant as TenantId) : undefined,
-      mode: colorModePreferences.includes(parsed.mode as ColorModePreference)
-        ? (parsed.mode as ColorModePreference)
-        : undefined,
-    };
-  } catch {
-    return {};
-  }
-}
-
-const DARK_QUERY = '(prefers-color-scheme: dark)';
-
-function getSystemMode(): ColorMode {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'light';
-  return window.matchMedia(DARK_QUERY).matches ? 'dark' : 'light';
-}
-
-/** Tracks the OS colour scheme live, so `system` follows changes without reload. */
+/**
+ * Tracks the OS colour scheme live, so `system` follows changes without reload.
+ * The server snapshot is `light`; React reconciles after hydration without a mismatch.
+ */
 export function useSystemColorMode(): ColorMode {
-  const [mode, setMode] = useState<ColorMode>(getSystemMode);
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const mql = window.matchMedia(DARK_QUERY);
-    const onChange = () => setMode(mql.matches ? 'dark' : 'light');
-    onChange();
-    mql.addEventListener('change', onChange);
-    return () => mql.removeEventListener('change', onChange);
-  }, []);
-  return mode;
+  return useSyncExternalStore(watchSystemMode, getSystemMode, () => 'light');
 }
 
 export function DesignSystemProvider({
-  theme: themeProp,
-  tenant: tenantProp,
+  system: systemProp,
   mode: modeProp,
-  onThemeChange,
-  onTenantChange,
+  onSystemChange,
   onModeChange,
+  systems,
   scope = 'document',
+  inlineTokens = scope === 'local',
   storageKey,
   children,
 }: DesignSystemProviderProps) {
-  const stored = useMemo(() => readStored(storageKey), [storageKey]);
-  const [themeState, setThemeState] = useState<ThemeId>(themeProp ?? stored.theme ?? 'default');
-  const [tenantState, setTenantState] = useState<TenantId>(tenantProp ?? stored.tenant ?? 'platform');
+  const byId = useMemo(() => new Map(systems.map((s) => [s.manifest.id, s])), [systems]);
+  const stored = useMemo(() => (storageKey ? readSelection(storageKey, (id) => byId.has(id)) : {}), [storageKey, byId]);
+  const [systemState, setSystemState] = useState<string>(systemProp ?? stored.system ?? 'default');
   const [modeState, setModeState] = useState<ColorModePreference>(modeProp ?? stored.mode ?? 'system');
   const systemMode = useSystemColorMode();
 
   // Controlled props win when supplied.
-  const theme = themeProp ?? themeState;
-  const tenant = tenantProp ?? tenantState;
+  const systemId = systemProp ?? systemState;
   const modePreference = modeProp ?? modeState;
-  const mode: ColorMode = modePreference === 'system' ? systemMode : modePreference;
+  const mode = resolveMode(modePreference, systemMode);
+  const system = byId.get(systemId) ?? byId.get('default') ?? systems[0];
+  if (!system) throw new Error('DesignSystemProvider needs at least one design system');
+  useEffect(() => {
+    if (system.manifest.id !== systemId) console.warn(`[ds] unknown design system "${systemId}"; showing "${system.manifest.id}"`);
+  }, [system, systemId]);
 
-  const setTheme = useCallback(
-    (next: ThemeId) => {
-      setThemeState(next);
-      onThemeChange?.(next);
+  const setSystem = useCallback(
+    (next: string) => {
+      setSystemState(next);
+      onSystemChange?.(next);
     },
-    [onThemeChange],
-  );
-  const setTenant = useCallback(
-    (next: TenantId) => {
-      setTenantState(next);
-      onTenantChange?.(next);
-    },
-    [onTenantChange],
+    [onSystemChange],
   );
   const setModePreference = useCallback(
     (next: ColorModePreference) => {
@@ -155,44 +121,23 @@ export function DesignSystemProvider({
     [onModeChange],
   );
 
-  const tokens = useMemo(() => resolveTokens(theme, tenant, mode), [theme, tenant, mode]);
+  const tokens = useMemo(() => resolveTokens(system, mode), [system, mode]);
   const localRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const target = scope === 'document' ? document.documentElement : localRef.current;
     if (!target) return;
-    applyTokens(target, tokens);
-    target.setAttribute('data-ds-theme', theme);
-    target.setAttribute('data-ds-tenant', tenant);
-    target.setAttribute('data-ds-mode', mode);
-    // Native controls, scrollbars and the default canvas follow the mode too.
-    target.style.colorScheme = mode;
-  }, [scope, tokens, theme, tenant, mode]);
+    applySelection(target, system.manifest.id, mode);
+    if (inlineTokens) applyTokens(target, tokens);
+  }, [scope, inlineTokens, system, mode, tokens]);
 
   useLayoutEffect(() => {
-    if (!storageKey || scope !== 'document') return;
-    try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ theme, tenant, mode: modePreference }));
-    } catch {
-      /* storage unavailable: selection just isn't remembered */
-    }
-  }, [storageKey, scope, theme, tenant, modePreference]);
+    if (storageKey && scope === 'document') writeSelection(storageKey, { system: system.manifest.id, mode: modePreference });
+  }, [storageKey, scope, system, modePreference]);
 
   const value = useMemo<DesignSystemContextValue>(
-    () => ({
-      theme,
-      tenant,
-      mode,
-      modePreference,
-      setTheme,
-      setTenant,
-      setModePreference,
-      tokens,
-      themes: themeList,
-      tenants: tenantList,
-      modes: colorModeList,
-    }),
-    [theme, tenant, mode, modePreference, setTheme, setTenant, setModePreference, tokens],
+    () => ({ system, mode, modePreference, setSystem, setModePreference, tokens, systems, modes: colorModeList }),
+    [system, mode, modePreference, setSystem, setModePreference, tokens, systems],
   );
 
   return (

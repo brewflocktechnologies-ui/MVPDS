@@ -1,9 +1,9 @@
 {
-  "name": "web",
+  "name": "lab",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Demo SaaS application: Dashboard, Settings and Token Inspector.",
+  "description": "Internal lab: dashboard demo, Settings and Token Inspector over every built-in design system.",
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "vite build",

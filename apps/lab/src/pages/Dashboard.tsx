@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Button, Card, Input } from '@ds/components';
-import { useDesignSystem } from '@ds/engine';
+import { useLabSelection } from '../selection';
 
 type Trend = 'up' | 'down' | 'flat';
 type Status = 'success' | 'warning' | 'danger' | 'info';
@@ -37,8 +37,7 @@ function initials(name: string): string {
 }
 
 export function DashboardPage() {
-  const { tenant, tenants } = useDesignSystem();
-  const tenantName = tenants.find((t) => t.id === tenant)?.name ?? tenant;
+  const { tenantName } = useLabSelection();
   const [query, setQuery] = useState('');
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

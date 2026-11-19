@@ -1,0 +1,24 @@
+{
+  "name": "@ds/conformance",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Registry-driven architecture tests and the component contract every component library must satisfy.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./contract": "./src/contract.ts",
+    "./libraries": "./src/libraries.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@ds/tokens": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  }
+}

@@ -1,11 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/react';
-import { DesignSystemProvider } from '@ds/engine';
-import { colorModes, themeList, type ColorMode, type ColorModePreference, type TenantId, type ThemeMeta } from '@ds/tokens';
+import { DesignSystemProvider } from '@ds/engine/react';
+import { builtInSystems } from '@ds/tokens/catalog';
+import {
+  colorModes,
+  fixtureSystemId,
+  presetList,
+  type ColorMode,
+  type ColorModePreference,
+  type PresetMeta,
+} from '@ds/tokens';
 import { Button } from './Button/Button';
 import { Card } from './Card/Card';
 import { Input } from './Input/Input';
 
-function Specimen({ theme, mode }: { theme: ThemeMeta; mode?: ColorMode }) {
+function Specimen({ theme, mode }: { theme: PresetMeta; mode?: ColorMode }) {
   return (
     <section
       aria-label={mode ? `${theme.label} ${mode}` : theme.label}
@@ -57,14 +65,14 @@ const grid = {
 } as const;
 
 /**
- * The same three component implementations rendered under each theme at once.
+ * The same three component implementations rendered under each preset at once.
  * Each column is its own local provider; only the canonical `--ds-*` values differ.
  */
-function ThemesSideBySide({ tenant, mode }: { tenant: TenantId; mode: ColorModePreference }) {
+function ThemesSideBySide({ tenant, mode }: { tenant: string; mode: ColorModePreference }) {
   return (
     <div style={grid}>
-      {themeList.map((theme) => (
-        <DesignSystemProvider key={theme.id} scope="local" theme={theme.id} tenant={tenant} mode={mode}>
+      {presetList.map((theme) => (
+        <DesignSystemProvider key={theme.id} systems={builtInSystems} scope="local" system={fixtureSystemId(tenant, theme.id)} mode={mode}>
           <Specimen theme={theme} />
         </DesignSystemProvider>
       ))}
@@ -73,12 +81,12 @@ function ThemesSideBySide({ tenant, mode }: { tenant: TenantId; mode: ColorModeP
 }
 
 /** Every theme in both colour modes: 3 × 2 local providers. */
-function LightAndDark({ tenant }: { tenant: TenantId }) {
+function LightAndDark({ tenant }: { tenant: string }) {
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-      {themeList.flatMap((theme) =>
+      {presetList.flatMap((theme) =>
         colorModes.map((mode) => (
-          <DesignSystemProvider key={`${theme.id}-${mode}`} scope="local" theme={theme.id} tenant={tenant} mode={mode}>
+          <DesignSystemProvider key={`${theme.id}-${mode}`} systems={builtInSystems} scope="local" system={fixtureSystemId(tenant, theme.id)} mode={mode}>
             <Specimen theme={theme} mode={mode} />
           </DesignSystemProvider>
         )),
@@ -101,7 +109,7 @@ export const ThemesSideBySideStory: Story = {
   args: { tenant: 'platform', mode: 'light' },
   render: (args, context) => (
     <ThemesSideBySide
-      tenant={((context.globals.tenant as TenantId | undefined) ?? args.tenant) as TenantId}
+      tenant={(context.globals.tenant as string | undefined) ?? args.tenant}
       mode={((context.globals.mode as ColorModePreference | undefined) ?? args.mode) as ColorModePreference}
     />
   ),
@@ -111,6 +119,6 @@ export const LightAndDarkStory: Story = {
   name: 'Light and dark',
   args: { tenant: 'platform', mode: 'light' },
   render: (args, context) => (
-    <LightAndDark tenant={((context.globals.tenant as TenantId | undefined) ?? args.tenant) as TenantId} />
+    <LightAndDark tenant={(context.globals.tenant as string | undefined) ?? args.tenant} />
   ),
 };

@@ -1,42 +1,41 @@
-# Canonical Design System — MVP
+# Canonical Design System Platform
 
-One canonical semantic layer renders the same SaaS app as **Default**, **Material 3** or **Fluent 2**, for any **tenant**, switched at runtime without reload. Spec: [BUILD-MVP.md](BUILD-MVP.md), [ARCHITECTURE.md](ARCHITECTURE.md), [ACCEPTANCE-TESTS.md](ACCEPTANCE-TESTS.md).
+One canonical semantic layer is compiled into complete **design systems**: the presets **Default**, **Material 3** and **Fluent 2**, and tenant systems layered over them. Each comes in light and dark, and any of them can be switched at runtime without a reload. Spec: [BUILD-MVP.md](BUILD-MVP.md), [ARCHITECTURE.md](ARCHITECTURE.md), [ACCEPTANCE-TESTS.md](ACCEPTANCE-TESTS.md). Plan and decisions: [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries.md), [DECISIONS.md](DECISIONS.md), [ROADMAP.md](ROADMAP.md).
 
 ## Quick start
 
 ```powershell
 pnpm install
-pnpm dev            # http://localhost:5173
-pnpm test           # unit + architecture tests (all packages)
-pnpm playwright:install   # once: downloads Chromium
-pnpm playwright     # e2e + screenshots → apps/web/screenshots/
-pnpm storybook      # http://localhost:6006
+pnpm playwright:install   # once: downloads Chromium (e2e + Vitest browser mode)
+pnpm dev                  # lab on http://localhost:5173
+pnpm test                 # unit, browser, contract and architecture tests (all packages)
+pnpm playwright           # e2e regression + screenshots → apps/lab/screenshots/
+pnpm storybook            # http://localhost:6006
 ```
+
+Step-by-step local run and human verification: [localrunandverify.md](localrunandverify.md).
 
 ## Layers
 
 | Layer | Where | What |
 |---|---|---|
-| External theme | `packages/tokens/sources/*.tokens.json` | DTCG in each vendor's own vocabulary (`md.sys.color.primary`, `colorBrandBackground`, …) |
-| Adapter | `packages/tokens/src/adapters/` | `material3.ts`, `fluent2.ts`, `identity.ts` — the **only** code that knows vendor names; each must emit every canonical token |
-| Canonical semantic layer | `packages/tokens/src/canonical.ts` | 76 tokens across 11 domains, Fluent 2 vocabulary as seed |
-| Token engine (build) | `packages/tokens/scripts/build.ts` | adapter → `build/canonical/*.tokens.json` (DTCG) → Style Dictionary → `dist/css/*.css`, `dist/json/**` |
-| Token engine (runtime) | `packages/engine` | `resolveTokens(theme, tenant)`, `DesignSystemProvider` writes `--ds-*` vars on `<html>` |
-| Component runtime | `packages/components` | One `Button`, `Input`, `Card`; styled only with `var(--ds-…)` |
-| Application | `apps/web` | Dashboard, Settings, Token Inspector |
+| External theme | `packages/tokens/sources/<preset>/*.tokens.json` | DTCG in each vendor's own vocabulary (`md.sys.color.primary`, `colorBrandBackground`, …) |
+| Adapter | `packages/tokens/src/adapters/` | `material3.ts`, `fluent2.ts`, `identity.ts`: the **only** code that knows vendor names |
+| Canonical contract | `packages/tokens/src/canonical.ts`, `derive.ts` | 79 tokens across 11 domains (`canonicalVersion` 1.1.0), Fluent 2 vocabulary as seed; each token is derivable or a root token |
+| Design systems | `packages/tokens/src/system.ts`, `scripts/build.ts` | Complete token set per mode, published as `tokens.css` / `tokens.json` / `manifest.json` per version through a `DesignSystemStore` (`dist/ds/<id>/<version>/`) |
+| Token engine | `packages/engine` | `core` (framework-free), `/react` provider, `/next` server helpers, `/embed` shadow-root theming, `/init-script` |
+| Component runtime | `packages/components` | One React `Button`, `Input`, `Card`; styled only with `var(--ds-…)` |
+| Conformance | `packages/conformance` | Registry-driven architecture rules and component contract, per runtime library |
+| Apps | `apps/lab`, `apps/storybook` | Internal lab (Dashboard, Settings, Token Inspector) and Storybook |
 
-Tenants (`packages/tokens/tenants/`) are partial canonical overrides (brand + focus colours) layered over whichever theme is active.
+## Design systems, tenants and modes
 
-## Light, dark and system modes
+- **Presets** are compiled from vendor sources. **Fixture tenants** (`packages/tokens/tenants/`) are partial canonical overrides (brand and focus colours) compiled over every preset into `<tenant>--<preset>` systems, for example `acme--fluent2`. `platform` over a preset is the preset itself.
+- **Runtime selection** is one attribute pair on `<html>` (or any element): `data-ds-system` + `data-ds-mode`. `DesignSystemProvider` accepts `system` and `mode: 'light' | 'dark' | 'system'` (default `system`, which tracks `prefers-color-scheme` live) and sets `color-scheme` too.
+- **No flash:** `colorModeInitScript()` is inlined in `<head>` and sets the attributes before first paint. `@ds/tokens/css/all.css` holds every built-in system's tokens.
+- **Provenance:** each token records whether it was `authored`, `derived` (from a derive rule) or taken from the `base` preset. The Token Inspector shows this.
+- **Contrast guard:** `packages/tokens/test` checks WCAG AA for the text and UI pairs the components render, across every system × mode. One documented vendor shortfall: Fluent 2's official dark danger text on `colorNeutralBackground1` is 4.16:1.
 
-Every theme **and** every tenant defines both modes, so any theme × tenant × mode combination resolves (3 × 3 × 2 = 18).
+## Adding a preset
 
-- **Sources:** `sources/<theme>/base.tokens.json` (mode-independent: type, spacing, radius, shape) + `light.tokens.json` / `dark.tokens.json` (colour and elevation). The build deep-merges base + mode and runs the adapter once per mode, which mirrors the DTCG Resolver Module's *modifier/contexts* model. Material 3 and Fluent 2 dark values are the official baseline / `webDarkTheme` palettes.
-- **Tenants:** `tenants/<tenant>/{light,dark}.tokens.json`. In dark, a tenant keeps a white-text-safe brand fill and lightens brand text/strokes for dark surfaces, and pins `color.foreground.on-brand` so it holds on every theme.
-- **Runtime:** `DesignSystemProvider` accepts `mode: 'light' | 'dark' | 'system'` (default `system`). `system` tracks `prefers-color-scheme` live via `matchMedia`. The engine sets `data-ds-mode` and `color-scheme` on the target so native controls and scrollbars follow too.
-- **No flash:** `colorModeInitScript()` (`@ds/engine/init-script`) is inlined in `<head>` and sets `data-ds-*` before first paint, and `@ds/tokens/css/all.css` (every theme × mode and tenant × mode, generated by Style Dictionary) paints the correct tokens before React boots.
-- **Contrast guard:** `packages/tokens/test` checks WCAG AA for the text/UI pairs the components render, across all 18 combinations. One known vendor shortfall is recorded explicitly: Fluent 2's official dark danger text on `colorNeutralBackground1` is 4.16:1.
-
-## Adding a design system
-
-Add `sources/<name>/{base,light,dark}.tokens.json`, write `src/adapters/<name>.ts` mapping it to every canonical token, register it in `src/adapters/index.ts` and `themeList` in `src/index.ts`. Components don't change.
+Add `sources/<name>/{base,light,dark}.tokens.json`, write `src/adapters/<name>.ts` mapping it to every root canonical token (derivable tokens are filled automatically), and register it in `src/adapters/index.ts` and `presetList` in `src/index.ts`. Components don't change.

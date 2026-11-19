@@ -1,84 +1,33 @@
-// @vitest-environment node
 /**
- * Architecture acceptance tests (ACCEPTANCE-TESTS.md #1, #2, #3, #10, #11, #12).
+ * Architecture acceptance tests (ACCEPTANCE-TESTS.md #1, #2, #3, #10, #11, #12),
+ * registry-driven: every rule runs over every library in `componentLibraries`.
  *
  * These scan source files on disk, so they guard the whole monorepo (packages
- * and apps), not just what this package happens to import.
+ * and apps), not just what one library happens to import.
  */
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canonicalTokenNames, cssVarName } from '../../tokens/src/canonical';
+import { canonicalTokenNames, cssVarName } from '@ds/tokens/canonical';
+import { contractComponentNames } from '../src/contract';
+import { componentLibraries, type ComponentLibrary } from '../src/libraries';
+import {
+  appSourceRoots,
+  isStory,
+  isTest,
+  kindOf,
+  libraryFile,
+  libraryRoot,
+  read,
+  rel,
+  sourceRoots,
+  stripComments,
+  walk,
+} from './scan';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const repoRoot = resolve(here, '../../..');
-const componentsSrc = join(repoRoot, 'packages', 'components', 'src');
-const webSrc = join(repoRoot, 'apps', 'web', 'src');
-
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'storybook-static', 'coverage', '.turbo']);
-
-function walk(dir: string, exts: string[]): string[] {
-  if (!existsSync(dir)) return [];
-  const out: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    let stats;
-    try {
-      stats = statSync(full);
-    } catch {
-      continue; // file vanished while another agent/tool was writing
-    }
-    if (stats.isDirectory()) {
-      if (!SKIP_DIRS.has(entry)) out.push(...walk(full, exts));
-    } else if (exts.some((ext) => entry.endsWith(ext))) {
-      out.push(full);
-    }
-  }
-  return out;
-}
-
-function read(file: string): string {
-  try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return '';
-  }
-}
-
-const rel = (file: string) => relative(repoRoot, file).split(sep).join('/');
-const isTest = (file: string) => /\.(test|spec)\.[cm]?[jt]sx?$/.test(file);
-const isStory = (file: string) => /\.stories\.[cm]?[jt]sx?$/.test(file);
-
-/** Every `src` directory under packages/* and apps/*. */
-function sourceRoots(): string[] {
-  const roots: string[] = [];
-  for (const group of ['packages', 'apps']) {
-    const groupDir = join(repoRoot, group);
-    if (!existsSync(groupDir)) continue;
-    for (const name of readdirSync(groupDir)) {
-      const src = join(groupDir, name, 'src');
-      if (existsSync(src) && statSync(src).isDirectory()) roots.push(src);
-    }
-  }
-  return roots;
-}
-
-/** Remove comments while keeping line structure (so reported line numbers stay right). */
-function stripComments(source: string, kind: 'css' | 'ts'): string {
-  const blanked = (m: string) => m.replace(/[^\n]/g, ' ');
-  let out = source.replace(/\/\*[\s\S]*?\*\//g, blanked);
-  if (kind === 'ts') {
-    // Line comments: `//` not preceded by `:` (keeps URLs like https://...).
-    out = out.replace(/(^|[^:\\])\/\/[^\n]*/g, (m, lead: string) => lead + blanked(m.slice(lead.length)));
-  }
-  return out;
-}
-
-const kindOf = (file: string): 'css' | 'ts' => (file.endsWith('.css') ? 'css' : 'ts');
+const libraryCases = componentLibraries.map((lib) => [lib.id, lib] as const);
 
 // ---------------------------------------------------------------------------
-// 1-3. Exactly one implementation of each component
+// 1-3. Exactly one implementation of each component per library, none elsewhere
 // ---------------------------------------------------------------------------
 
 function definitionPatterns(name: string): RegExp[] {
@@ -92,26 +41,36 @@ function definitionPatterns(name: string): RegExp[] {
   ];
 }
 
-function filesDefining(name: string): string[] {
-  const patterns = definitionPatterns(name);
+/** Files defining any of the given identifiers (a component's export name in each library). */
+function filesDefining(names: string[]): string[] {
+  const patterns = [...new Set(names)].flatMap(definitionPatterns);
   const files = sourceRoots().flatMap((root) => walk(root, ['.ts', '.tsx', '.js', '.jsx']));
   return files
-    .filter((f) => !isTest(f))
+    .filter((f) => !isTest(f) && !isStory(f))
     .filter((f) => {
       const code = stripComments(read(f), 'ts');
       return patterns.some((p) => p.test(code));
     })
-    .map(rel);
+    .map(rel)
+    .sort();
 }
 
 describe('single implementation (acceptance 1-3)', () => {
-  it.each([
-    ['Button', 'packages/components/src/Button/Button.tsx'],
-    ['Input', 'packages/components/src/Input/Input.tsx'],
-    ['Card', 'packages/components/src/Card/Card.tsx'],
-  ])('exactly one %s implementation exists, in %s', (name, expected) => {
-    expect(filesDefining(name)).toEqual([expected]);
+  it('the registry has libraries, and each registers every contract component', () => {
+    expect(componentLibraries.length).toBeGreaterThan(0);
+    for (const lib of componentLibraries) {
+      expect(Object.keys(lib.components).sort()).toEqual([...contractComponentNames].sort());
+    }
   });
+
+  it.each(contractComponentNames)(
+    'exactly one %s per registered library, and none elsewhere in packages/*/src or apps/*/src',
+    (name) => {
+      const expected = componentLibraries.map((lib) => `${lib.root}/${lib.components[name].source}`).sort();
+      const exportNames = [name, ...componentLibraries.map((lib) => lib.components[name].exportName ?? name)];
+      expect(filesDefining(exportNames)).toEqual(expected);
+    },
+  );
 
   it('detection recognises the common definition forms and ignores usages/re-exports', () => {
     const [fn, binding, cls] = definitionPatterns('Button');
@@ -232,20 +191,22 @@ describe('no hardcoded colours (acceptance 10)', () => {
     expect(probe("href='#main'")).toBe(false);
   });
 
-  it('packages/components/src has no hardcoded colours', () => {
-    const files = walk(componentsSrc, STYLE_EXTS).filter((f) => !isTest(f));
+  it.each(libraryCases)('library "%s" has no hardcoded colours', (_id, lib) => {
+    const files = walk(libraryRoot(lib), STYLE_EXTS).filter((f) => !isTest(f));
     expect(files.length).toBeGreaterThan(0);
     expect(files.flatMap(findColourViolations)).toEqual([]);
   });
 
-  it('apps/web/src has no hardcoded colours (whatever exists)', () => {
-    const files = walk(webSrc, STYLE_EXTS).filter((f) => !isTest(f));
+  it('every apps/*/src has no hardcoded colours (whatever apps exist)', () => {
+    const files = appSourceRoots()
+      .flatMap((root) => walk(root, STYLE_EXTS))
+      .filter((f) => !isTest(f));
     expect(files.flatMap(findColourViolations)).toEqual([]);
   });
 });
 
 // ---------------------------------------------------------------------------
-// 11-12. No Material / Fluent vocabulary in components
+// 11-12. No Material / Fluent vocabulary in component libraries
 // ---------------------------------------------------------------------------
 
 const VENDOR_VOCABULARY: Array<[string, RegExp]> = [
@@ -263,8 +224,8 @@ const VENDOR_VOCABULARY: Array<[string, RegExp]> = [
   ['Fluent CSS var (--fui / --color-neutral)', /--(?:fui|colorNeutral|colorBrand)/i],
 ];
 
-describe('no vendor vocabulary in components (acceptance 11, 12)', () => {
-  const files = walk(componentsSrc, ['.css', '.ts', '.tsx']).filter((f) => !isStory(f));
+describe.each(libraryCases)('no vendor vocabulary in library "%s" (acceptance 11, 12)', (_id, lib) => {
+  const files = walk(libraryRoot(lib), ['.css', '.ts', '.tsx']).filter((f) => !isStory(f));
 
   it('scans the component sources', () => {
     expect(files.length).toBeGreaterThan(0);
@@ -288,10 +249,12 @@ describe('no vendor vocabulary in components (acceptance 11, 12)', () => {
 // Canonical contract: every referenced --ds-* var exists
 // ---------------------------------------------------------------------------
 
-describe('components only reference canonical tokens', () => {
+describe.each(libraryCases)('library "%s" only references canonical tokens', (_id, lib: ComponentLibrary) => {
   const canonicalVars = new Set(canonicalTokenNames.map((n) => cssVarName(n)));
-  const files = walk(componentsSrc, ['.css', '.ts', '.tsx']).filter((f) => !isTest(f));
-  const cssFiles = files.filter((f) => f.endsWith('.css'));
+  const files = walk(libraryRoot(lib), ['.css', '.ts', '.tsx']).filter((f) => !isTest(f));
+  // Style sources: every CSS file, plus registered style files of any kind (e.g. Lit `css` templates in .ts).
+  const registeredStyles = Object.values(lib.components).flatMap((e) => e.styles.map((s) => libraryFile(lib, s)));
+  const cssFiles = [...new Set([...files.filter((f) => f.endsWith('.css')), ...registeredStyles])];
 
   it('every var(--ds-*) used in component CSS/TS exists in canonical.ts', () => {
     const unknown: string[] = [];
@@ -310,7 +273,7 @@ describe('components only reference canonical tokens', () => {
   it('component CSS consumes no non-canonical custom properties', () => {
     const foreign: string[] = [];
     for (const file of cssFiles) {
-      const source = stripComments(read(file), 'css');
+      const source = stripComments(read(file), kindOf(file));
       for (const m of source.matchAll(/var\(\s*(--[\w-]+)/g)) {
         if (!m[1].startsWith('--ds-')) foreign.push(`${rel(file)}: ${m[1]}`);
       }
@@ -321,7 +284,7 @@ describe('components only reference canonical tokens', () => {
   it('component CSS hardcodes no px/rem lengths (sizes come from tokens)', () => {
     const literals: string[] = [];
     for (const file of cssFiles) {
-      const source = stripComments(read(file), 'css');
+      const source = stripComments(read(file), kindOf(file));
       source.split('\n').forEach((text, i) => {
         if (/(?<![\w-])\d*\.?\d+(?:px|rem)\b/.test(text)) literals.push(`${rel(file)}:${i + 1}: ${text.trim()}`);
       });
@@ -330,9 +293,14 @@ describe('components only reference canonical tokens', () => {
   });
 
   it('every component stylesheet is imported by its component', () => {
-    for (const name of ['Button', 'Input', 'Card']) {
-      const tsx = read(join(componentsSrc, name, `${name}.tsx`));
-      expect(tsx).toContain(`import './${name}.css'`);
+    for (const [name, entry] of Object.entries(lib.components)) {
+      const source = read(libraryFile(lib, entry.source));
+      expect(source, `${name}: ${entry.source} is missing`).not.toBe('');
+      for (const style of entry.styles.filter((s) => s.endsWith('.css'))) {
+        let spec = posix.relative(posix.dirname(entry.source), style);
+        if (!spec.startsWith('.')) spec = `./${spec}`;
+        expect(source, `${entry.source} must import ${spec}`).toContain(`import '${spec}'`);
+      }
     }
   });
 });

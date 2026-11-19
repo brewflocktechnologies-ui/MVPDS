@@ -7,6 +7,10 @@
   "exports": {
     ".": "./src/index.ts",
     "./canonical": "./src/canonical.ts",
+    "./catalog": "./src/catalog.ts",
+    "./store": "./src/store-fs.ts",
+    "./ds/*": "./dist/ds/*",
+    "./systems.json": "./dist/systems.json",
     "./css/*": "./dist/css/*"
   },
   "scripts": {

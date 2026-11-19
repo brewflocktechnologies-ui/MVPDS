@@ -69,8 +69,8 @@ A tenant brings its design system in any form: DTCG, Figma, Tokens Studio, a sha
 ### 2.2 Tenant design-system model and mode generation
 ```ts
 DesignSystem {
-  id: 'acme' | 'preset:material3' | …, version: '2026.11.3', canonicalVersion: '1.4.0',
-  extends: 'preset:fluent2' | 'preset:material3' | 'preset:default',
+  id: 'acme' | 'material3' | …, version: '2026.11.3', canonicalVersion: '1.4.0',
+  extends: 'fluent2' | 'material3' | 'default',
   source: { format: 'dtcg' | 'figma' | 'tokens-studio' | 'shadcn-css' | 'seed', payload, mapping? },
   modes: { light: ModeSource, dark: ModeSource },     // every system always gets both
   status: 'draft' | 'published', contrastReport, publishedAt
@@ -97,8 +97,8 @@ ResolvedToken = { value, origin: 'authored' | 'generated' | 'derived' | 'base',
   - "Dark from authored light" maps each authored colour to its dark-role tone on the same ramp.
   - Fluent offers no published package that turns one colour into a `BrandVariants` ramp. We **port the ramp algorithm** from Fluent's open-source Theme Designer, or use our HCT ramp.
   - Modes are a list in the pipeline, so a high-contrast or dimmed mode can be added later.
-- **Precedence:** authored > generated > derived > base. Regeneration only rewrites tokens that were not authored. A tenant can pin any value, which makes it `authored`.
-- **A compiled design system is a complete canonical set per mode.** The runtime no longer layers theme ⊕ tenant. Presets are design systems too (`preset:*`).
+- **Precedence:** authored > generated > base > derived (derive rules only fill true gaps; refined in Phase 0b, see DECISIONS.md). Regeneration only rewrites tokens that were not authored. A tenant can pin any value, which makes it `authored`.
+- **A compiled design system is a complete canonical set per mode.** The runtime no longer layers theme ⊕ tenant. Presets are design systems too (ids `default`, `material3`, `fluent2`).
 - **Importers:**
   - DTCG **Format and Resolver 2025.10**: the report header says "Final Community Group Report, 28 October 2025", and the same report also defines a **Color** module. The Resolver's contexts map to our modes.
   - Figma: native export is partial (*unverified*), so we accept its DTCG export or a plugin's.
@@ -127,7 +127,7 @@ ResolvedToken = { value, origin: 'authored' | 'generated' | 'derived' | 'base',
   - `tokens.css`: **all modes in one file**, scoped `[data-ds-system="acme"][data-ds-mode="light|dark"] { --ds-…: … }`. It is never `:root`-only, so Storybook, the lab and the Studio's side-by-side previews can scope it to any element.
   - `tokens.json`: resolved maps per mode, for embeds and the engine.
   - `manifest.json`: id, version, `canonicalVersion`, provenance summary and contrast report.
-- **One attribute** replaces the theme × tenant pair: `data-ds-system`. In the lab, today's theme and tenant switchers map to the compiled fixtures `acme--fluent2`, `platform--material3` and so on (§7.1).
+- **One attribute** replaces the theme × tenant pair: `data-ds-system`. In the lab, today's theme and tenant switchers map to the compiled fixtures `acme--fluent2`, `material3` (platform = the bare preset) and so on (§7.1).
 - **Caching:**
   - `/ds/{system}/{version}/*` is immutable (`Cache-Control: max-age=31536000, immutable`).
   - `/ds/{system}/current.json` points at the published version, with a short TTL (60 s) and `stale-while-revalidate`.
@@ -280,7 +280,7 @@ ResolvedToken = { value, origin: 'authored' | 'generated' | 'derived' | 'base',
 ### 7.1 Migrating today's theme × tenant model
 - **Today:** Acme and Globex are partial overrides layered over all 3 themes. `ThemeId` and `TenantId` are closed unions. `@ds/tokens/src/index.ts` statically imports 12 JSON files. AT-4 and AT-7–9 and the e2e tests (`theming.spec.ts`) rely on `data-ds-theme`.
 - **Phase 0b:**
-  - The static build compiles every preset, and every `tenant × extends-preset` combination, into the frozen format as fixture systems (`platform--fluent2`, `acme--material3`, …).
+  - The static build compiles every preset, and every `tenant × extends-preset` combination, into the frozen format as fixture systems (`fluent2`, `acme--material3`, …).
   - The engine takes open ids and loaded maps.
   - `colorModeInitScript` drops `theme` and stores `{ system, mode }`.
   - The lab keeps both switchers and the same `data-testid`s, and maps them to the compiled fixture id.

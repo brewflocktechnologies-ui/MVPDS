@@ -1,21 +1,22 @@
 import { Button } from '@ds/components';
-import { useDesignSystem } from '@ds/engine';
+import { useDesignSystem } from '@ds/engine/react';
+import { useLabSelection } from '../selection';
 
-/** Compact segmented theme picker rendered in the header on every page. */
+/** Compact segmented preset ("theme") picker rendered in the header on every page. */
 export function ThemeSwitcher() {
-  const { theme, themes, setTheme } = useDesignSystem();
+  const { preset, presets, setPreset } = useLabSelection();
   return (
     <div className="segmented" role="group" aria-label="Theme">
       <span className="segmented__label">Theme</span>
-      {themes.map((t) => (
+      {presets.map((t) => (
         <Button
           key={t.id}
           size="small"
-          variant={t.id === theme ? 'primary' : 'subtle'}
-          aria-pressed={t.id === theme}
+          variant={t.id === preset ? 'primary' : 'subtle'}
+          aria-pressed={t.id === preset}
           data-testid={`theme-option-${t.id}`}
           title={t.description}
-          onClick={() => setTheme(t.id)}
+          onClick={() => setPreset(t.id)}
         >
           {t.label}
         </Button>
@@ -26,7 +27,7 @@ export function ThemeSwitcher() {
 
 /** Compact segmented tenant picker rendered in the header on every page. */
 export function TenantSwitcher() {
-  const { tenant, tenants, setTenant } = useDesignSystem();
+  const { tenant, tenants, setTenant } = useLabSelection();
   return (
     <div className="segmented" role="group" aria-label="Tenant">
       <span className="segmented__label">Tenant</span>

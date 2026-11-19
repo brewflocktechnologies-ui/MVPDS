@@ -30,9 +30,10 @@ async function primaryStyle(page: Page) {
   });
 }
 
+/** Preset × tenant compile to one design system: <tenant>--<preset>, or just <preset> for platform. */
 async function selectTheme(page: Page, theme: string) {
   await page.getByTestId(`theme-option-${theme}`).click();
-  await expect(page.locator('html')).toHaveAttribute('data-ds-theme', theme);
+  await expect(page.locator('html')).toHaveAttribute('data-ds-system', new RegExp(`(^|--)${theme}$`));
 }
 
 async function selectMode(page: Page, mode: 'light' | 'dark' | 'system') {
@@ -64,7 +65,10 @@ function hexToRgb(hex: string): string {
 
 async function selectTenant(page: Page, tenant: string) {
   await page.getByTestId(`tenant-option-${tenant}`).click();
-  await expect(page.locator('html')).toHaveAttribute('data-ds-tenant', tenant);
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-ds-system',
+    tenant === 'platform' ? /^[a-z0-9]+$/ : new RegExp(`^${tenant}--`),
+  );
 }
 
 test('dashboard loads and settings is reachable', async ({ page }) => {
@@ -103,7 +107,7 @@ test('theme switches at runtime without reload and restyles the primary button',
   // Also via the richer Settings picker (HUMAN-VALIDATION steps 2-6).
   await page.getByTestId('nav-settings').click();
   await page.getByTestId('settings-theme-material3').click();
-  await expect(page.locator('html')).toHaveAttribute('data-ds-theme', 'material3');
+  await expect(page.locator('html')).toHaveAttribute('data-ds-system', 'material3');
   expect(await page.evaluate(() => window.__noReload)).toBe(true);
 });
 
@@ -169,10 +173,11 @@ test('token inspector values change between themes', async ({ page }) => {
     await selectTheme(page, theme);
     brand[theme] = (await page.getByTestId('token-value-color.brand.background').textContent()) ?? '';
     radius[theme] = (await page.getByTestId('token-value-radius.control').textContent()) ?? '';
-    // Inspector shows exactly what the engine applied to <html>.
+    // Inspector shows exactly what tokens.css resolves on <html> (no inline token values).
     const applied = await page.evaluate(() =>
-      document.documentElement.style.getPropertyValue('--ds-color-brand-background').trim(),
+      getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-background').trim(),
     );
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--ds-color-brand-background'))).toBe('');
     expect(applied.toLowerCase()).toBe(brand[theme].trim().toLowerCase());
   }
 
@@ -247,7 +252,7 @@ test('system mode follows prefers-color-scheme live, without reload', async ({ p
 
 test('stored mode is applied before React runs (no flash)', async ({ page }) => {
   await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify({ theme: 'fluent2', tenant: 'acme', mode: 'dark' }));
+    localStorage.setItem(key, JSON.stringify({ system: 'acme--fluent2', mode: 'dark' }));
     document.addEventListener('DOMContentLoaded', () => {
       window.__firstMode = document.documentElement.dataset.dsMode;
     });
@@ -256,21 +261,22 @@ test('stored mode is applied before React runs (no flash)', async ({ page }) => 
   await expect(page.getByTestId('page-dashboard')).toBeVisible();
   expect(await page.evaluate(() => window.__firstMode)).toBe('dark');
   await expect(page.locator('html')).toHaveAttribute('data-ds-mode', 'dark');
-  await expect(page.locator('html')).toHaveAttribute('data-ds-theme', 'fluent2');
+  await expect(page.locator('html')).toHaveAttribute('data-ds-system', 'acme--fluent2');
+  await expect(page.getByTestId('theme-option-fluent2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('tenant-name')).toHaveText('Acme Corp');
   await expect(page.getByTestId('mode-option-dark')).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('inline init script alone sets theme, tenant and mode (app bundle blocked)', async ({ page }) => {
+test('inline init script alone sets design system and mode (app bundle blocked)', async ({ page }) => {
   await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify({ theme: 'fluent2', tenant: 'acme', mode: 'dark' }));
+    localStorage.setItem(key, JSON.stringify({ system: 'acme--fluent2', mode: 'dark' }));
   }, STORAGE_KEY);
   // Block the React entry: whatever is on <html> now came from the pre-paint script.
   await page.route('**/src/main.tsx*', (route) => route.abort());
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   const html = page.locator('html');
   await expect(html).toHaveAttribute('data-ds-mode', 'dark');
-  await expect(html).toHaveAttribute('data-ds-theme', 'fluent2');
-  await expect(html).toHaveAttribute('data-ds-tenant', 'acme');
+  await expect(html).toHaveAttribute('data-ds-system', 'acme--fluent2');
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('dark');
   expect(await page.locator('#root').evaluate((el) => el.childElementCount)).toBe(0);
 });
@@ -278,7 +284,7 @@ test('inline init script alone sets theme, tenant and mode (app bundle blocked)'
 test('inline init script resolves "system" from prefers-color-scheme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.addInitScript((key) => {
-    localStorage.setItem(key, JSON.stringify({ theme: 'default', tenant: 'platform', mode: 'system' }));
+    localStorage.setItem(key, JSON.stringify({ system: 'default', mode: 'system' }));
   }, STORAGE_KEY);
   await page.route('**/src/main.tsx*', (route) => route.abort());
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -314,18 +320,19 @@ test('dark full-page screenshots per theme are generated and differ', async ({ p
 });
 
 test('tenant x dark: acme brand fill uses the acme dark override', async ({ page }) => {
-  // The engine resolves theme + tenant[mode]; acme dark overrides the brand fill.
-  const acmeDark = JSON.parse(
-    readFileSync(join(HERE, '..', '..', '..', 'packages', 'tokens', 'dist', 'json', 'tenants', 'acme.dark.json'), 'utf8'),
-  ) as Record<string, string>;
-  const expected = acmeDark['color.brand.background'];
+  // acme over the default preset is compiled into one design system; its dark mode overrides the brand fill.
+  const dsDir = join(HERE, '..', '..', '..', 'packages', 'tokens', 'dist', 'ds', 'acme--default');
+  const { version } = JSON.parse(readFileSync(join(dsDir, 'current.json'), 'utf8')) as { version: string };
+  const tokens = JSON.parse(readFileSync(join(dsDir, version, 'tokens.json'), 'utf8')) as Record<string, Record<string, string>>;
+  const expected = tokens.dark['color.brand.background'];
   expect(expected).toBeTruthy();
 
   await selectTenant(page, 'acme');
   await selectMode(page, 'dark');
 
+  await expect(page.locator('html')).toHaveAttribute('data-ds-system', 'acme--default');
   const applied = await page.evaluate(() =>
-    document.documentElement.style.getPropertyValue('--ds-color-brand-background').trim(),
+    getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-background').trim(),
   );
   expect(applied.toLowerCase()).toBe(expected.toLowerCase());
   expect((await primaryStyle(page)).background).toBe(hexToRgb(expected));

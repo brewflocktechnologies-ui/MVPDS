@@ -1,21 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { DesignSystemProvider } from '@ds/engine';
-import { colorModeList, contrastPairs, themeList, tenantList } from '@ds/tokens';
+import { DesignSystemProvider } from '@ds/engine/react';
+import { builtInSystems } from '@ds/tokens/catalog';
+import { colorModeList, contrastPairs, presetList, tenantList } from '@ds/tokens';
 import { App } from './App';
 
 function renderApp(path = '/') {
   return render(
     <MemoryRouter initialEntries={[path]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <DesignSystemProvider scope="document" storageKey="mvpds">
+      <DesignSystemProvider systems={builtInSystems} scope="document" storageKey="mvpds">
         <App />
       </DesignSystemProvider>
     </MemoryRouter>,
   );
 }
 
-describe('web app', () => {
+describe('lab app', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -28,25 +29,28 @@ describe('web app', () => {
     expect(screen.getByTestId('page-dashboard')).toBeInTheDocument();
     expect(screen.getByTestId('primary-action')).toBeInTheDocument();
     expect(screen.getByTestId('tenant-name')).toHaveTextContent('Platform');
-    for (const t of themeList) expect(screen.getByTestId(`theme-option-${t.id}`)).toBeInTheDocument();
+    for (const t of presetList) expect(screen.getByTestId(`theme-option-${t.id}`)).toBeInTheDocument();
     for (const t of tenantList) expect(screen.getByTestId(`tenant-option-${t.id}`)).toBeInTheDocument();
   });
 
-  it('switches theme on <html> when a theme option is clicked', () => {
+  it('switches the design system on <html> when a theme option is clicked', () => {
     renderApp();
-    expect(document.documentElement.dataset.dsTheme).toBe('default');
+    expect(document.documentElement.dataset.dsSystem).toBe('default');
     fireEvent.click(screen.getByTestId('theme-option-material3'));
-    expect(document.documentElement.dataset.dsTheme).toBe('material3');
+    expect(document.documentElement.dataset.dsSystem).toBe('material3');
     expect(screen.getByTestId('theme-option-material3')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByTestId('theme-option-fluent2'));
-    expect(document.documentElement.dataset.dsTheme).toBe('fluent2');
+    expect(document.documentElement.dataset.dsSystem).toBe('fluent2');
   });
 
   it('switches tenant and updates the header name', () => {
     renderApp();
+    fireEvent.click(screen.getByTestId('theme-option-fluent2'));
     fireEvent.click(screen.getByTestId('tenant-option-acme'));
-    expect(document.documentElement.dataset.dsTenant).toBe('acme');
+    // Tenant × preset compiles to one design system: acme over Fluent 2.
+    expect(document.documentElement.dataset.dsSystem).toBe('acme--fluent2');
     expect(screen.getByTestId('tenant-name')).toHaveTextContent('Acme Corp');
+    expect(screen.getByTestId('theme-option-fluent2')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('navigates to settings and token inspector', () => {

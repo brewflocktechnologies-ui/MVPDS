@@ -10,6 +10,13 @@
  * listed here — no more, no less.
  */
 
+/**
+ * Version of the canonical contract (semver). Minor versions only ADD tokens,
+ * and every token added after 1.0.0 must have a derive rule (see derive.ts), so
+ * design systems published against an older version keep compiling.
+ */
+export const canonicalVersion = '1.1.0';
+
 export type CanonicalDomain =
   | 'Brand'
   | 'Foreground'
@@ -33,6 +40,8 @@ export interface CanonicalTokenDef {
   description: string;
   /** The Fluent 2 alias token this canonical name was seeded from. */
   seed: string;
+  /** Canonical version that introduced the token. */
+  since: string;
 }
 
 const t = (
@@ -41,7 +50,8 @@ const t = (
   type: CanonicalType,
   seed: string,
   description: string,
-): CanonicalTokenDef => ({ name, domain, type, seed, description });
+  since = '1.0.0',
+): CanonicalTokenDef => ({ name, domain, type, seed, description, since });
 
 export const canonicalTokens = [
   // Brand
@@ -80,6 +90,8 @@ export const canonicalTokens = [
   t('color.status.success.background', 'Status', 'color', 'colorStatusSuccessBackground1', 'Success tint background'),
   t('color.status.warning.foreground', 'Status', 'color', 'colorStatusWarningForeground1', 'Warning text'),
   t('color.status.warning.background', 'Status', 'color', 'colorStatusWarningBackground1', 'Warning tint background'),
+  t('color.status.success.border', 'Status', 'color', 'colorStatusSuccessBorder1', 'Success stroke', '1.1.0'),
+  t('color.status.warning.border', 'Status', 'color', 'colorStatusWarningBorder1', 'Warning stroke', '1.1.0'),
 
   // Border
   t('color.stroke.1', 'Border', 'color', 'colorNeutralStroke1', 'Control border'),
@@ -124,6 +136,7 @@ export const canonicalTokens = [
   t('size.control-height', 'Spacing', 'dimension', 'controlHeightMedium', 'Height of buttons'),
   t('size.input-height', 'Spacing', 'dimension', 'controlHeightMedium', 'Height of text inputs'),
   t('spacing.control-padding-x', 'Spacing', 'dimension', 'spacingHorizontalM', 'Horizontal padding inside controls'),
+  t('size.unit', 'Spacing', 'dimension', 'spacingHorizontalXS', 'Density base unit (drives Tailwind --spacing)', '1.1.0'),
 
   // Radius
   t('radius.small', 'Radius', 'dimension', 'borderRadiusSmall', 'Small radius'),

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Card, Input } from '@ds/components';
-import { resolveTokensDetailed, useDesignSystem, type ResolvedToken } from '@ds/engine';
+import { resolveTokensDetailed, type ResolvedTokenRow } from '@ds/engine';
+import { useDesignSystem } from '@ds/engine/react';
+import { useLabSelection } from '../selection';
 import {
   canonicalDomains,
   canonicalTokens,
@@ -16,12 +18,11 @@ const tokenMeta = new Map<string, { domain: CanonicalDomain; type: string; descr
 );
 
 export function TokenInspectorPage() {
-  const { theme, tenant, mode, modePreference, themes, tenants, tokens } = useDesignSystem();
+  const { system, mode, modePreference, tokens } = useDesignSystem();
+  const { preset: theme, tenant, presetMeta: themeMeta, tenantMeta } = useLabSelection();
   const [filter, setFilter] = useState('');
 
-  const themeMeta = themes.find((t) => t.id === theme);
-  const tenantMeta = tenants.find((t) => t.id === tenant);
-  const resolved = useMemo(() => resolveTokensDetailed(theme, tenant, mode), [theme, tenant, mode]);
+  const resolved = useMemo(() => resolveTokensDetailed(system, mode), [system, mode]);
   const contrast = useMemo(
     () =>
       contrastPairs.map((pair) => {
@@ -36,7 +37,7 @@ export function TokenInspectorPage() {
 
   const groups = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    const matches = (t: ResolvedToken) =>
+    const matches = (t: ResolvedTokenRow) =>
       !q ||
       t.name.toLowerCase().includes(q) ||
       t.cssVar.toLowerCase().includes(q) ||
@@ -50,7 +51,7 @@ export function TokenInspectorPage() {
       .filter((g) => g.tokens.length > 0);
   }, [resolved, filter]);
 
-  const overrideCount = resolved.filter((t) => t.source === 'tenant').length;
+  const authoredCount = resolved.filter((t) => t.origin === 'authored').length;
   const shownCount = groups.reduce((n, g) => n + g.tokens.length, 0);
 
   return (
@@ -92,7 +93,8 @@ export function TokenInspectorPage() {
           <div className="kpi__label">Tokens</div>
           <div className="summary__value">{resolved.length}</div>
           <div className="kpi__note">
-            {overrideCount} overridden by tenant, {resolved.length - overrideCount} from theme
+            {authoredCount} authored by {system.manifest.extends ? 'the tenant' : 'the preset'}, {resolved.length - authoredCount}{' '}
+            {system.manifest.extends ? 'from the preset or derived' : 'derived'}
           </div>
         </Card>
       </section>
@@ -176,7 +178,7 @@ export function TokenInspectorPage() {
                   <th scope="col">Canonical name</th>
                   <th scope="col">CSS variable</th>
                   <th scope="col">Resolved value</th>
-                  <th scope="col">Source</th>
+                  <th scope="col">Origin</th>
                 </tr>
               </thead>
               <tbody>
@@ -202,8 +204,10 @@ export function TokenInspectorPage() {
                         </div>
                       </td>
                       <td>
-                        <span className={`badge ${t.source === 'tenant' ? 'badge--warning' : 'badge--neutral'}`}>
-                          {t.source}
+                        <span
+                          className={`badge ${t.origin === 'authored' && system.manifest.extends ? 'badge--warning' : 'badge--neutral'}`}
+                        >
+                          {t.origin}
                         </span>
                       </td>
                     </tr>

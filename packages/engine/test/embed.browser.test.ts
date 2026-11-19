@@ -1,0 +1,62 @@
+/**
+ * Real-browser proof of the embed isolation rule (proposal 001 §3.2): host-page
+ * rules beat `:host` rules, so tokens live on an inner `.ds-root` instead.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { findSystem } from '@ds/tokens/catalog';
+import { applyEmbedTokens, EMBED_ROOT_CLASS } from '../src/embed';
+
+const system = findSystem('acme--fluent2')!;
+const HOSTILE = '#ff0000';
+
+function mountHostilePage() {
+  const style = document.createElement('style');
+  style.textContent = `
+    :root { --ds-color-brand-background: ${HOSTILE}; font-size: 10px; }
+    body { font: 20px serif; color: ${HOSTILE}; line-height: 3; }
+    test-widget { --ds-color-brand-background: ${HOSTILE}; color: ${HOSTILE}; }
+  `;
+  document.head.append(style);
+  const host = document.createElement('test-widget');
+  document.body.append(host);
+  const shadow = host.attachShadow({ mode: 'open' });
+  return { style, host, shadow };
+}
+
+let cleanup: (() => void) | undefined;
+afterEach(() => cleanup?.());
+
+describe('embed theming in a real browser', () => {
+  it('a host rule targeting the widget tag beats :host (why tokens are not on :host)', () => {
+    const { style, host, shadow } = mountHostilePage();
+    cleanup = () => (style.remove(), host.remove());
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(':host { --ds-color-brand-background: #00ff00; }');
+    shadow.adoptedStyleSheets = [sheet];
+    expect(getComputedStyle(host).getPropertyValue('--ds-color-brand-background').trim()).toBe(HOSTILE);
+  });
+
+  it('tokens and resets on the inner .ds-root win over every hostile host rule', () => {
+    const { style, host, shadow } = mountHostilePage();
+    cleanup = () => (style.remove(), host.remove());
+    const root = document.createElement('div');
+    root.className = EMBED_ROOT_CLASS;
+    const button = document.createElement('span');
+    button.style.background = 'var(--ds-color-brand-background)';
+    root.append(button);
+    shadow.append(root);
+
+    applyEmbedTokens(shadow, system.tokens.dark, 'dark');
+
+    const rgb = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      return `rgb(${r}, ${g}, ${b})`;
+    };
+    const rootStyle = getComputedStyle(root);
+    expect(getComputedStyle(button).backgroundColor).toBe(rgb(system.tokens.dark['color.brand.background']));
+    expect(rootStyle.color).toBe(rgb(system.tokens.dark['color.foreground.1']));
+    expect(rootStyle.fontSize).toBe(system.tokens.dark['font.size.300']);
+    expect(rootStyle.lineHeight).toBe(system.tokens.dark['line-height.300']);
+    expect(rootStyle.colorScheme).toBe('dark');
+  });
+});

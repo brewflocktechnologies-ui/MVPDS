@@ -1,32 +1,36 @@
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { themeTokens, tenantOverrides } from '@ds/tokens';
-import {
-  colorModeInitScript,
-  DesignSystemProvider,
-  resolveTokens,
-  resolveTokensDetailed,
-  toCssVariables,
-  useDesignSystem,
-} from '../src';
+import type { DesignSystem } from '@ds/tokens';
+import { builtInSystems, findSystem, presetTokens } from '@ds/tokens/catalog';
+import { colorModeInitScript, resolveTokens, resolveTokensDetailed, toCssVariables } from '../src';
+import { DesignSystemProvider as Provider, useDesignSystem, type DesignSystemProviderProps } from '../src/react';
+import { applyEmbedTokens, embedDeclarations, embedStyleText } from '../src/embed';
+import { documentAttributes, modeFromCookie, systemModeScript, tokensStylesheetHref } from '../src/next';
+
+const system = (id: string) => findSystem(id) as DesignSystem;
+/** The provider over the built-in catalog (systems may be overridden). */
+const DesignSystemProvider = (props: Omit<DesignSystemProviderProps, 'systems'> & { systems?: DesignSystem[] }) => (
+  <Provider systems={builtInSystems} {...props} />
+);
 
 describe('resolveTokens', () => {
-  it('returns the theme unchanged for the platform tenant, per mode', () => {
-    expect(resolveTokens('fluent2', 'platform')).toEqual(themeTokens.fluent2.light);
-    expect(resolveTokens('fluent2', 'platform', 'dark')).toEqual(themeTokens.fluent2.dark);
+  it('returns a design system’s tokens for the mode', () => {
+    expect(resolveTokens(system('fluent2'), 'light')).toEqual(presetTokens.fluent2.light);
+    expect(resolveTokens(system('fluent2'), 'dark')).toEqual(presetTokens.fluent2.dark);
   });
 
-  it('layers the tenant overrides for the same mode on top of any theme', () => {
-    const resolved = resolveTokens('material3', 'acme', 'dark');
-    expect(resolved['color.brand.foreground']).toBe(tenantOverrides.acme.dark['color.brand.foreground']);
-    expect(resolved['color.surface.canvas']).toBe(themeTokens.material3.dark['color.surface.canvas']);
-    expect(resolved['radius.control']).toBe(themeTokens.material3.dark['radius.control']);
+  it('fixture tenants carry their overrides for the mode over the preset', () => {
+    const resolved = resolveTokens(system('acme--material3'), 'dark');
+    expect(resolved['color.brand.foreground']).not.toBe(presetTokens.material3.dark['color.brand.foreground']);
+    expect(resolved['color.surface.canvas']).toBe(presetTokens.material3.dark['color.surface.canvas']);
+    expect(resolved['radius.control']).toBe(presetTokens.material3.dark['radius.control']);
   });
 
-  it('reports the source of each value', () => {
-    const detailed = resolveTokensDetailed('default', 'globex', 'dark');
-    expect(detailed.find((t) => t.name === 'color.brand.background')?.source).toBe('tenant');
-    expect(detailed.find((t) => t.name === 'radius.control')?.source).toBe('theme');
+  it('reports the origin of each value', () => {
+    const detailed = resolveTokensDetailed(system('globex--default'), 'dark');
+    expect(detailed.find((t) => t.name === 'color.brand.background')?.origin).toBe('authored');
+    expect(detailed.find((t) => t.name === 'radius.control')?.origin).toBe('base');
+    expect(resolveTokensDetailed(system('material3'), 'light').find((t) => t.name === 'size.unit')?.origin).toBe('derived');
     expect(detailed[0].cssVar).toMatch(/^--ds-/);
   });
 
@@ -38,12 +42,12 @@ describe('resolveTokens', () => {
 });
 
 function Switcher() {
-  const { theme, tenant, mode, modePreference, setTheme, setTenant, setModePreference } = useDesignSystem();
+  const { system: s, mode, modePreference, setSystem, setModePreference } = useDesignSystem();
   return (
     <div>
-      <span data-testid="state">{`${theme}/${tenant}/${modePreference}->${mode}`}</span>
-      <button onClick={() => setTheme('material3')}>m3</button>
-      <button onClick={() => setTenant('acme')}>acme</button>
+      <span data-testid="state">{`${s.manifest.id}/${modePreference}->${mode}`}</span>
+      <button onClick={() => setSystem('material3')}>m3</button>
+      <button onClick={() => setSystem('acme--material3')}>acme</button>
       <button onClick={() => setModePreference('dark')}>dark</button>
       <button onClick={() => setModePreference('system')}>system</button>
     </div>
@@ -70,10 +74,11 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   window.localStorage.clear();
+  document.documentElement.removeAttribute('style');
 });
 
 describe('DesignSystemProvider', () => {
-  it('applies tokens to <html> and switches theme, tenant and mode at runtime', () => {
+  it('selects a design system on <html> and switches system and mode at runtime', () => {
     mockSystemDark(false);
     render(
       <DesignSystemProvider>
@@ -81,24 +86,33 @@ describe('DesignSystemProvider', () => {
       </DesignSystemProvider>,
     );
     const html = document.documentElement;
-    expect(html.dataset.dsTheme).toBe('default');
+    expect(html.dataset.dsSystem).toBe('default');
     expect(html.dataset.dsMode).toBe('light');
     expect(html.style.colorScheme).toBe('light');
+    // Document scope relies on the page's tokens.css: no inline token values.
+    expect(html.style.getPropertyValue('--ds-color-brand-background')).toBe('');
 
     act(() => screen.getByText('m3').click());
-    expect(html.dataset.dsTheme).toBe('material3');
-    expect(html.style.getPropertyValue('--ds-radius-control')).toBe('9999px');
+    expect(html.dataset.dsSystem).toBe('material3');
 
     act(() => screen.getByText('acme').click());
     act(() => screen.getByText('dark').click());
-    expect(screen.getByTestId('state').textContent).toBe('material3/acme/dark->dark');
+    expect(screen.getByTestId('state').textContent).toBe('acme--material3/dark->dark');
     expect(html.dataset.dsMode).toBe('dark');
     expect(html.style.colorScheme).toBe('dark');
-    expect(html.style.getPropertyValue('--ds-color-surface-canvas')).toBe(
-      themeTokens.material3.dark['color.surface.canvas'],
+  });
+
+  it('writes tokens inline when asked (no tokens.css on the page)', () => {
+    mockSystemDark(false);
+    render(
+      <DesignSystemProvider system="acme--material3" mode="dark" inlineTokens>
+        <Switcher />
+      </DesignSystemProvider>,
     );
+    const html = document.documentElement;
+    expect(html.style.getPropertyValue('--ds-radius-control')).toBe('9999px');
     expect(html.style.getPropertyValue('--ds-color-brand-foreground')).toBe(
-      tenantOverrides.acme.dark['color.brand.foreground'],
+      system('acme--material3').tokens.dark['color.brand.foreground'],
     );
   });
 
@@ -115,46 +129,148 @@ describe('DesignSystemProvider', () => {
     expect(screen.getByTestId('state').textContent).toContain('system->dark');
   });
 
-  it('persists and restores the mode preference', () => {
+  it('persists and restores { system, mode }, ignoring unknown stored systems', () => {
     mockSystemDark(false);
     const { unmount } = render(
       <DesignSystemProvider storageKey="t">
         <Switcher />
       </DesignSystemProvider>,
     );
+    act(() => screen.getByText('acme').click());
     act(() => screen.getByText('dark').click());
-    expect(JSON.parse(window.localStorage.getItem('t')!).mode).toBe('dark');
+    expect(JSON.parse(window.localStorage.getItem('t')!)).toEqual({ system: 'acme--material3', mode: 'dark' });
     unmount();
     render(
       <DesignSystemProvider storageKey="t">
         <Switcher />
       </DesignSystemProvider>,
     );
-    expect(screen.getByTestId('state').textContent).toContain('dark->dark');
+    expect(screen.getByTestId('state').textContent).toBe('acme--material3/dark->dark');
+    cleanup();
+
+    window.localStorage.setItem('t', JSON.stringify({ system: 'deleted-tenant', mode: 'light' }));
+    render(
+      <DesignSystemProvider storageKey="t">
+        <Switcher />
+      </DesignSystemProvider>,
+    );
+    expect(screen.getByTestId('state').textContent).toBe('default/light->light');
   });
 
-  it('scopes tokens to a wrapper in local mode', () => {
+  it('controlled props win, and an unknown id falls back to the default system instead of crashing', () => {
+    mockSystemDark(false);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { rerender } = render(
+      <DesignSystemProvider system="fluent2" mode="light">
+        <Switcher />
+      </DesignSystemProvider>,
+    );
+    act(() => screen.getByText('m3').click()); // controlled: parent did not change the prop
+    expect(document.documentElement.dataset.dsSystem).toBe('fluent2');
+    rerender(
+      <DesignSystemProvider system="material3" mode="light">
+        <Switcher />
+      </DesignSystemProvider>,
+    );
+    expect(document.documentElement.dataset.dsSystem).toBe('material3');
+    rerender(
+      <DesignSystemProvider system="no-such-tenant" mode="light">
+        <Switcher />
+      </DesignSystemProvider>,
+    );
+    expect(document.documentElement.dataset.dsSystem).toBe('default');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no-such-tenant'));
+    warn.mockRestore();
+  });
+
+  it('scopes attributes and inline tokens to a wrapper in local mode', () => {
     const { container } = render(
-      <DesignSystemProvider scope="local" theme="fluent2" mode="dark">
+      <DesignSystemProvider scope="local" system="fluent2" mode="dark">
         <span>x</span>
       </DesignSystemProvider>,
     );
     const wrapper = container.querySelector('.ds-root') as HTMLElement;
-    expect(wrapper.dataset.dsTheme).toBe('fluent2');
+    expect(wrapper.dataset.dsSystem).toBe('fluent2');
     expect(wrapper.dataset.dsMode).toBe('dark');
-    expect(wrapper.style.getPropertyValue('--ds-color-surface-card')).toBe(themeTokens.fluent2.dark['color.surface.card']);
+    expect(wrapper.style.getPropertyValue('--ds-color-surface-card')).toBe(presetTokens.fluent2.dark['color.surface.card']);
   });
 });
 
 describe('colorModeInitScript', () => {
   it('sets data attributes and color-scheme before React boots', () => {
     mockSystemDark(true);
-    window.localStorage.setItem('boot', JSON.stringify({ theme: 'fluent2', tenant: 'acme', mode: 'system' }));
+    window.localStorage.setItem('boot', JSON.stringify({ system: 'acme--fluent2', mode: 'system' }));
     new Function(colorModeInitScript('boot'))();
     const html = document.documentElement;
-    expect(html.dataset.dsTheme).toBe('fluent2');
-    expect(html.dataset.dsTenant).toBe('acme');
+    expect(html.dataset.dsSystem).toBe('acme--fluent2');
     expect(html.dataset.dsMode).toBe('dark');
     expect(html.style.colorScheme).toBe('dark');
+  });
+
+  it('falls back to the default system when the stored one is unknown', () => {
+    mockSystemDark(false);
+    window.localStorage.setItem('boot', JSON.stringify({ system: 'gone', mode: 'dark' }));
+    new Function(colorModeInitScript('boot', { system: 'fluent2', mode: 'system' }, ['fluent2', 'default']))();
+    expect(document.documentElement.dataset.dsSystem).toBe('fluent2');
+    expect(document.documentElement.dataset.dsMode).toBe('dark');
+  });
+});
+
+describe('server helpers (@ds/engine/next)', () => {
+  it('renders explicit modes on the server and leaves system mode to the inline script', () => {
+    expect(modeFromCookie('dark')).toBe('dark');
+    expect(modeFromCookie('bogus')).toBe('system');
+    // `style` is an object, so `<html {...documentAttributes(…)}>` is valid React.
+    expect(documentAttributes('acme', 'dark')).toEqual({ 'data-ds-system': 'acme', 'data-ds-mode': 'dark', style: { colorScheme: 'dark' } });
+    expect(documentAttributes('acme', 'system')).toEqual({ 'data-ds-system': 'acme' });
+    expect(() => documentAttributes('"><script>', 'dark')).toThrow();
+  });
+
+  it('system mode script only fills in a missing mode', () => {
+    mockSystemDark(true);
+    const html = document.documentElement;
+    html.removeAttribute('data-ds-mode');
+    new Function(systemModeScript())();
+    expect(html.dataset.dsMode).toBe('dark');
+    html.setAttribute('data-ds-mode', 'light');
+    new Function(systemModeScript())();
+    expect(html.dataset.dsMode).toBe('light');
+  });
+
+  it('builds versioned stylesheet URLs', () => {
+    expect(tokensStylesheetHref('https://cdn.example/ds/', 'acme', '2026.11.3')).toBe(
+      'https://cdn.example/ds/acme/2026.11.3/tokens.css',
+    );
+  });
+});
+
+describe('embed theming (@ds/engine/embed)', () => {
+  it('writes tokens and inherited-property resets on .ds-root, never on :host', () => {
+    const css = embedStyleText({ 'color.brand.background': '#123456' }, 'dark');
+    expect(css.startsWith('.ds-root {')).toBe(true);
+    expect(css).not.toContain(':host');
+    expect(css).toContain('--ds-color-brand-background: #123456');
+    expect(css).toContain('color-scheme: dark');
+  });
+
+  it('rejects values or names that could escape .ds-root (CSS injection)', () => {
+    expect(() => embedStyleText({ 'color.brand.background': 'red} :host{display:none} .x{color:red' }, 'light')).toThrow(/unsafe/);
+    expect(() => embedStyleText({ 'color.brand.background': 'url(//evil.example/x)' }, 'light')).toThrow(/unsafe/);
+    expect(() => embedDeclarations({ 'not.a.token': '#000' } as never)).toThrow(/not a canonical token/);
+    // Real token values (quoted font stacks, multi-layer shadows) pass.
+    expect(() => embedDeclarations(system('fluent2').tokens.light)).not.toThrow();
+  });
+
+  it('applies (and replaces) the token sheet on a shadow root', () => {
+    const host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'open' });
+    applyEmbedTokens(root, { 'color.brand.background': '#111111' }, 'light');
+    applyEmbedTokens(root, { 'color.brand.background': '#222222' }, 'dark');
+    const sheets = 'adoptedStyleSheets' in root ? root.adoptedStyleSheets : [];
+    const text = sheets.length
+      ? [...sheets[0].cssRules].map((r) => r.cssText).join('')
+      : root.querySelectorAll('style[data-ds-embed]')[0]?.textContent ?? '';
+    expect(text).toContain('#222222');
+    expect(sheets.length + root.querySelectorAll('style[data-ds-embed]').length).toBe(1);
   });
 });

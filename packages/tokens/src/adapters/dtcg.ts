@@ -1,5 +1,6 @@
 /** Minimal DTCG helpers shared by adapters and the build. */
 import { canonicalTokenNames, canonicalTokens, type CanonicalTokenMap } from '../canonical';
+import { deriveMissing } from '../derive';
 
 export type DtcgValue = string | number;
 export interface DtcgTree {
@@ -37,13 +38,19 @@ export function mergeDtcg(...trees: DtcgTree[]): DtcgTree {
   return out;
 }
 
-/** Builds a DTCG tree from a flat canonical map, typed from the canonical schema. */
-export function canonicalToDtcg(map: Partial<CanonicalTokenMap>): DtcgTree {
-  const typeOf = new Map(canonicalTokens.map((d) => [d.name, d]));
+/**
+ * Builds a DTCG tree from a flat canonical map, typed from the canonical schema.
+ * Tokens are emitted in canonical schema order, so output is byte-stable
+ * whatever order the map was assembled in.
+ */
+export function canonicalToDtcg(map: Partial<CanonicalTokenMap>, { descriptions = true } = {}): DtcgTree {
+  const known = new Set<string>(canonicalTokenNames);
+  for (const name of Object.keys(map)) if (!known.has(name)) throw new Error(`Not a canonical token: ${name}`);
   const root: DtcgTree = {};
-  for (const [name, value] of Object.entries(map)) {
-    const def = typeOf.get(name as never);
-    if (!def) throw new Error(`Not a canonical token: ${name}`);
+  for (const def of canonicalTokens) {
+    const value = map[def.name];
+    if (value === undefined) continue;
+    const name: string = def.name;
     const parts = name.split('.');
     let node = root;
     for (const part of parts.slice(0, -1)) {
@@ -52,10 +59,15 @@ export function canonicalToDtcg(map: Partial<CanonicalTokenMap>): DtcgTree {
     node[parts[parts.length - 1]] = {
       $value: value as string,
       $type: def.type,
-      $description: `${def.description} (seed: Fluent 2 ${def.seed})`,
+      ...(descriptions ? { $description: `${def.description} (seed: Fluent 2 ${def.seed})` } : {}),
     };
   }
   return root;
+}
+
+/** The same map with keys in canonical schema order (byte-stable JSON). */
+export function orderCanonical<T extends Partial<Record<string, string>>>(map: T): T {
+  return Object.fromEntries(canonicalTokenNames.filter((n) => map[n] !== undefined).map((n) => [n, map[n]])) as T;
 }
 
 /** Returns a lookup that throws on missing source tokens, so adapters fail loudly. */
@@ -80,6 +92,14 @@ export function assertCompleteCanonical(map: Record<string, string>, label: stri
         (extra.length ? ` Unknown: ${extra.join(', ')}.` : ''),
     );
   }
+}
+
+/** Applies derive rules for missing tokens, then enforces the complete contract. */
+export function completeCanonical(map: Record<string, string>, label: string): CanonicalTokenMap {
+  const { tokens } = deriveMissing(map);
+  const complete = tokens as Record<string, string>;
+  assertCompleteCanonical(complete, label);
+  return complete;
 }
 
 export function assertPartialCanonical(map: Record<string, string>, label: string): void {

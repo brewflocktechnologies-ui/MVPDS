@@ -1,5 +1,5 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
-import { useDesignSystem } from '@ds/engine';
+import { useLabSelection } from './selection';
 import { ModeSwitcher, ThemeSwitcher, TenantSwitcher } from './components/Switchers';
 import { DashboardPage } from './pages/Dashboard';
 import { SettingsPage } from './pages/Settings';
@@ -13,8 +13,7 @@ const navItems = [
 ];
 
 export function App() {
-  const { tenant, tenants } = useDesignSystem();
-  const tenantName = tenants.find((t) => t.id === tenant)?.name ?? tenant;
+  const { tenantName } = useLabSelection();
 
   return (
     <div className="app-shell">

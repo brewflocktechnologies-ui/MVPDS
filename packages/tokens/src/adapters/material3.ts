@@ -6,9 +6,10 @@
  * canonical layer wants solid colours, so the adapter composites them here.
  */
 import type { CanonicalTokenMap } from '../canonical';
-import { assertCompleteCanonical, mixHex, sourceLookup, type DtcgTree } from './dtcg';
+import { completeCanonical, mixHex, sourceLookup, type DtcgTree } from './dtcg';
 
-export function material3Adapter(source: DtcgTree): CanonicalTokenMap {
+/** Material 3 source → canonical values it can express (derivable tokens may be omitted). */
+export function material3Map(source: DtcgTree): Record<string, string> {
   const md = sourceLookup(source, 'material3');
   const c = (role: string) => md(`md.sys.color.${role}`);
   const n = (path: string) => Number(md(path));
@@ -118,6 +119,9 @@ export function material3Adapter(source: DtcgTree): CanonicalTokenMap {
     'shadow.card': md('md.sys.elevation.level1'),
   };
 
-  assertCompleteCanonical(map, 'material3');
   return map;
+}
+
+export function material3Adapter(source: DtcgTree): CanonicalTokenMap {
+  return completeCanonical(material3Map(source), 'material3');
 }

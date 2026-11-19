@@ -4,14 +4,14 @@
   "description": "Multi-tenant design system platform MVP: one canonical semantic layer rendering Default, Material 3 and Fluent 2 themes.",
   "packageManager": "pnpm@10.16.0",
   "scripts": {
-    "dev": "turbo run dev --filter=web",
+    "dev": "turbo run dev --filter=lab",
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "tokens": "pnpm --filter @ds/tokens build",
-    "playwright": "pnpm tokens && pnpm --filter web e2e",
-    "playwright:install": "pnpm --filter web exec playwright install chromium",
-    "storybook": "pnpm tokens && pnpm --filter @ds/components storybook"
+    "playwright": "pnpm tokens && pnpm --filter lab e2e",
+    "playwright:install": "pnpm --filter lab exec playwright install chromium",
+    "storybook": "pnpm tokens && pnpm --filter storybook storybook"
   },
   "devDependencies": {
     "turbo": "^2.3.3",

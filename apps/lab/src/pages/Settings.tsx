@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Button, Card, Input } from '@ds/components';
-import { useDesignSystem } from '@ds/engine';
+import { useDesignSystem } from '@ds/engine/react';
+import { useLabSelection } from '../selection';
 
 export function SettingsPage() {
-  const { theme, tenant, mode, modePreference, themes, tenants, modes, setTheme, setTenant, setModePreference } =
-    useDesignSystem();
+  const { mode, modePreference, modes, setModePreference } = useDesignSystem();
+  const { preset: theme, tenant, presets: themes, tenants, setPreset: setTheme, setTenant } = useLabSelection();
   const [saved, setSaved] = useState(false);
 
   return (

@@ -5,7 +5,8 @@
  * their `seed`. Only semantic roles Fluent expresses differently are overridden.
  */
 import { canonicalTokens, type CanonicalTokenMap } from '../canonical';
-import { assertCompleteCanonical, flattenDtcg, type DtcgTree } from './dtcg';
+import { deriveRules } from '../derive';
+import { completeCanonical, flattenDtcg, type DtcgTree } from './dtcg';
 
 /** Canonical names whose Fluent source differs from the schema seed. */
 const overrides: Record<string, string> = {
@@ -13,7 +14,8 @@ const overrides: Record<string, string> = {
   'radius.surface': 'borderRadiusMedium',
 };
 
-export function fluent2Adapter(source: DtcgTree): CanonicalTokenMap {
+/** Fluent 2 source → canonical values it can express (derivable tokens may be omitted). */
+export function fluent2Map(source: DtcgTree): Record<string, string> {
   // Fluent groups are presentational only; tokens are addressed by their unique leaf name.
   const byLeaf = new Map<string, string>();
   for (const [path, value] of Object.entries(flattenDtcg(source))) {
@@ -26,10 +28,16 @@ export function fluent2Adapter(source: DtcgTree): CanonicalTokenMap {
   for (const def of canonicalTokens) {
     const fluentName = overrides[def.name] ?? def.seed;
     const value = byLeaf.get(fluentName);
-    if (value === undefined) throw new Error(`[fluent2 adapter] missing source token "${fluentName}" for ${def.name}`);
+    if (value === undefined) {
+      // Derivable tokens may be absent from the source; derive rules fill them.
+      if (def.name in deriveRules) continue;
+      throw new Error(`[fluent2 adapter] missing source token "${fluentName}" for ${def.name}`);
+    }
     map[def.name] = value;
   }
-
-  assertCompleteCanonical(map, 'fluent2');
   return map;
+}
+
+export function fluent2Adapter(source: DtcgTree): CanonicalTokenMap {
+  return completeCanonical(fluent2Map(source), 'fluent2');
 }
