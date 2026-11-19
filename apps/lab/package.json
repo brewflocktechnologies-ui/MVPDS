@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Internal lab: dashboard demo, Settings and Token Inspector over every built-in design system.",
+  "description": "Internal lab: dashboard demo, Settings, Token Inspector and the React/Lit parity page over every built-in design system.",
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "vite build",
@@ -13,14 +13,18 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@ds/conformance": "workspace:*",
     "@ds/engine": "workspace:*",
+    "@ds/lit": "workspace:*",
     "@ds/react": "workspace:*",
     "@ds/tokens": "workspace:*",
+    "lit": "3.3.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^6.28.1"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@playwright/test": "^1.49.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.0",

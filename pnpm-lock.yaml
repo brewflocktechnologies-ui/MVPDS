@@ -90,15 +90,24 @@ importers:
 
   apps/lab:
     dependencies:
+      '@ds/conformance':
+        specifier: workspace:*
+        version: link:../../packages/conformance
       '@ds/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@ds/lit':
+        specifier: workspace:*
+        version: link:../../packages/lit
       '@ds/react':
         specifier: workspace:*
         version: link:../../packages/react
       '@ds/tokens':
         specifier: workspace:*
         version: link:../../packages/tokens
+      lit:
+        specifier: 3.3.3
+        version: 3.3.3
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -109,6 +118,9 @@ importers:
         specifier: ^6.28.1
         version: 6.30.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
     devDependencies:
+      '@axe-core/playwright':
+        specifier: 4.14.0
+        version: 4.14.0(playwright-core@1.65.1)
       '@playwright/test':
         specifier: ^1.49.1
         version: 1.65.1

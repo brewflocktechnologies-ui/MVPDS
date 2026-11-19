@@ -8,6 +8,8 @@ import { builtInSystems } from '@ds/tokens/catalog';
 import '@ds/tokens/css/all.css';
 import '@ds/react/styles.css';
 import './styles/app.css';
+// Registers the @ds/lit tags once, for the Parity page.
+import '@ds/lit/define';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(
