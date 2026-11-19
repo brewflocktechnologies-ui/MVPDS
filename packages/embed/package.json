@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Chat embed: a tiny classic loader script, the in-page launcher (shadow DOM) and the iframe conversation panel, talking over a typed postMessage protocol.",
   "exports": {
-    "./protocol": "./src/protocol.ts"
+    "./protocol": "./src/protocol.ts",
+    "./origin": "./src/origin.ts"
   },
   "scripts": {
     "build": "vite build && vite build -c vite.loader.config.ts",

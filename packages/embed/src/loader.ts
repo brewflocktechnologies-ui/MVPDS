@@ -10,9 +10,12 @@
  * the launcher chunk. Then it mounts one `<ds-chat-widget-v1>`. The panel
  * loads only when opened. Nothing on the host page is patched (no polyfills).
  *
- * Auth (stub until Phase 3): the host page may define
- *   window.dsChat = { getToken: () => token | Promise<token> }
- * which is called whenever the panel asks for a session token.
+ * Auth: the host page defines
+ *   window.dsChat = { getToken: ({ refresh }) => token | undefined | Promise<…> }
+ * returning a short-lived JWT its backend got from our token endpoint (never
+ * the tenant secret). It is called when the panel needs a token, with
+ * `refresh: true` when the last one was rejected or is about to expire.
+ * `undefined` means the visitor isn't signed in: the panel says so.
  */
 import { assertValidVersion } from '@ds/tokens';
 import { assertTokensShape, cdnBase, isRecord, pointerUrl, readEmbedConfig, tokensUrl } from './config';
@@ -23,7 +26,7 @@ declare const __DS_LAUNCHER_CHUNK__: string;
 
 declare global {
   interface Window {
-    dsChat?: { getToken?: () => string | undefined | Promise<string | undefined> };
+    dsChat?: { getToken?: Launcher.GetToken };
   }
 }
 
@@ -57,7 +60,7 @@ async function boot(script: HTMLScriptElement): Promise<void> {
     version,
     tokens,
     base: base.href,
-    getToken: () => window.dsChat?.getToken?.(),
+    getToken: (request) => window.dsChat?.getToken?.(request),
   });
 }
 

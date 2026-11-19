@@ -8,9 +8,9 @@
  * here, before mounting. Today's systems use system font stacks only, so
  * nothing is injected.
  */
-import { DsChatWidget, WIDGET_TAG, type WidgetOptions } from './widget';
+import { DsChatWidget, WIDGET_TAG, type GetToken, type WidgetOptions } from './widget';
 
-export type { WidgetOptions };
+export type { GetToken, WidgetOptions };
 
 /** Mounts the widget, once per page: a second call returns the existing one. */
 export function mountChatWidget(options: WidgetOptions): DsChatWidget {

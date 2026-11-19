@@ -29,14 +29,21 @@ export const WIDGET_TAG = 'ds-chat-widget-v1';
 export const PANEL_READY_TIMEOUT_MS = 8000;
 const LABEL = 'Chat';
 
+/** Passed to the host's `getToken()`. `refresh`: the last token was rejected or is about to expire, so don't return a cached one. */
+export interface TokenRequest {
+  refresh: boolean;
+}
+
+export type GetToken = (request: TokenRequest) => string | undefined | Promise<string | undefined>;
+
 export interface WidgetOptions extends EmbedConfig {
   /** Published design-system version (from `current.json`). */
   version: string;
   tokens: Record<ColorMode, CanonicalTokenMap>;
   /** CDN base URL; the panel is served from its origin. */
   base: string;
-  /** Host-supplied session token (stub auth). */
-  getToken?: () => string | undefined | Promise<string | undefined>;
+  /** The host's session token source: a short-lived JWT its backend gets from our token endpoint. */
+  getToken?: GetToken;
 }
 
 export class DsChatWidget extends ScopedElementsMixin(LitElement) {
@@ -215,12 +222,22 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       case 'close':
         this.#close();
         break;
-      case 'token-request': {
-        const token = await this.options.getToken?.();
-        if (isAuthToken(token)) this.#post({ type: 'auth', token });
+      case 'token-request':
+      case 'auth-refresh':
+        await this.#sendToken({ refresh: message.type === 'auth-refresh' });
         break;
-      }
     }
+  }
+
+  /** Hands the host's token to the panel, or tells it there is none. The token is never logged or stored here. */
+  async #sendToken(request: TokenRequest): Promise<void> {
+    let token: unknown;
+    try {
+      token = await this.options.getToken?.(request);
+    } catch {
+      console.error('[ds-chat] the host page could not provide a session token (getToken failed).');
+    }
+    this.#post(isAuthToken(token) ? { type: 'auth', token } : { type: 'auth-unavailable' });
   }
 }
 

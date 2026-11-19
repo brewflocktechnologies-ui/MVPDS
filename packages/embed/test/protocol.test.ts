@@ -10,6 +10,8 @@ describe('protocol schema', () => {
     expect(parsePanelMessage(envelope({ type: 'close' }))).toEqual({ type: 'close' });
     expect(parsePanelMessage(envelope({ type: 'resize', size: 'large' }))).toEqual({ type: 'resize', size: 'large' });
     expect(parsePanelMessage(envelope({ type: 'token-request' }))).toEqual({ type: 'token-request' });
+    expect(parsePanelMessage(envelope({ type: 'auth-refresh' }))).toEqual({ type: 'auth-refresh' });
+    expect(parseLoaderMessage(envelope({ type: 'auth-unavailable' }))).toEqual({ type: 'auth-unavailable' });
   });
 
   it('stamps the protocol name and version', () => {
@@ -42,6 +44,7 @@ describe('protocol schema', () => {
     ['a pixel size', { protocol: PROTOCOL, version: 1, type: 'resize', size: 384 }],
     ['pixel fields', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: 384, blockSize: 576 }],
     ['a loader-only type', { protocol: PROTOCOL, version: 1, type: 'auth', token: 'x' }],
+    ['a refresh carrying a token', { protocol: PROTOCOL, version: 1, type: 'auth-refresh', token: 'x' }],
   ])('the loader rejects %s', (_case, data) => {
     expect(parsePanelMessage(data)).toBeUndefined();
   });

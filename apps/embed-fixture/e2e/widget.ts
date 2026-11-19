@@ -10,7 +10,7 @@ export type Registry = 'native' | 'fallback';
 export const SYSTEM = 'acme--fluent2';
 export const CANONICAL_VARS = canonicalTokenNames.map(cssVarName);
 export const PANEL_PATH = '/embed/v1/panel.html';
-export const CDN = 'http://localhost:5175';
+export { CDN_ORIGIN as CDN } from '../ports';
 
 /** The published tokens the fixture pages use, read from the token CDN's files. */
 export function publishedTokens(mode: ColorMode): CanonicalTokenMap {

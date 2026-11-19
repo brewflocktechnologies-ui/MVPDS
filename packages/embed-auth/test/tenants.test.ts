@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { frameAncestorsFor, hashTenantSecret, InMemoryEmbedTenantRegistry, parseEmbedTenants, type EmbedTenant } from '../src';
+import { acme, globex } from './fixtures';
+
+const tenant = (overrides: Record<string, unknown>) => ({ ...acme, ...overrides });
+
+describe('tenant embed config', () => {
+  it('parses valid tenants and looks them up by id and by design system', async () => {
+    const registry = InMemoryEmbedTenantRegistry.fromJson(JSON.stringify([acme, globex]));
+    expect(await registry.byId('acme')).toEqual(acme);
+    expect(await registry.bySystem('globex--material3')).toEqual(globex);
+    expect(await registry.byId('initech')).toBeUndefined();
+    expect(await registry.bySystem('acme--material3')).toBeUndefined();
+  });
+
+  it.each([
+    ['a wildcard', 'https://*.acme.test'],
+    ['a path', 'https://acme.test/shop'],
+    ['a trailing slash', 'https://acme.test/'],
+    ['plain http on a public host', 'http://acme.test'],
+    ['another scheme', 'ftp://acme.test'],
+    ['a CSP injection', "https://acme.test; script-src 'unsafe-inline'"],
+    ['a space-separated list', 'https://a.test https://b.test'],
+    ['an empty string', ''],
+    ['the null origin', 'null'],
+    ['a non-string', 42],
+  ])('rejects an allowed origin with %s', (_case, origin) => {
+    expect(() => parseEmbedTenants([tenant({ allowedOrigins: [origin] })])).toThrow(/allowedOrigins/);
+  });
+
+  it('accepts https origins with ports and http only for localhost', () => {
+    const origins = ['https://acme.test:8443', 'http://localhost:5174', 'http://127.0.0.1:5174', 'http://[::1]:5174'];
+    expect(parseEmbedTenants([tenant({ allowedOrigins: origins })])[0].allowedOrigins).toEqual(origins);
+  });
+
+  it.each([
+    ['not an array', {}],
+    ['an invalid tenant id', [tenant({ tenantId: 'Acme!' })]],
+    ['an invalid system id', [tenant({ systemId: '../acme' })]],
+    ['a key that is not a SHA-256', [tenant({ keys: [{ id: 'k', sha256: 'plaintext-secret' }] })]],
+    ['a key without an id', [tenant({ keys: [{ sha256: hashTenantSecret('s') }] })]],
+    ['duplicate tenant ids', [acme, { ...globex, tenantId: 'acme' }]],
+    ['two tenants on one design system', [acme, { ...globex, systemId: acme.systemId }]],
+  ])('rejects configuration with %s', (_case, value) => {
+    expect(() => parseEmbedTenants(value)).toThrow();
+  });
+});
+
+describe('frameAncestorsFor', () => {
+  it("lists the tenant's allowed origins", () => {
+    expect(frameAncestorsFor(acme)).toBe(acme.allowedOrigins.join(' '));
+  });
+
+  it("is 'none' for an unknown tenant or one with no origins", () => {
+    expect(frameAncestorsFor(undefined)).toBe("'none'");
+    expect(frameAncestorsFor({ ...acme, allowedOrigins: [] })).toBe("'none'");
+  });
+
+  it('never emits a value that is not an exact origin, whatever the registry returns', () => {
+    const unvalidated: EmbedTenant = { ...acme, allowedOrigins: ["https://ok.test; script-src 'unsafe-inline'", 'https://ok.test', '*'] };
+    expect(frameAncestorsFor(unvalidated)).toBe('https://ok.test');
+  });
+});

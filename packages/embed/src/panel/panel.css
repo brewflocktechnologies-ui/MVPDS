@@ -29,3 +29,13 @@ body {
   padding-inline: var(--ds-spacing-l);
   background-color: var(--ds-color-surface-canvas);
 }
+
+/* Session status ("Connecting…", "Sign-in required"); not rendered once signed in. */
+.status {
+  margin: 0;
+  padding-block: var(--ds-spacing-s);
+  padding-inline: var(--ds-spacing-l);
+  color: var(--ds-color-foreground-2);
+  font-size: var(--ds-font-size-200);
+  line-height: var(--ds-line-height-200);
+}

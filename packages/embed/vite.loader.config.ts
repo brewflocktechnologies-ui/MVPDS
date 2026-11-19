@@ -6,7 +6,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { treeshake } from './vite.shared';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const manifest = JSON.parse(readFileSync(here('dist/embed/v1/.vite/manifest.json'), 'utf8')) as Record<string, { file: string }>;
@@ -24,7 +23,6 @@ export default defineConfig({
     outDir: 'dist/embed/v1',
     emptyOutDir: false,
     target: 'es2020',
-    rollupOptions: { treeshake },
     lib: {
       entry: here('src/loader.ts'),
       formats: ['iife'],

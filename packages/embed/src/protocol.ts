@@ -25,21 +25,23 @@ export type PanelSize = (typeof panelSizes)[number];
 export type LoaderMessage =
   | { type: 'open' } // the panel was opened: move focus in
   | { type: 'mode'; mode: ColorMode } // resolved colour mode changed
-  | { type: 'auth'; token: string }; // session token (stub; a short-lived JWT in Phase 3)
+  | { type: 'auth'; token: string } // session token: a short-lived, origin-bound JWT from the host's getToken()
+  | { type: 'auth-unavailable' }; // the host has no token for this visitor (signed out, or getToken failed)
 
 /** Panel → loader. */
 export type PanelMessage =
   | { type: 'ready' } // tokens applied and UI rendered
   | { type: 'close' } // user closed the panel (button or Escape)
   | { type: 'resize'; size: PanelSize } // the size class the panel wants
-  | { type: 'token-request' }; // needs a (fresh) session token
+  | { type: 'token-request' } // needs a session token (the host may return one it has cached)
+  | { type: 'auth-refresh' }; // the last token was rejected or is about to expire: needs a new one
 
 export type Envelope<M> = M & { protocol: typeof PROTOCOL; version: typeof PROTOCOL_VERSION };
 
 type FieldCheck = (value: unknown) => boolean;
 type Schema<M extends { type: string }> = { [T in M['type']]: Record<Exclude<keyof Extract<M, { type: T }>, 'type'>, FieldCheck> };
 
-/** Opaque bearer token: printable ASCII, no whitespace, bounded. */
+/** Bearer token (a JWT, opaque to the loader): printable ASCII, no whitespace, bounded. */
 export const isAuthToken = (value: unknown): value is string => typeof value === 'string' && /^[\x21-\x7e]{1,8192}$/.test(value);
 const isMode: FieldCheck = (v) => v === 'light' || v === 'dark';
 const isPanelSize: FieldCheck = (v) => panelSizes.includes(v as PanelSize);
@@ -48,6 +50,7 @@ const loaderSchema: Schema<LoaderMessage> = {
   open: {},
   mode: { mode: isMode },
   auth: { token: isAuthToken },
+  'auth-unavailable': {},
 };
 
 const panelSchema: Schema<PanelMessage> = {
@@ -55,6 +58,7 @@ const panelSchema: Schema<PanelMessage> = {
   close: {},
   resize: { size: isPanelSize },
   'token-request': {},
+  'auth-refresh': {},
 };
 
 const ENVELOPE_KEYS = ['protocol', 'version', 'type'];

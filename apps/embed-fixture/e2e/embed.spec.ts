@@ -4,15 +4,21 @@
  *          (and as its tokens say), with native scoped registries and without them,
  *          in LTR and RTL.
  *   AT-15  iframe panel: same tokens as the launcher, origin / source / schema checks,
- *          mode propagation, token handoff (stub auth), strict CSP.
+ *          mode propagation, strict CSP; real auth: an origin-bound JWT from the host's
+ *          backend, rejected when expired (then refreshed), mis-bound, tampered or
+ *          for another audience or tenant; per-tenant frame-ancestors; no token leaks.
  *   Robustness: double load, a panel that never loads, a sabotaged host page.
  *   Keyboard and axe on the launcher and the panel.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { panelCsp } from '../cdn-server';
+import { ACME_OTHER_ORIGIN, ACME_TENANT_SECRET } from '../platform';
+import { FOREIGN_ORIGIN, HOST_ORIGIN } from '../ports';
+import { forgedToken, hostToken, mintedToken, refreshFlags, SESSION_PATH, tamper, useHostTokens, watchLeaks, watchSessions } from './auth';
 import {
   CDN,
   launcherButton,
@@ -187,13 +193,14 @@ test.describe('AT-15: iframe panel', () => {
 
     // A frame on another origin forges `close` and `token-request` to the host page.
     await page.evaluate(
-      () =>
+      (src) =>
         new Promise<void>((resolve) => {
           const frame = document.createElement('iframe');
-          frame.src = 'http://127.0.0.1:5174/foreign.html';
+          frame.src = src;
           frame.onload = () => resolve();
           document.body.append(frame);
         }),
+      `${FOREIGN_ORIGIN}/foreign.html`,
     );
     // The page itself posts a well-formed `close` (right schema, wrong origin and source).
     await page.evaluate(() => window.postMessage({ protocol: 'ds-chat', version: 1, type: 'close' }, '*'));
@@ -225,29 +232,11 @@ test.describe('AT-15: iframe panel', () => {
     await expect(panelMode(page)).toHaveAttribute('data-ds-mode', 'dark');
   });
 
-  test('the host token reaches the panel (stub auth); without one the composer stays disabled', async ({ page }) => {
-    await openHost(page, '/clean.html');
-    await page.evaluate(() => {
-      (window as unknown as Hostish).dsChat = { getToken: () => undefined };
-    });
-    await launcherButton(page).click();
-    await expect(panelElement(page)).toBeVisible();
-    await expect(panelContent(page).locator('ds-chat-composer')).toHaveAttribute('disabled');
-
-    await openHost(page, '/clean.html');
-    await openPanel(page);
-    expect(await tokenRequests(page)).toBe(1);
-    const panel = panelContent(page);
-    await panel.getByRole('textbox', { name: 'Message' }).fill('Where is my order?');
-    await panel.getByRole('textbox', { name: 'Message' }).press('Enter');
-    await expect(panel.locator('ds-message-bubble[sender="own"]')).toContainText('Where is my order?');
-  });
-
   test('the panel runs under a strict CSP without violations', async ({ page, request }) => {
-    const response = await request.get(`${CDN}/embed/v1/panel.html`);
-    expect(response.headers()['content-security-policy']).toBe(panelCsp(['http://localhost:5174']));
+    const response = await request.get(`${CDN}/embed/v1/panel.html?system=acme--fluent2`);
+    expect(response.headers()['content-security-policy']).toBe(panelCsp(`${HOST_ORIGIN} ${ACME_OTHER_ORIGIN}`));
     expect(response.headers()['content-security-policy']).toBe(
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors http://localhost:5174",
+      `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors ${HOST_ORIGIN} https://acme.example`,
     );
     expect(await response.text()).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>|<style|\sstyle=/i);
 
@@ -267,6 +256,173 @@ test.describe('AT-15: iframe panel', () => {
     expect(tokens.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(tokens.headers()['access-control-allow-origin']).toBe('*');
     expect((await request.get(`${CDN}/embed/v1/.vite/manifest.json`)).status()).toBe(404);
+  });
+});
+
+test.describe('AT-15: embed auth (origin-bound JWT)', () => {
+  const message = (page: Page) => panelContent(page).getByRole('textbox', { name: 'Message' });
+  const status = (page: Page) => panelContent(page).getByRole('status');
+
+  /** Opens the panel without waiting for a session, and expects it to end signed out. */
+  async function expectSignInRequired(page: Page): Promise<void> {
+    await launcherButton(page).click();
+    await expect(panelElement(page)).toBeVisible();
+    await expect(status(page)).toHaveText('Sign-in required');
+    await expect(panelContent(page).locator('main')).toHaveAttribute('data-auth', 'unauthenticated');
+    await expect(panelContent(page).locator('ds-chat-composer')).toHaveAttribute('disabled');
+  }
+
+  test('a valid JWT from the host backend authenticates; it never appears in a URL, console output or storage', async ({ page }) => {
+    const leaks = watchLeaks(page);
+    const handoff = page.waitForResponse((r) => r.url().endsWith('/host-api/embed-token'));
+    const check = page.waitForRequest((r) => new URL(r.url()).pathname === SESSION_PATH);
+    await openHost(page, '/clean.html');
+    const frame = await openPanel(page);
+    const { token } = (await (await handoff).json()) as { token: string };
+    expect(token.split('.')).toHaveLength(3);
+
+    // The panel sends the token in the Authorization header only, with the origin it bound.
+    const sessionRequest = await check;
+    expect(sessionRequest.method()).toBe('POST');
+    expect(await sessionRequest.headerValue('authorization')).toBe(`Bearer ${token}`);
+    expect(JSON.parse(sessionRequest.postData()!)).toEqual({ origin: HOST_ORIGIN, system: 'acme--fluent2' });
+    const session = await (await sessionRequest.response())!.json();
+    expect(session).toEqual({ tenant: 'acme', sub: 'user-123', name: 'Ada Lovelace', exp: expect.any(Number) });
+    await expect(panelContent(page).locator('main')).toHaveAttribute('data-auth', 'authenticated');
+    await expect(status(page)).toHaveCount(0);
+
+    await message(page).fill('Where is my order?');
+    await message(page).press('Enter');
+    await expect(panelContent(page).locator('ds-message-bubble[sender="own"]')).toContainText('Where is my order?');
+
+    leaks.expectNoLeak(token);
+    const stored = await frame.evaluate(() => {
+      try {
+        return [document.cookie, ...Object.values(localStorage), ...Object.values(sessionStorage)].join('');
+      } catch {
+        return document.cookie; // storage blocked in this third-party context
+      }
+    });
+    expect(stored).toBe('');
+  });
+
+  test('an expired JWT is rejected and triggers a refresh that succeeds', async ({ page }) => {
+    const now = Math.floor(Date.now() / 1000);
+    const expired = await forgedToken({ iat: now - 16 * 60, exp: now - 60 });
+    const leaks = watchLeaks(page);
+    const sessions = watchSessions(page);
+    await openHost(page, '/clean.html');
+    await useHostTokens(page, [expired]);
+    await openPanel(page);
+    expect(sessions).toEqual([401, 200]);
+    expect(await refreshFlags(page)).toEqual([false, true]);
+    leaks.expectNoLeak(expired);
+  });
+
+  test('a JWT minted for another allowed origin is rejected on this host', async ({ page, request }) => {
+    const elsewhere = await mintedToken(request, ACME_OTHER_ORIGIN);
+    const sessions = watchSessions(page);
+    await openHost(page, '/clean.html');
+    await useHostTokens(page, [elsewhere, elsewhere]);
+    await expectSignInRequired(page);
+    expect(sessions).toEqual([401, 401]);
+    expect(await refreshFlags(page)).toEqual([false, true]);
+  });
+
+  test('a tampered signature is rejected', async ({ page, request }) => {
+    const tampered = tamper(await hostToken(request));
+    const sessions = watchSessions(page);
+    await openHost(page, '/clean.html');
+    await useHostTokens(page, [tampered, tampered]);
+    await expectSignInRequired(page);
+    expect(sessions).toEqual([401, 401]);
+  });
+
+  for (const [what, claims] of [
+    ['a wrong audience', { aud: 'dashboard' }],
+    ['another tenant', { tenant: 'globex' }],
+  ] as const) {
+    test(`a JWT for ${what} is rejected`, async ({ page }) => {
+      const wrong = await forgedToken(claims);
+      const sessions = watchSessions(page);
+      await openHost(page, '/clean.html');
+      await useHostTokens(page, [wrong, wrong]);
+      await expectSignInRequired(page);
+      expect(sessions).toEqual([401, 401]);
+    });
+  }
+
+  for (const mode of ['light', 'dark'] as const) {
+    test(`a visitor the host has no token for sees "Sign-in required", accessibly (${mode})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: mode });
+      const sessions = watchSessions(page);
+      await openHost(page, '/clean.html');
+      await useHostTokens(page, [undefined]);
+      await expectSignInRequired(page);
+      expect(sessions).toEqual([]);
+      const axe = await new AxeBuilder({ page }).include('ds-chat-widget-v1').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      expect(axe.violations).toEqual([]);
+    });
+  }
+
+  test('the snippet copied to a non-allow-listed origin gets no panel and no session', async ({ page, request }) => {
+    // frame-ancestors: the panel for acme's system may be framed only by acme's origins.
+    const panel = (system: string) => request.get(`${CDN}/embed/v1/panel.html?system=${encodeURIComponent(system)}`);
+    const ancestors = async (system: string) => /frame-ancestors ([^;]*)/.exec((await panel(system)).headers()['content-security-policy'])![1];
+    expect(await ancestors('acme--fluent2')).toBe(`${HOST_ORIGIN} ${ACME_OTHER_ORIGIN}`);
+    expect(await ancestors('globex--material3')).toBe('https://globex.example');
+    expect(await ancestors('initech--fluent2')).toBe("'none'");
+    expect(await ancestors("acme--fluent2 'self'")).toBe("'none'");
+
+    // In the browser: the frame is blocked, the panel never asks for a session, and the widget gives up.
+    await page.clock.install();
+    const sessions = watchSessions(page);
+    await openHost(page, `${FOREIGN_ORIGIN}/clean.html`);
+    const launcher = launcherButton(page);
+    await launcher.click();
+    await page.clock.runFor(8_000);
+    await expect(launcher).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('ds-chat-widget-v1 iframe')).toHaveCount(0);
+    expect(sessions).toEqual([]);
+
+    // Even with a valid acme token, a panel bound to the foreign origin would get no session.
+    const response = await request.post(`${CDN}${SESSION_PATH}`, {
+      headers: { Origin: CDN, Authorization: `Bearer ${await hostToken(request)}` },
+      data: { origin: FOREIGN_ORIGIN, system: 'acme--fluent2' },
+    });
+    expect(response.status()).toBe(401);
+  });
+
+  test('the API: tenant secrets authenticate the token endpoint, strict CORS, public JWKS', async ({ request }) => {
+    const token = (headers: Record<string, string>, origin = HOST_ORIGIN) =>
+      request.post(`${CDN}/api/embed/token`, { headers, data: { tenant: 'acme', sub: 'user-123', origin } });
+    expect((await token({})).status()).toBe(401);
+    expect((await token({ Authorization: 'Bearer not-the-secret' })).status()).toBe(401);
+    const unlisted = await token({ Authorization: `Bearer ${ACME_TENANT_SECRET}` }, FOREIGN_ORIGIN);
+    expect(unlisted.status()).toBe(403);
+    expect(unlisted.headers()['access-control-allow-origin']).toBeUndefined();
+
+    const foreignCaller = await request.post(`${CDN}${SESSION_PATH}`, {
+      headers: { Origin: HOST_ORIGIN, Authorization: `Bearer ${await hostToken(request)}` },
+      data: { origin: HOST_ORIGIN, system: 'acme--fluent2' },
+    });
+    expect(foreignCaller.status()).toBe(403);
+    expect(foreignCaller.headers()['access-control-allow-origin']).toBeUndefined();
+
+    const jwks = await request.get(`${CDN}/.well-known/embed-jwks.json`);
+    expect(jwks.headers()['access-control-allow-origin']).toBe('*');
+    const { keys } = (await jwks.json()) as { keys: Record<string, string>[] };
+    expect(keys.map((k) => [k.kid, k.alg, k.crv, 'd' in k])).toEqual([['fixture-2026-11', 'Ed25519', 'Ed25519', false]]);
+  });
+
+  test("the host page can't fetch the tenant secret or the signing key", async ({ request }) => {
+    const fixtureDir = fileURLToPath(new URL('..', import.meta.url)).replace(/\\/g, '/');
+    for (const path of ['/platform.ts', '/../platform.ts', `/@fs/${fixtureDir}platform.ts`, `/@fs/${fixtureDir}fixtures/platform-signing-key.test-only.json`]) {
+      const response = await request.get(`${HOST_ORIGIN}${path}`);
+      const body = await response.text();
+      expect(body, path).not.toContain(ACME_TENANT_SECRET);
+      expect(body, path).not.toContain('"d"');
+    }
   });
 });
 
