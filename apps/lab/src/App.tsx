@@ -4,12 +4,14 @@ import { ModeSwitcher, ThemeSwitcher, TenantSwitcher } from './components/Switch
 import { DashboardPage } from './pages/Dashboard';
 import { SettingsPage } from './pages/Settings';
 import { TokenInspectorPage } from './pages/TokenInspector';
+import { ParityPage } from './pages/Parity';
 import './styles/shell.css';
 
 const navItems = [
   { to: '/', label: 'Dashboard', testId: 'nav-dashboard', end: true },
   { to: '/settings', label: 'Settings', testId: 'nav-settings', end: false },
   { to: '/tokens', label: 'Token Inspector', testId: 'nav-tokens', end: false },
+  { to: '/parity', label: 'Parity', testId: 'nav-parity', end: false },
 ];
 
 export function App() {
@@ -53,6 +55,7 @@ export function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/tokens" element={<TokenInspectorPage />} />
+          <Route path="/parity" element={<ParityPage />} />
           <Route path="*" element={<DashboardPage />} />
         </Routes>
       </main>

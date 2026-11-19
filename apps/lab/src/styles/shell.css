@@ -123,7 +123,8 @@
   padding: 0 var(--ds-spacing-s);
   font-size: var(--ds-font-size-200);
   line-height: var(--ds-line-height-200);
-  color: var(--ds-color-foreground-3);
+  /* foreground-2: foreground-3 is under 4.5:1 on background-2 in Material 3 light. */
+  color: var(--ds-color-foreground-2);
   font-weight: var(--ds-font-weight-semibold);
   text-transform: uppercase;
   letter-spacing: 0.04em;
