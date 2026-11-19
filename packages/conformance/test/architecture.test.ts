@@ -124,6 +124,9 @@ const NAMED_COLOR = new RegExp(`(?<![\\w-])(?:${CSS_NAMED_COLORS.join('|')})(?![
 const TS_STYLE_VALUE =
   /\b(?:color|background(?:Color)?|border(?:Top|Right|Bottom|Left|Block|Inline)?(?:Color)?|outline(?:Color)?|fill|stroke|(?:box|text)Shadow|caretColor|accentColor|textDecorationColor|columnRuleColor)\s*:\s*(['"`])([^'"`\n]*)\1/g;
 
+/** Body of a Lit css`…` tagged template. */
+const LIT_CSS_TEMPLATE = /\bcss`([^`]*)`/g;
+
 interface Violation {
   file: string;
   line: number;
@@ -156,19 +159,25 @@ function findColourViolations(file: string): Violation[] {
     if (COLOR_FUNCTION.test(scan)) push(offset, text, 'colour function');
   });
 
-  if (kind === 'css') {
-    // Named colours inside declaration values: `prop: value;`
+  // Named colours inside declaration values: `prop: value;`
+  const namedColoursInCss = (css: string, offset: number) => {
     const decl = /(^|[;{\s])(-{0,2}[a-zA-Z][\w-]*)\s*:\s*([^;{}]+)/g;
-    for (const m of source.matchAll(decl)) {
+    for (const m of css.matchAll(decl)) {
       const value = neutraliseVars(m[3]);
       // `a:hover {` style selectors have no declaration value context; skip selector-like matches.
       if (/^[\w-]+\s*\{/.test(m[3])) continue;
-      if (NAMED_COLOR.test(value)) push(m.index! + m[1].length, `${m[2]}: ${m[3]}`, 'named colour');
+      if (NAMED_COLOR.test(value)) push(offset + m.index! + m[1].length, `${m[2]}: ${m[3]}`, 'named colour');
     }
+  };
+
+  if (kind === 'css') {
+    namedColoursInCss(source, 0);
   } else {
     for (const m of source.matchAll(TS_STYLE_VALUE)) {
       if (NAMED_COLOR.test(neutraliseVars(m[2]))) push(m.index!, m[0], 'named colour in inline style');
     }
+    // Lit `css` tagged templates are stylesheets: check their declarations as CSS.
+    for (const m of source.matchAll(LIT_CSS_TEMPLATE)) namedColoursInCss(m[1], m.index! + m[0].indexOf(m[1]));
   }
   return violations;
 }
@@ -189,6 +198,9 @@ describe('no hardcoded colours (acceptance 10)', () => {
     expect(probe('fill: currentColor')).toBe(false);
     expect(probe('white-space: nowrap')).toBe(false);
     expect(probe("href='#main'")).toBe(false);
+    // Lit css`…` templates are extracted and checked as CSS.
+    const litCss = [...'static styles = css`.x { color: red; }`;'.matchAll(LIT_CSS_TEMPLATE)].map((m) => m[1]);
+    expect(litCss).toEqual(['.x { color: red; }']);
   });
 
   it.each(libraryCases)('library "%s" has no hardcoded colours', (_id, lib) => {

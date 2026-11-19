@@ -1,0 +1,39 @@
+{
+  "name": "@ds/lit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lit web components (primitives and chat) styled only by canonical --ds-* tokens, with scoped custom element registries.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./define": "./src/define.ts",
+    "./scoped-registry": "./src/base/scoped-registry.ts",
+    "./polyfill": "./src/base/polyfill.ts",
+    "./custom-elements.json": "./dist/custom-elements.json"
+  },
+  "customElements": "dist/custom-elements.json",
+  "sideEffects": [
+    "./src/define.ts"
+  ],
+  "scripts": {
+    "build": "cem analyze",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@webcomponents/scoped-custom-element-registry": "0.0.11"
+  },
+  "peerDependencies": {
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "@custom-elements-manifest/analyzer": "^0.11.0",
+    "@ds/engine": "workspace:*",
+    "@ds/tokens": "workspace:*",
+    "@vitest/browser": "3.2.7",
+    "lit": "3.3.3",
+    "playwright": "1.65.1",
+    "typescript": "^5.7.2",
+    "vitest": "3.2.7"
+  }
+}

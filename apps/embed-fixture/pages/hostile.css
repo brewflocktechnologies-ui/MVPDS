@@ -1,0 +1,68 @@
+/* AT-14: everything a hostile host page might do to an embedded widget. The
+   page background stays the default so element screenshots compare only the
+   widget, not what is behind its rounded corners. */
+
+/* Same-named faces: the design systems' first font-family entries. */
+@font-face {
+  font-family: 'Segoe UI';
+  src: local('Courier New'), local('Times New Roman');
+}
+@font-face {
+  font-family: 'Inter';
+  src: local('Courier New'), local('Times New Roman');
+}
+
+html {
+  font-size: 10px;
+}
+
+/* Colliding canonical tokens on :root. */
+:root {
+  --ds-color-brand-background: #ff0000;
+  --ds-color-foreground-on-brand: #00ff00;
+  --ds-color-surface-canvas: #000000;
+  --ds-radius-circular: 0;
+  --ds-radius-surface: 0;
+  --ds-size-control-height: 100px;
+  --ds-spacing-xxl: 0;
+  --ds-spacing-xxxl: 4px;
+  --ds-font-family-base: 'Comic Sans MS', cursive;
+  --ds-shadow-16: none;
+}
+
+/* Aggressive body typography and colour. */
+body {
+  margin: 0;
+  color: #ff00ff;
+  font: italic 900 30px/3 'Comic Sans MS', cursive;
+  letter-spacing: 3px;
+  word-spacing: 10px;
+  text-transform: uppercase;
+  text-indent: 40px;
+  text-shadow: 2px 2px #00ffff;
+  white-space: pre;
+  cursor: crosshair;
+}
+
+/* A rule targeting the widget tag directly (beats :host). */
+ds-chat-widget-v1 {
+  --ds-color-brand-background: red;
+  --ds-radius-circular: 0;
+  color: red;
+  font-size: 40px;
+  line-height: 5;
+  direction: rtl;
+}
+
+/* Broad element rules; they must not reach into the widget's shadow root. */
+* {
+  box-sizing: content-box !important;
+  transition: all 5s !important;
+}
+button,
+iframe {
+  border: 10px dashed red !important;
+  border-radius: 0 !important;
+  background: yellow !important;
+  filter: invert(1) !important;
+}

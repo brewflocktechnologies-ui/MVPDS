@@ -1,0 +1,94 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { envelope, isAuthToken, listen, parseLoaderMessage, parsePanelMessage, PROTOCOL, PROTOCOL_VERSION } from '../src/protocol';
+
+describe('protocol schema', () => {
+  it('round-trips every message type', () => {
+    expect(parseLoaderMessage(envelope({ type: 'open' }))).toEqual({ type: 'open' });
+    expect(parseLoaderMessage(envelope({ type: 'mode', mode: 'dark' }))).toEqual({ type: 'mode', mode: 'dark' });
+    expect(parseLoaderMessage(envelope({ type: 'auth', token: 'eyJhbGciOi.payload.sig' }))).toEqual({ type: 'auth', token: 'eyJhbGciOi.payload.sig' });
+    expect(parsePanelMessage(envelope({ type: 'ready' }))).toEqual({ type: 'ready' });
+    expect(parsePanelMessage(envelope({ type: 'close' }))).toEqual({ type: 'close' });
+    expect(parsePanelMessage(envelope({ type: 'resize', inlineSize: 384, blockSize: 576 }))).toEqual({ type: 'resize', inlineSize: 384, blockSize: 576 });
+    expect(parsePanelMessage(envelope({ type: 'token-request' }))).toEqual({ type: 'token-request' });
+  });
+
+  it('stamps the protocol name and version', () => {
+    expect(envelope({ type: 'open' })).toEqual({ protocol: PROTOCOL, version: PROTOCOL_VERSION, type: 'open' });
+  });
+
+  it.each([
+    ['not an object', 'open'],
+    ['null', null],
+    ['an array', [PROTOCOL, PROTOCOL_VERSION, 'open']],
+    ['no protocol', { version: 1, type: 'open' }],
+    ['another protocol', { protocol: 'other', version: 1, type: 'open' }],
+    ['another version', { protocol: PROTOCOL, version: 2, type: 'open' }],
+    ['a string version', { protocol: PROTOCOL, version: '1', type: 'open' }],
+    ['an unknown type', { protocol: PROTOCOL, version: 1, type: 'eval' }],
+    ['an inherited type', { protocol: PROTOCOL, version: 1, type: 'toString' }],
+    ['a missing field', { protocol: PROTOCOL, version: 1, type: 'mode' }],
+    ['an invalid mode', { protocol: PROTOCOL, version: 1, type: 'mode', mode: 'purple' }],
+    ['an extra field', { protocol: PROTOCOL, version: 1, type: 'open', html: '<img>' }],
+    ['an empty token', { protocol: PROTOCOL, version: 1, type: 'auth', token: '' }],
+    ['a token with whitespace', { protocol: PROTOCOL, version: 1, type: 'auth', token: 'a b' }],
+    ['a non-string token', { protocol: PROTOCOL, version: 1, type: 'auth', token: 42 }],
+    ['a panel-only type', { protocol: PROTOCOL, version: 1, type: 'ready' }],
+  ])('the panel rejects %s', (_case, data) => {
+    expect(parseLoaderMessage(data)).toBeUndefined();
+  });
+
+  it.each([
+    ['a negative size', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: -1, blockSize: 10 }],
+    ['a huge size', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: 1e6, blockSize: 10 }],
+    ['NaN', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: Number.NaN, blockSize: 10 }],
+    ['a string size', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: '384', blockSize: 10 }],
+    ['a loader-only type', { protocol: PROTOCOL, version: 1, type: 'auth', token: 'x' }],
+  ])('the loader rejects %s', (_case, data) => {
+    expect(parsePanelMessage(data)).toBeUndefined();
+  });
+
+  it('accepts only bounded, printable tokens', () => {
+    expect(isAuthToken('abc.def-ghi_jkl')).toBe(true);
+    expect(isAuthToken('x'.repeat(8193))).toBe(false);
+    expect(isAuthToken('tab\there')).toBe(false);
+    expect(isAuthToken(undefined)).toBe(false);
+  });
+});
+
+describe('listen', () => {
+  let stop: (() => void) | undefined;
+  afterEach(() => stop?.());
+
+  const dispatch = (init: MessageEventInit) => window.dispatchEvent(new MessageEvent('message', init));
+
+  it('delivers only valid messages from the expected origin and window', () => {
+    const frame = {} as Window;
+    const onMessage = vi.fn();
+    stop = listen({ origin: 'https://cdn.example', source: () => frame }, parsePanelMessage, onMessage);
+    const valid = envelope({ type: 'close' });
+
+    dispatch({ data: valid, origin: 'https://evil.example', source: frame as MessageEventSource });
+    dispatch({ data: valid, origin: 'https://cdn.example', source: window });
+    dispatch({ data: valid, origin: 'https://cdn.example', source: null });
+    dispatch({ data: { ...valid, type: 'nope' }, origin: 'https://cdn.example', source: frame as MessageEventSource });
+    expect(onMessage).not.toHaveBeenCalled();
+
+    dispatch({ data: valid, origin: 'https://cdn.example', source: frame as MessageEventSource });
+    expect(onMessage).toHaveBeenCalledWith({ type: 'close' });
+  });
+
+  it('ignores everything while the expected window does not exist yet', () => {
+    const onMessage = vi.fn();
+    stop = listen({ origin: 'https://cdn.example', source: () => null }, parsePanelMessage, onMessage);
+    dispatch({ data: envelope({ type: 'ready' }), origin: 'https://cdn.example', source: null });
+    expect(onMessage).not.toHaveBeenCalled();
+  });
+
+  it('stops listening', () => {
+    const frame = {} as Window;
+    const onMessage = vi.fn();
+    listen({ origin: 'https://cdn.example', source: () => frame }, parsePanelMessage, onMessage)();
+    dispatch({ data: envelope({ type: 'ready' }), origin: 'https://cdn.example', source: frame as MessageEventSource });
+    expect(onMessage).not.toHaveBeenCalled();
+  });
+});

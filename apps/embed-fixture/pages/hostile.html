@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Embed fixture: hostile host</title>
+    <link rel="stylesheet" href="./hostile.css" />
+    <!-- The page defines its own ds-button / ds-icon-button globally, before the embed loads. -->
+    <script src="./hostile-elements.js"></script>
+    <script src="./host-auth.js"></script>
+    <script src="http://localhost:5175/embed/v1/loader.js" data-system="acme--fluent2" data-mode="system" data-dir="ltr" async></script>
+  </head>
+  <body>
+    <main>
+      <h1>Hostile host</h1>
+      <p><ds-button>Host button</ds-button></p>
+    </main>
+  </body>
+</html>

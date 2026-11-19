@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Embed fixture: foreign frame</title>
+  </head>
+  <body>
+    <!-- Loaded from a foreign origin (http://127.0.0.1:5174) inside a host page:
+         forges well-formed protocol messages to the page's chat loader. -->
+    <script>
+      const forge = (type) => window.parent.postMessage({ protocol: 'ds-chat', version: 1, type }, '*');
+      forge('close');
+      forge('token-request');
+      document.body.dataset.sent = 'true';
+    </script>
+  </body>
+</html>

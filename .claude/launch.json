@@ -18,6 +18,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["dashboard"],
       "port": 3000
+    },
+    {
+      "name": "embed-fixture",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["embed:fixture"],
+      "port": 5174
     }
   ]
 }
