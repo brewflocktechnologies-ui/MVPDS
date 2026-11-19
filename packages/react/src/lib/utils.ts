@@ -20,6 +20,7 @@ export const themeScales = {
 export const tokenUtilities = {
   'border-w': [{ border: ['thin'] }],
   'border-w-t': [{ 'border-t': ['thin'] }],
+  'border-w-b': [{ 'border-b': ['thin'] }],
   indicator: [{ indicator: ['brand', 'danger'] }],
 } as const;
 

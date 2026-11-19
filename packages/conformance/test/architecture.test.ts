@@ -23,6 +23,7 @@ import {
   stripComments,
   walk,
 } from './scan';
+import { inlineStyleLengths, isLayoutDeclaration, physicalDeclarations } from './source';
 
 const libraryCases = componentLibraries.map((lib) => [lib.id, lib] as const);
 
@@ -298,10 +299,22 @@ describe.each(libraryCases)('library "%s" only references canonical tokens', (_i
     for (const file of cssFiles) {
       const source = stripComments(read(file), kindOf(file));
       source.split('\n').forEach((text, i) => {
+        // Layout breakpoints / containers in a Tailwind theme are the one allowed exception.
+        const layout = /^\s*(--[\w-]+)\s*:\s*([^;]+);\s*$/.exec(text);
+        if (layout && isLayoutDeclaration([layout[1], layout[2].trim()])) return;
         if (/(?<![\w-])\d*\.?\d+(?:px|rem)\b/.test(text)) literals.push(`${rel(file)}:${i + 1}: ${text.trim()}`);
       });
     }
     expect(literals).toEqual([]);
+  });
+
+  it('component CSS uses logical properties only: no physical left/right (RTL, proposal §3.4)', () => {
+    // Tailwind libraries' registered styles are class strings; tailwind.test.ts checks what they compile to.
+    const styleFiles = lib.tailwind ? cssFiles.filter((f) => f.endsWith('.css')) : cssFiles;
+    const physical = styleFiles.flatMap((file) =>
+      physicalDeclarations(stripComments(read(file), kindOf(file))).map((hit) => `${rel(file)}:${hit}`),
+    );
+    expect(physical).toEqual([]);
   });
 
   it('every component stylesheet is imported by its component', () => {
@@ -314,5 +327,31 @@ describe.each(libraryCases)('library "%s" only references canonical tokens', (_i
         expect(source, `${entry.source} must import ${spec}`).toContain(`import '${spec}'`);
       }
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Apps: logical properties and no hardcoded lengths in inline styles
+// ---------------------------------------------------------------------------
+
+describe('app styles', () => {
+  it('detectors: physical declarations and inline px / numeric lengths', () => {
+    expect(physicalDeclarations('a { margin-left: 0; padding-right: 1px; left: 0; text-align: right; border-left-color: red; }')).toHaveLength(1);
+    expect(physicalDeclarations('a {\n margin-left: 0;\n right: 0;\n text-align: left;\n border-top-right-radius: 0;\n}')).toHaveLength(4);
+    expect(physicalDeclarations('a {\n margin-inline-start: 0;\n inset-inline-end: 0;\n text-align: start;\n top: 0;\n}')).toEqual([]);
+  });
+
+  it('app CSS uses logical properties only: no physical left/right (RTL, proposal §3.4)', () => {
+    const physical = appSourceRoots()
+      .flatMap((root) => walk(root, ['.css']))
+      .flatMap((file) => physicalDeclarations(stripComments(read(file), 'css')).map((hit) => `${rel(file)}:${hit}`));
+    expect(physical).toEqual([]);
+  });
+
+  it('inline styles in apps hardcode no lengths (px strings, or bare numbers React renders as px)', () => {
+    const files = appSourceRoots()
+      .flatMap((root) => walk(root, ['.tsx', '.jsx']))
+      .filter((f) => !isTest(f));
+    expect(files.flatMap((f) => inlineStyleLengths(f).map((hit) => `${rel(f)}:${hit}`))).toEqual([]);
   });
 });

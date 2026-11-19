@@ -93,8 +93,8 @@
 .app-nav__link--active::after {
   content: '';
   position: absolute;
-  left: var(--ds-spacing-m);
-  right: var(--ds-spacing-m);
+  inset-inline-start: var(--ds-spacing-m);
+  inset-inline-end: var(--ds-spacing-m);
   bottom: 0;
   height: var(--ds-stroke-width-thick);
   border-radius: var(--ds-radius-circular);
@@ -102,7 +102,7 @@
 }
 
 .app-header__switchers {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: var(--ds-spacing-l);

@@ -13,7 +13,7 @@ export function NavLink({ href, children }: { href: string; children: ReactNode 
       aria-current={current ? 'page' : undefined}
       className={cn(
         'inline-flex h-control items-center rounded-control px-m font-medium text-foreground-2 no-underline',
-        'hover:bg-background-subtle-hover hover:text-foreground-1 focus:outline-none focus-visible:focus-ring',
+        'hover:bg-background-subtle-hover hover:text-foreground-1 focus:outline-hidden focus-visible:focus-ring',
         current && 'text-brand-foreground',
       )}
     >

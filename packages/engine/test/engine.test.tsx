@@ -3,9 +3,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesignSystem } from '@ds/tokens';
 import { builtInSystems, findSystem, presetTokens } from '@ds/tokens/catalog';
 import { colorModeInitScript, resolveTokens, resolveTokensDetailed, toCssVariables } from '../src';
-import { DesignSystemProvider as Provider, useDesignSystem, type DesignSystemProviderProps } from '../src/react';
+import {
+  ColorModeProvider,
+  DesignSystemProvider as Provider,
+  useColorMode,
+  useDesignSystem,
+  type DesignSystemProviderProps,
+} from '../src/react';
 import { applyEmbedTokens, embedDeclarations, embedStyleText } from '../src/embed';
-import { documentAttributes, modeFromCookie, systemModeScript, tokensStylesheetHref } from '../src/next';
+import { documentAttributes, modeFromCookie, serializeModeCookie, systemModeScript, tokensStylesheetHref } from '../src/next';
 
 const system = (id: string) => findSystem(id) as DesignSystem;
 /** The provider over the built-in catalog (systems may be overridden). */
@@ -241,6 +247,89 @@ describe('server helpers (@ds/engine/next)', () => {
     expect(tokensStylesheetHref('https://cdn.example/ds/', 'acme', '2026.11.3')).toBe(
       'https://cdn.example/ds/acme/2026.11.3/tokens.css',
     );
+  });
+});
+
+describe('serializeModeCookie', () => {
+  it('persists a mode site-wide for a year, Secure only on request', () => {
+    expect(serializeModeCookie('dark')).toBe('ds-mode=dark; Path=/; Max-Age=31536000; SameSite=Lax');
+    expect(serializeModeCookie('system', { secure: true })).toBe('ds-mode=system; Path=/; Max-Age=31536000; SameSite=Lax; Secure');
+  });
+
+  it('round-trips through modeFromCookie and rejects unknown modes', () => {
+    expect(modeFromCookie(serializeModeCookie('light').split(';')[0].split('=')[1])).toBe('light');
+    expect(() => serializeModeCookie('sepia' as never)).toThrow();
+  });
+});
+
+describe('ColorModeProvider (cookie-backed, server-rendered apps)', () => {
+  function Picker() {
+    const { preference, setPreference } = useColorMode();
+    return (
+      <>
+        <span data-testid="pref">{preference}</span>
+        {(['light', 'dark', 'system'] as const).map((m) => (
+          <button key={m} onClick={() => setPreference(m)}>
+            {m}
+          </button>
+        ))}
+      </>
+    );
+  }
+
+  afterEach(() => {
+    document.cookie = 'ds-mode=; Path=/; Max-Age=0';
+    document.documentElement.removeAttribute('data-ds-mode');
+    document.documentElement.removeAttribute('data-ds-system');
+  });
+
+  it('applies the initial preference on <html> and keeps the server-selected system', () => {
+    mockSystemDark(false);
+    render(
+      <ColorModeProvider systemId="acme--fluent2" initialPreference="dark">
+        <Picker />
+      </ColorModeProvider>,
+    );
+    const html = document.documentElement;
+    expect(html.getAttribute('data-ds-system')).toBe('acme--fluent2');
+    expect(html.getAttribute('data-ds-mode')).toBe('dark');
+    expect(html.style.colorScheme).toBe('dark');
+  });
+
+  it('switches mode without a reload and writes the mode cookie', () => {
+    mockSystemDark(false);
+    render(
+      <ColorModeProvider systemId="default" initialPreference="light">
+        <Picker />
+      </ColorModeProvider>,
+    );
+    act(() => screen.getByText('dark').click());
+    expect(document.documentElement.getAttribute('data-ds-mode')).toBe('dark');
+    expect(screen.getByTestId('pref').textContent).toBe('dark');
+    expect(document.cookie).toContain('ds-mode=dark');
+  });
+
+  it('follows the OS live on system, and ignores it for an explicit mode', () => {
+    const setDark = mockSystemDark(true);
+    render(
+      <ColorModeProvider systemId="default" initialPreference="system">
+        <Picker />
+      </ColorModeProvider>,
+    );
+    const mode = () => document.documentElement.getAttribute('data-ds-mode');
+    expect(mode()).toBe('dark');
+    act(() => setDark(false));
+    expect(mode()).toBe('light');
+
+    act(() => screen.getByText('dark').click());
+    act(() => setDark(false));
+    expect(mode()).toBe('dark');
+  });
+
+  it('useColorMode outside the provider throws', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => render(<Picker />)).toThrow(/ColorModeProvider/);
+    spy.mockRestore();
   });
 });
 

@@ -18,6 +18,17 @@ export function modeFromCookie(value: string | undefined): ColorModePreference {
   return isColorModePreference(value) ? value : 'system';
 }
 
+const MODE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+/**
+ * `Set-Cookie` / `document.cookie` value persisting a mode preference for a year,
+ * site-wide. Pass `secure: true` on https so the cookie is never sent in clear text.
+ */
+export function serializeModeCookie(mode: ColorModePreference, { secure = false }: { secure?: boolean } = {}): string {
+  if (!isColorModePreference(mode)) throw new Error(`Invalid colour mode "${String(mode)}"`);
+  return `${MODE_COOKIE}=${mode}; Path=/; Max-Age=${MODE_COOKIE_MAX_AGE}; SameSite=Lax${secure ? '; Secure' : ''}`;
+}
+
 export interface DocumentDesignSystemProps {
   [SYSTEM_ATTRIBUTE]: string;
   [MODE_ATTRIBUTE]?: ColorMode;

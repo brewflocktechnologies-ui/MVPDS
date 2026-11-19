@@ -8,7 +8,7 @@ export default function SettingsPage() {
   return (
     <>
       <h1 className="text-700 leading-600">Settings</h1>
-      <Card title="Appearance" subtitle="Colour mode for this browser" className="max-w-120">
+      <Card headingLevel={2} title="Appearance" subtitle="Colour mode for this browser" className="max-w-120">
         <ModePicker />
       </Card>
     </>

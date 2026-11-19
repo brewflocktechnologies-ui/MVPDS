@@ -1,23 +1,46 @@
 /**
- * Tailwind and shadcn rules (proposal 001 §4, §6):
- *  - the token theme compiles as claimed (`h-9` → `calc(var(--ds-size-unit) * 9)`);
- *  - core sources use only token utilities: no arbitrary values or properties,
- *    no colour opacity modifiers, no default-palette classes;
- *  - the theme and the shadcn bridge map only to canonical tokens;
+ * Tailwind and shadcn rules (proposal 001 §3.4, §4, §6):
+ *  - the token theme compiles as claimed (`h-9` → `calc(var(--ds-size-unit) * 9)`)
+ *    and holds only canonical tokens (plus layout breakpoints / containers);
+ *  - every class used in a library or a Tailwind app compiles (typos fail), with
+ *    no arbitrary values or properties, colour opacity modifiers, palette classes
+ *    or physical left/right properties;
+ *  - app CSS cannot reintroduce raw values through @theme, @utility or @apply;
+ *  - the shadcn bridge maps only to canonical tokens;
  *  - Radix is banned everywhere (Base UI only, §10.3).
  */
 import { readdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { __unstable__loadDesignSystem as loadDesignSystem } from '@tailwindcss/node';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canonicalTokenNames, cssVarName } from '@ds/tokens/canonical';
-import { componentLibraries, type ComponentLibrary } from '../src/libraries';
-import { appSourceRoots, isTest, libraryFile, libraryRoot, read, rel, repoRoot, sourceRoots, stripComments, walk } from './scan';
-import { candidatesIn, layer, tailwindCompiler } from './tailwind';
+import { componentLibraries } from '../src/libraries';
+import {
+  SCRIPT_EXTS,
+  appSourceRoots,
+  isTest,
+  libraryFile,
+  libraryRoot,
+  read,
+  rel,
+  repoRoot,
+  sourceRoots,
+  stripComments,
+  tailwindAppRoots,
+  walk,
+} from './scan';
+import {
+  atRuleBlocks,
+  classStrings,
+  classTokens,
+  declarations,
+  isAllowedThemeDeclaration,
+  isTokenBacked,
+  physicalDeclarations,
+  themeDeclarations,
+} from './source';
+import { candidatesIn, layer, tailwindCompiler, tailwindDesignSystem, type TailwindDesignSystem } from './tailwind';
 
 const tailwindLibraries = componentLibraries.filter((lib) => lib.tailwind);
 const libraryCases = tailwindLibraries.map((lib) => [lib.id, lib] as const);
-const canonicalVars = new Set(canonicalTokenNames.map((n) => cssVarName(n)));
 
 it('at least one registered library is styled with Tailwind', () => {
   expect(tailwindLibraries.length).toBeGreaterThan(0);
@@ -27,31 +50,15 @@ it('at least one registered library is styled with Tailwind', () => {
 // Token theme
 // ---------------------------------------------------------------------------
 
-/** Declarations (`--name: value`) inside every `@theme … { }` block of a stylesheet. */
-function themeDeclarations(css: string): Array<[string, string]> {
-  const out: Array<[string, string]> = [];
-  for (const block of css.matchAll(/@theme[^{]*\{([^}]*)\}/g)) {
-    for (const m of block[1].matchAll(/(--[\w*-]+)\s*:\s*([^;]+);/g)) out.push([m[1], m[2].trim()]);
-  }
-  return out;
-}
-
-/** True when a value is built only from canonical `var(--ds-…)` references (optionally inside calc()). */
-function isTokenBacked(value: string): boolean {
-  const vars = [...value.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)].map((m) => m[1]);
-  const rest = value.replace(/var\(\s*--[\w-]+\s*\)/g, '').replace(/calc\(|\)|[-+*/\s\d.]/g, '');
-  return vars.length > 0 && vars.every((v) => canonicalVars.has(v)) && rest === '';
-}
-
 describe.each(libraryCases)('token theme of library "%s"', (_id, lib) => {
   const stylesheet = stripComments(read(libraryFile(lib, lib.tailwind!.stylesheet)), 'css');
 
-  it('resets Tailwind defaults and defines only token-backed theme values', () => {
-    const declarations = themeDeclarations(stylesheet);
-    expect(declarations[0]).toEqual(['--*', 'initial']);
+  it('resets Tailwind defaults; defines only tokens, plus layout breakpoints and containers', () => {
+    const decls = themeDeclarations(stylesheet);
+    expect(decls[0]).toEqual(['--*', 'initial']);
     expect(stylesheet).toMatch(/@theme\s+inline\s*\{/);
-    const notTokens = declarations.slice(1).filter(([, value]) => !isTokenBacked(value));
-    expect(notTokens).toEqual([]);
+    expect(decls.slice(1).filter((d) => !isAllowedThemeDeclaration(d))).toEqual([]);
+    expect(decls.some(([name]) => name === '--breakpoint-md')).toBe(true);
   });
 
   it('dark: follows the selected design-system mode', () => {
@@ -66,78 +73,158 @@ describe.each(libraryCases)('token theme of library "%s"', (_id, lib) => {
     expect(utilities).toMatch(/\.bg-brand\s*\{\s*background-color:\s*var\(--ds-color-brand-background\);\s*\}/);
   });
 
-  it('has no default palette: raw palette classes generate nothing', async () => {
+  it('has no default palette, but keeps layout variants', async () => {
     const compiler = await tailwindCompiler(lib);
-    expect(layer(compiler.build(['bg-blue-500', 'text-white', 'border-gray-200', 'shadow-md', 'rounded-lg']), 'utilities')).toBe('');
+    expect(layer(compiler.build(['bg-blue-500', 'text-white', 'border-gray-200']), 'utilities')).toBe('');
+    expect(layer(compiler.build(['md:flex', 'max-w-md']), 'utilities')).toMatch(/@media \(width >= 48rem\)/);
   });
 });
 
 // ---------------------------------------------------------------------------
-// Utility hygiene (core: errors)
+// Classes: every class compiles, only token utilities, logical properties
 // ---------------------------------------------------------------------------
 
 const PALETTE =
   /^(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}$|^(?:black|white)$/;
 
-interface Finding {
-  file: string;
-  candidate: string;
-  reason: string;
+/** Why a class bypasses the tokens (empty when it is a token utility or not a utility at all). */
+function utilityProblems(design: TailwindDesignSystem, raw: string): string[] {
+  const problems: string[] = [];
+  const css = () => design.candidatesToCss([raw])[0];
+  for (const candidate of design.parseCandidate(raw)) {
+    if (candidate.kind === 'arbitrary') {
+      if (css()) problems.push('arbitrary property');
+      continue;
+    }
+    if (candidate.kind !== 'functional' || !candidate.value) continue;
+    if (candidate.value.kind === 'arbitrary') {
+      if (css()) problems.push('arbitrary value');
+    } else if (PALETTE.test(candidate.value.value)) {
+      problems.push('default palette');
+    }
+    if (candidate.modifier && css()?.includes('color-mix(')) problems.push('colour opacity modifier');
+  }
+  return problems;
 }
 
-type DesignSystem = Awaited<ReturnType<typeof loadDesignSystem>>;
+/** Physical left/right declarations a compiled class produces. */
+function physicalClass(design: TailwindDesignSystem, raw: string): boolean {
+  const css = design.candidatesToCss([raw])[0];
+  return Boolean(css && physicalDeclarations(css).length > 0);
+}
 
-function utilityFindings(design: DesignSystem, file: string): Finding[] {
-  const findings: Finding[] = [];
-  for (const raw of candidatesIn(file)) {
-    for (const candidate of design.parseCandidate(raw)) {
-      const push = (reason: string) => findings.push({ file: rel(file), candidate: raw, reason });
-      if (candidate.kind === 'arbitrary') {
-        if (design.candidatesToCss([raw])[0]) push('arbitrary property');
-        continue;
-      }
-      if (candidate.kind !== 'functional' || !candidate.value) continue;
-      if (candidate.value.kind === 'arbitrary') {
-        if (design.candidatesToCss([raw])[0]) push('arbitrary value');
-      } else if (PALETTE.test(candidate.value.value)) {
-        push('default palette');
-      }
-      if (candidate.modifier && design.candidatesToCss([raw])[0]?.includes('color-mix(')) push('colour opacity modifier');
+const scriptFiles = (roots: string[]) => roots.flatMap((root) => walk(root, SCRIPT_EXTS)).filter((f) => !isTest(f));
+const astFiles = (roots: string[]) => scriptFiles(roots).filter((f) => !f.endsWith('.mdx'));
+
+describe.each(libraryCases)('classes used with library "%s"', (_id, lib) => {
+  it('detectors catch arbitrary values, opacity modifiers, palette classes and physical sides', async () => {
+    const design = await tailwindDesignSystem(lib);
+    for (const bad of ['h-[37px]', 'bg-(--brand)', '[color:red]', 'bg-brand/90', 'text-foreground-1/50', 'bg-blue-500', 'hover:text-white']) {
+      expect(utilityProblems(design, bad), bad).not.toEqual([]);
+    }
+    for (const good of ['h-9', 'bg-brand', 'hover:bg-brand-hover', '[&>svg]:size-em', 'text-300', 'focus-visible:focus-ring', 'text-sm']) {
+      expect(utilityProblems(design, good), good).toEqual([]);
+    }
+    for (const physical of ['pl-s', 'mr-2', 'left-0', 'border-l', 'text-left', 'rounded-tl-control', 'float-right']) {
+      expect(physicalClass(design, physical), physical).toBe(true);
+    }
+    for (const logical of ['ps-s', 'me-2', 'start-0', 'border-s', 'text-start', 'rounded-ss-control', 'px-s', 'top-0']) {
+      expect(physicalClass(design, logical), logical).toBe(false);
+    }
+  });
+
+  it('only token utilities anywhere (library and every app): no arbitrary values, opacity modifiers or palette classes', async () => {
+    const design = await tailwindDesignSystem(lib);
+    const files = scriptFiles([libraryRoot(lib), ...appSourceRoots()]);
+    expect(files.length).toBeGreaterThan(0);
+    const findings = files.flatMap((f) =>
+      candidatesIn(f).flatMap((raw) => utilityProblems(design, raw).map((reason) => `${rel(f)}: ${raw} (${reason})`)),
+    );
+    expect(findings).toEqual([]);
+  });
+
+  it('every class in the library and in Tailwind apps compiles (a typo like bg-brnd fails)', async () => {
+    const design = await tailwindDesignSystem(lib);
+    const files = astFiles([libraryRoot(lib), ...tailwindAppRoots()]);
+    expect(files.some((f) => rel(f).startsWith('apps/'))).toBe(true);
+    const unknown = files.flatMap((f) =>
+      classStrings(f).flatMap((s) =>
+        classTokens(s)
+          .filter((token) => !design.candidatesToCss([token])[0])
+          .map((token) => `${rel(f)}:${s.line}: ${token}`),
+      ),
+    );
+    expect(unknown).toEqual([]);
+  });
+
+  it('the compile check sees cva variants, cn arguments and className expressions', () => {
+    const button = classStrings(libraryFile(lib, lib.components.Button.source)).flatMap(classTokens);
+    expect(button).toEqual(expect.arrayContaining(['bg-brand', 'min-h-control-small', 'disabled:bg-transparent', 'p-0']));
+    expect(button).not.toContain('secondary'); // a defaultVariants value, not a class
+  });
+
+  it('logical properties only: no class compiles to a physical left/right property (RTL)', async () => {
+    const design = await tailwindDesignSystem(lib);
+    const physical = astFiles([libraryRoot(lib), ...appSourceRoots()]).flatMap((f) =>
+      classStrings(f).flatMap((s) =>
+        classTokens(s)
+          .filter((token) => physicalClass(design, token))
+          .map((token) => `${rel(f)}:${s.line}: ${token}`),
+      ),
+    );
+    expect(physical).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// App CSS: @theme / @utility / @apply cannot smuggle raw values in
+// ---------------------------------------------------------------------------
+
+/** Problems in an app stylesheet's Tailwind at-rules. */
+function appCssFindings(design: TailwindDesignSystem, css: string): string[] {
+  const findings: string[] = [];
+  for (const decl of themeDeclarations(css)) {
+    if (!isAllowedThemeDeclaration(decl)) findings.push(`@theme ${decl[0]}: ${decl[1]}`);
+  }
+  for (const body of atRuleBlocks(css, 'utility')) {
+    for (const [prop, value] of declarations(body)) {
+      const plain = /^(?:[a-z-]+(?:\s+[a-z-]+)*|0)$/i.test(value);
+      if (!plain && !isTokenBacked(value)) findings.push(`@utility ${prop}: ${value}`);
+    }
+  }
+  for (const m of css.matchAll(/@apply\s+([^;]+);/g)) {
+    for (const raw of m[1].trim().split(/\s+/)) {
+      if (!design.candidatesToCss([raw])[0]) findings.push(`@apply ${raw}: does not compile`);
+      for (const reason of utilityProblems(design, raw)) findings.push(`@apply ${raw}: ${reason}`);
+      if (physicalClass(design, raw)) findings.push(`@apply ${raw}: physical side`);
     }
   }
   return findings;
 }
 
-/** Tailwind sources to police: every Tailwind library, plus every app's src (whatever apps exist). */
-function policedFiles(lib: ComponentLibrary): string[] {
-  return [libraryRoot(lib), ...appSourceRoots()].flatMap((root) => walk(root, ['.ts', '.tsx'])).filter((f) => !isTest(f));
-}
-
-describe.each(libraryCases)('utilities used with library "%s"', (_id, lib) => {
-  it('detector catches arbitrary values, opacity modifiers and palette classes', async () => {
-    const entry = libraryFile(lib, lib.tailwind!.stylesheet);
-    const design = await loadDesignSystem(read(entry), { base: dirname(entry) });
-    const probe = (raw: string) =>
-      design.parseCandidate(raw).some((c) => {
-        if (c.kind === 'arbitrary') return true;
-        if (c.kind !== 'functional' || !c.value) return false;
-        if (c.value.kind === 'arbitrary' || PALETTE.test(c.value.value)) return true;
-        return Boolean(c.modifier && design.candidatesToCss([raw])[0]?.includes('color-mix('));
-      });
-    for (const bad of ['h-[37px]', 'bg-(--brand)', '[color:red]', 'bg-brand/90', 'text-foreground-1/50', 'bg-blue-500', 'hover:text-white']) {
-      expect(probe(bad), bad).toBe(true);
-    }
-    for (const good of ['h-9', 'bg-brand', 'hover:bg-brand-hover', '[&>svg]:size-em', 'text-300', 'focus-visible:focus-ring']) {
-      expect(probe(good), good).toBe(false);
-    }
+describe.each(libraryCases)('app stylesheets with library "%s"', (_id, lib) => {
+  it('detector rejects raw values in @theme, @utility and @apply', async () => {
+    const design = await tailwindDesignSystem(lib);
+    expect(appCssFindings(design, '@theme { --color-x: #fff; --spacing-y: 3px; --breakpoint-3xl: 120rem; }')).toEqual([
+      '@theme --color-x: #fff',
+      '@theme --spacing-y: 3px',
+    ]);
+    expect(appCssFindings(design, '@utility card-x { padding: 12px; display: flex; gap: var(--ds-spacing-s); }')).toEqual([
+      '@utility padding: 12px',
+    ]);
+    expect(appCssFindings(design, '.a { @apply bg-brand h-[3px] bg-brnd pl-s; }')).toEqual([
+      '@apply h-[3px]: arbitrary value',
+      '@apply bg-brnd: does not compile',
+      '@apply pl-s: physical side',
+    ]);
   });
 
-  it('only token utilities: no arbitrary values, colour opacity modifiers or palette classes', async () => {
-    const entry = libraryFile(lib, lib.tailwind!.stylesheet);
-    const design = await loadDesignSystem(read(entry), { base: dirname(entry) });
-    const files = policedFiles(lib);
-    expect(files.length).toBeGreaterThan(0);
-    expect(files.flatMap((f) => utilityFindings(design, f))).toEqual([]);
+  it('no app stylesheet uses @theme, @utility or @apply with a non-token value', async () => {
+    const design = await tailwindDesignSystem(lib);
+    const findings = appSourceRoots()
+      .flatMap((root) => walk(root, ['.css']))
+      .flatMap((f) => appCssFindings(design, stripComments(read(f), 'css')).map((x) => `${rel(f)}: ${x}`));
+    expect(findings).toEqual([]);
   });
 });
 
@@ -151,6 +238,9 @@ const SHADCN_VARIABLES = [
   'accent-foreground', 'destructive', 'border', 'input', 'ring', 'radius',
 ];
 
+/** shadcn utility names blocks rely on that Tailwind's defaults would otherwise provide. */
+const SHADCN_THEME_NAMES = ['--font-sans', '--font-mono', '--text-xs', '--text-sm', '--text-base', '--text-lg', '--shadow-xs', '--shadow-sm', '--shadow-md', '--radius-md', '--radius-lg'];
+
 const bridgeCases = tailwindLibraries.filter((lib) => lib.tailwind!.bridge).map((lib) => [lib.id, lib] as const);
 
 describe.each(bridgeCases)('shadcn bridge of library "%s"', (_id, lib) => {
@@ -161,19 +251,23 @@ describe.each(bridgeCases)('shadcn bridge of library "%s"', (_id, lib) => {
 
   it('defines every shadcn variable, each as exactly one canonical token', () => {
     expect([...variables.keys()].sort()).toEqual([...SHADCN_VARIABLES].sort());
-    const bad = [...variables].filter(([, value]) => {
-      const m = /^var\((--ds-[\w-]+)\)$/.exec(value);
-      return !m || !canonicalVars.has(m[1]);
-    });
+    const bad = [...variables].filter(([, value]) => !/^var\(--ds-[\w-]+\)$/.test(value) || !isTokenBacked(value));
     expect(bad).toEqual([]);
   });
 
-  it('maps shadcn utility names to the same token as the matching variable', () => {
+  it('maps shadcn utility names to tokens, colours to the same token as the matching variable', () => {
     const colours = SHADCN_VARIABLES.filter((name) => name !== 'radius');
     expect(colours.map((name) => [name, theme.get(`--color-${name}`)])).toEqual(colours.map((name) => [name, variables.get(name)]));
-    const radii = [...theme].filter(([name]) => name.startsWith('--radius-'));
-    expect(radii.length).toBeGreaterThan(0);
-    expect(radii.filter(([, value]) => !isTokenBacked(value))).toEqual([]);
+    expect(SHADCN_THEME_NAMES.filter((name) => !theme.has(name))).toEqual([]);
+    expect([...theme].filter(([, value]) => !isTokenBacked(value))).toEqual([]);
+  });
+
+  it('shadcn type, shadow and font utilities resolve to canonical tokens', async () => {
+    const design = await tailwindDesignSystem(lib);
+    const [sm, shadow, mono] = design.candidatesToCss(['text-sm', 'shadow-sm', 'font-mono']);
+    expect(sm).toContain('var(--ds-font-size-200)');
+    expect(shadow).toContain('var(--ds-shadow-2)');
+    expect(mono).toContain('var(--ds-font-family-monospace)');
   });
 });
 
@@ -195,8 +289,9 @@ describe('no Radix anywhere (Base UI only)', () => {
     const manifests = ['packages', 'apps'].flatMap((group) =>
       readdirSync(join(repoRoot, group)).map((name) => join(repoRoot, group, name, 'package.json')),
     );
-    const sources = sourceRoots().flatMap((root) => walk(root, ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.css']));
+    const sources = sourceRoots().flatMap((root) => walk(root, [...SCRIPT_EXTS, '.mjs', '.css']));
     const hits = [...manifests, ...sources].filter((file) => RADIX.test(read(file))).map(rel);
     expect(hits).toEqual([]);
   });
 });
+

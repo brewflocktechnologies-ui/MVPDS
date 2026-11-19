@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { documentAttributes, systemModeScript, tokensStylesheetHref } from '@ds/engine/next';
-import { currentVersion } from '../server/design-systems';
+import { resolvePublished } from '../server/design-systems';
 import { requestModePreference, requestTenant } from '../server/request';
 import { ColorModeProvider } from './color-mode';
 import { NavLink } from './nav-link';
@@ -20,16 +20,16 @@ export const metadata: Metadata = {
  */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [tenant, preference] = await Promise.all([requestTenant(), requestModePreference()]);
-  const version = await currentVersion(tenant.systemId);
+  const { systemId, version } = await resolvePublished(tenant.systemId);
 
   return (
-    <html lang="en" {...documentAttributes(tenant.systemId, preference)} suppressHydrationWarning>
+    <html lang="en" {...documentAttributes(systemId, preference)} suppressHydrationWarning>
       <head>
-        <link rel="stylesheet" href={tokensStylesheetHref('/ds', tenant.systemId, version)} />
+        <link rel="stylesheet" href={tokensStylesheetHref('/ds', systemId, version)} />
         <script dangerouslySetInnerHTML={{ __html: systemModeScript() }} />
       </head>
       <body>
-        <ColorModeProvider systemId={tenant.systemId} initialPreference={preference}>
+        <ColorModeProvider systemId={systemId} initialPreference={preference}>
           <header className="sticky top-0 z-10 flex items-center gap-xxl border-b-thin border-stroke-2 bg-surface-raised px-xxl py-s shadow-2">
             <div className="flex flex-col">
               <span className="text-400 font-semibold" data-testid="tenant-name">

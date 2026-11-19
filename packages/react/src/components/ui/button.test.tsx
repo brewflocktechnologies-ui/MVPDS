@@ -52,6 +52,15 @@ describe('Button', () => {
     expect(button.querySelector('[data-slot=button-label]')).toBeNull();
   });
 
+  it('warns in development when an icon-only button has no accessible name', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Button icon={<svg />} aria-label="Add" />);
+    expect(warn).not.toHaveBeenCalled();
+    render(<Button icon={<svg />} />);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('accessible name'));
+    warn.mockRestore();
+  });
+
   it('fires onClick', async () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Click</Button>);

@@ -2,10 +2,11 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { E2E_PORT } from '../playwright.config';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const STORE = join(HERE, '..', '..', '..', 'packages', 'tokens', 'dist', 'ds');
-const BASE_URL = 'http://localhost:3000';
+const BASE_URL = `http://localhost:${E2E_PORT}`;
 
 declare global {
   interface Window {
@@ -36,9 +37,9 @@ const canvas = (page: import('@playwright/test').Page) =>
 
 test.describe('first HTML response (no JavaScript)', () => {
   for (const { host, systemId } of [
-    { host: 'localhost:3000', systemId: 'default' },
-    { host: 'acme.localhost:3000', systemId: 'acme--fluent2' },
-    { host: 'globex.localhost:3000', systemId: 'globex--material3' },
+    { host: `localhost:${E2E_PORT}`, systemId: 'default' },
+    { host: `acme.localhost:${E2E_PORT}`, systemId: 'acme--fluent2' },
+    { host: `globex.localhost:${E2E_PORT}`, systemId: 'globex--material3' },
   ]) {
     test(`${host} is server-rendered with ${systemId} and its tokens.css`, async ({ request }) => {
       const { version } = published(systemId);
@@ -59,9 +60,17 @@ test.describe('first HTML response (no JavaScript)', () => {
     expect(html).toMatch(/<html[^>]*style="color-scheme:dark"/);
   });
 
-  test('a client cannot pick another tenant with the internal header', async ({ request }) => {
-    const html = await (await request.get('/', { headers: { 'x-ds-system': 'globex--material3' } })).text();
-    expect(html).toMatch(/<html[^>]*data-ds-system="default"/);
+  test('only the host selects the tenant: spoofed headers are ignored on every route', async ({ request }) => {
+    const spoofed = {
+      host: `acme.localhost:${E2E_PORT}`,
+      'x-ds-system': 'globex--material3',
+      'x-forwarded-host': `globex.localhost:${E2E_PORT}`,
+    };
+    // Pages, the not-found page, and paths a middleware matcher would typically skip.
+    for (const path of ['/', '/settings', '/favicon.ico', '/no-such-page']) {
+      const html = await (await request.get(path, { headers: spoofed })).text();
+      expect(html, path).toMatch(/<html[^>]*data-ds-system="acme--fluent2"/);
+    }
   });
 });
 
@@ -81,6 +90,31 @@ test('system mode follows prefers-color-scheme with JavaScript disabled (tokens.
   await page.goto('/');
   expect(await canvas(page)).toBe(hexToRgb(published('default').tokens.dark['color.surface.canvas']));
   await context.close();
+});
+
+test('an explicit mode ignores OS colour-scheme changes', async ({ page, context }) => {
+  await context.addCookies([{ name: 'ds-mode', value: 'light', url: BASE_URL }]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  const html = page.locator('html');
+  await expect(html).toHaveAttribute('data-ds-mode', 'light');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(html).toHaveAttribute('data-ds-mode', 'light');
+  expect(await canvas(page)).toBe(hexToRgb(published('default').tokens.light['color.surface.canvas']));
+});
+
+test('the acme host renders acme tokens in the browser', async ({ page }) => {
+  const { tokens } = published('acme--fluent2');
+  await page.emulateMedia({ colorScheme: 'light' });
+  // Chromium resolves *.localhost to loopback, so this is a real tenant host.
+  await page.goto(`http://acme.localhost:${E2E_PORT}/`);
+  await expect(page.getByTestId('tenant-name')).toHaveText('Acme Corp');
+  const action = page.getByTestId('primary-action');
+  expect(await action.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+    hexToRgb(tokens.light['color.brand.background']),
+  );
+  expect(await action.evaluate((el) => getComputedStyle(el).borderTopLeftRadius)).toBe(tokens.light['radius.control']);
 });
 
 test('system mode resolves to dark before the first animation frame', async ({ page }) => {
