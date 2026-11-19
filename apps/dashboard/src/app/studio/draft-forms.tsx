@@ -15,12 +15,16 @@ import {
 import { CheckboxField, controlClass, Field, FormStatus, SelectField } from './ui';
 import { useFormAction } from './use-form-action';
 
+/** Focus targets (ids in page.tsx) for forms whose own controls disappear on success. */
+const CONTRAST_RESULTS = 'contrast-results';
+const VERSIONS_TABLE = 'versions-table';
+
 const fontOptions = Object.entries(fontStacks).map(([value, { label }]) => ({ value, label }));
 
 export function TenantForm() {
-  const { state, pending, onSubmit, errors } = useFormAction(createTenantAction);
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(createTenantAction);
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Add a tenant">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Add a tenant">
       <div className="grid gap-m md:grid-cols-3">
         <Input label="Name" name="name" required error={errors.name} />
         <Input label="Id" name="id" required hint="Lowercase letters, digits and dashes." error={errors.id} />
@@ -48,9 +52,9 @@ export interface CanonicalGroup {
 }
 
 export function MappingForm({ rows, groups, fieldPrefix }: { rows: MappingRow[]; groups: CanonicalGroup[]; fieldPrefix: string }) {
-  const { state, pending, onSubmit } = useFormAction(saveMappingAction);
+  const { state, pending, action, onSubmit, formRef } = useFormAction(saveMappingAction);
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Map source tokens">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Map source tokens">
       <table className="w-full text-300">
         <caption className="sr-only">Source tokens without a canonical slot</caption>
         <thead>
@@ -64,16 +68,21 @@ export function MappingForm({ rows, groups, fieldPrefix }: { rows: MappingRow[];
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {rows.map((row, i) => {
+            const error = state.fieldErrors?.[`${fieldPrefix}${row.path}`];
+            const errorId = `mapping-error-${i}`;
+            return (
             <tr key={row.path} className="border-t-thin border-stroke-2">
               <th scope="row" className="py-xs pe-m text-start font-monospace font-regular">
                 {row.path}
               </th>
-              <td className="py-xs">
+              <td className="flex flex-col gap-xxs py-xs">
                 <select
                   name={`${fieldPrefix}${row.path}`}
                   defaultValue={row.mapped}
                   aria-label={`Canonical token for ${row.path}`}
+                  aria-invalid={error ? true : undefined}
+                  aria-describedby={error ? errorId : undefined}
                   className={controlClass}
                   data-testid={`map-${row.path}`}
                 >
@@ -88,18 +97,17 @@ export function MappingForm({ rows, groups, fieldPrefix }: { rows: MappingRow[];
                     </optgroup>
                   ))}
                 </select>
+                {error ? (
+                  <p id={errorId} className="text-200 text-danger-foreground">
+                    {error}
+                  </p>
+                ) : null}
               </td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
-      {state.fieldErrors ? (
-        <ul className="text-300 text-danger-foreground">
-          {Object.entries(state.fieldErrors).map(([field, error]) => (
-            <li key={field}>{error}</li>
-          ))}
-        </ul>
-      ) : null}
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Save mapping
@@ -111,9 +119,9 @@ export function MappingForm({ rows, groups, fieldPrefix }: { rows: MappingRow[];
 }
 
 export function FontForm() {
-  const { state, pending, onSubmit, errors } = useFormAction(uploadFontAction);
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(uploadFontAction);
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Upload a font">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Upload a font">
       <div className="grid gap-m md:grid-cols-3">
         <Input label="Font name" name="name" required hint="Shown as ds-<tenant>-<name> in CSS." error={errors.name} />
         <Field label="Font file (.woff2, max 2 MB)" error={errors.file}>
@@ -137,9 +145,9 @@ export function FontForm() {
 }
 
 export function ApplyAllFixesForm() {
-  const { state, pending, onSubmit } = useFormAction(applyAllFixesAction);
+  const { state, pending, action, onSubmit, formRef } = useFormAction(applyAllFixesAction, { focusOnSuccess: CONTRAST_RESULTS });
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-s">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-s">
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Apply all fixes
@@ -151,16 +159,16 @@ export function ApplyAllFixesForm() {
 }
 
 export function ApplyFixForm({ mode, fg, bg }: { mode: string; fg: string; bg: string }) {
-  const { state, pending, onSubmit } = useFormAction(applyFixAction);
+  const { state, pending, action, onSubmit, formRef } = useFormAction(applyFixAction, { focusOnSuccess: CONTRAST_RESULTS });
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-xs">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">
       <input type="hidden" name="mode" value={mode} />
       <input type="hidden" name="fg" value={fg} />
       <input type="hidden" name="bg" value={bg} />
       <Button type="submit" size="small" disabled={pending} aria-label={`Apply the fix for ${fg} on ${bg} (${mode})`}>
         Apply
       </Button>
-      {state.status === 'error' ? <FormStatus state={state} /> : null}
+      <FormStatus state={state} />
     </form>
   );
 }
@@ -172,9 +180,9 @@ export interface BumpOption {
 }
 
 export function PublishForm({ bumps, blocked }: { bumps: BumpOption[]; blocked?: string }) {
-  const { state, pending, onSubmit } = useFormAction(publishAction);
+  const { state, pending, action, onSubmit, formRef } = useFormAction(publishAction);
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Publish">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Publish">
       <fieldset className="flex flex-col gap-xs">
         <legend className="text-300 font-semibold">Version</legend>
         {bumps.map((b, i) => (
@@ -185,7 +193,7 @@ export function PublishForm({ bumps, blocked }: { bumps: BumpOption[]; blocked?:
         ))}
       </fieldset>
       {blocked ? (
-        <p id="publish-blocked" role="alert" className="rounded-control border-thin border-danger-border bg-danger-background px-m py-s text-300 text-danger-foreground">
+        <p id="publish-blocked" className="rounded-control border-thin border-danger-border bg-danger-background px-m py-s text-300 text-danger-foreground">
           {blocked}
         </p>
       ) : null}
@@ -206,14 +214,14 @@ export function PublishForm({ bumps, blocked }: { bumps: BumpOption[]; blocked?:
 }
 
 export function RollbackForm({ version }: { version: string }) {
-  const { state, pending, onSubmit } = useFormAction(rollbackAction);
+  const { state, pending, action, onSubmit, formRef } = useFormAction(rollbackAction, { focusOnSuccess: VERSIONS_TABLE });
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-xs">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">
       <input type="hidden" name="version" value={version} />
       <Button type="submit" size="small" disabled={pending} data-testid={`make-current-${version}`}>
         Make {version} current
       </Button>
-      {state.status === 'error' ? <FormStatus state={state} /> : null}
+      <FormStatus state={state} />
     </form>
   );
 }

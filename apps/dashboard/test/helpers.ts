@@ -3,15 +3,15 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { presetList } from '@ds/tokens';
-import { builtInSystems } from '@ds/tokens/catalog';
 import { FsDesignSystemStore } from '@ds/tokens/store';
+import { presets } from '../src/server/catalog';
 import { FsFontStore } from '../src/server/studio/fonts';
 import { FsStudioRepository } from '../src/server/studio/fs-repository';
+import type { StudioRepository } from '../src/server/studio/repository';
 import { createStudio } from '../src/server/studio/studio';
 import { createTenantRegistry, seedTenants, type Tenant } from '../src/tenants';
 
-export const presets = builtInSystems.filter((s) => presetList.some((p) => p.id === s.manifest.id));
+export { presets };
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');
 export const fixture = (name: string) => readFileSync(join(fixtures, name), 'utf8');
@@ -25,20 +25,28 @@ export const figmaMapping = {
   'shape.button-radius': 'radius.control',
 };
 
-/** A minimal file that passes WOFF2 validation: the `wOF2` signature and a matching length field. */
-export function woff2Bytes(size = 64): Uint8Array<ArrayBuffer> {
+/**
+ * A minimal file that passes WOFF2 header validation: signature `wOF2`, TrueType flavor,
+ * matching length, one table, reserved 0, a compressed size. `seed` varies the content (and hash).
+ */
+export function woff2Bytes(size = 64, seed = 0): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(size);
+  const view = new DataView(bytes.buffer);
   bytes.set([0x77, 0x4f, 0x46, 0x32]);
-  new DataView(bytes.buffer).setUint32(8, size);
+  view.setUint32(4, 0x00010000);
+  view.setUint32(8, size);
+  view.setUint16(12, 1);
+  view.setUint32(20, 1);
+  bytes[size - 1] = seed;
   return bytes;
 }
 
 export const initech: Tenant = { id: 'initech', host: 'initech.localhost', systemId: 'default', name: 'Initech' };
 
-export function tempStudio() {
-  const dir = mkdtempSync(join(tmpdir(), 'ds-studio-'));
+export function tempStudio({ wrapRepository = (r: StudioRepository) => r, dir = mkdtempSync(join(tmpdir(), 'ds-studio-')) } = {}) {
   const store = new FsDesignSystemStore(join(dir, 'ds'));
-  const repository = new FsStudioRepository(join(dir, 'studio'));
+  const fsRepository = new FsStudioRepository(join(dir, 'studio'), { lockTimeoutMs: 5_000 });
+  const repository = wrapRepository(fsRepository);
   const fonts = new FsFontStore(join(dir, 'ds', 'fonts'));
   const tenants = createTenantRegistry({ seed: seedTenants, load: () => repository.listTenants(), ttlMs: 0 });
   const changed: string[] = [];
@@ -51,6 +59,7 @@ export function tempStudio() {
     tenants,
     onCurrentChanged: (id) => changed.push(id),
     now: () => new Date((clock += 1000)),
+    log: () => undefined,
   });
   return { dir, store, repository, fonts, tenants, studio, changed, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }

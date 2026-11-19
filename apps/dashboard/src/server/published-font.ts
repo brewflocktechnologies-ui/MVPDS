@@ -1,28 +1,29 @@
 import 'server-only';
-import type { Tenant } from '../tenants';
-import { repository } from './design-systems';
+import { fontFaceRule, parseArtifacts } from '@ds/tokens';
 import type { PublishedSystem } from './published';
-import { fontFaceCss } from './studio/fonts';
+import { store } from './storage';
 
-/** Version records are immutable, so a version's font face is cached for the life of the process. */
-const faces = new Map<string, string | null>();
+/** Published artifacts are immutable, so the rules of a version that was read are kept for the process. */
+const faces = new Map<string, string>();
 
 /**
- * The `@font-face` rule for the web font of the rendered version, when it is the
- * tenant's own Studio-published system and that version has an uploaded font.
+ * The `@font-face` rules of a published version, from its manifest's `fonts` (the
+ * one source of truth, shared with embeds). Empty when it has none. Nothing is
+ * cached unless the version's artifacts were actually read.
  */
-export async function publishedFontFace(tenant: Tenant, { systemId, version }: PublishedSystem): Promise<string | undefined> {
-  if (systemId !== tenant.id) return undefined;
+export async function publishedFontFaces({ systemId, version }: PublishedSystem): Promise<string> {
   const key = `${systemId}@${version}`;
-  if (!faces.has(key)) {
-    try {
-      const font = (await repository.getVersion(systemId, version))?.input.font;
-      faces.set(key, font ? fontFaceCss(systemId, font) : null);
-    } catch (error) {
-      // The page still renders with the fallback stack; the next request tries again.
-      console.error(`[studio] cannot read the version record of ${key}`, error);
-      return undefined;
-    }
+  const cached = faces.get(key);
+  if (cached !== undefined) return cached;
+  try {
+    const artifacts = await store.getVersion(systemId, version);
+    if (!artifacts) return '';
+    const css = (parseArtifacts(artifacts).manifest.fonts ?? []).map((font) => fontFaceRule(systemId, font)).join('\n');
+    faces.set(key, css);
+    return css;
+  } catch (error) {
+    // The page still renders with the fallback stack; the next request tries again.
+    console.error(`[ds] cannot read the fonts of ${key}`, error);
+    return '';
   }
-  return faces.get(key) ?? undefined;
 }

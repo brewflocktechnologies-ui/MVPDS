@@ -5,10 +5,11 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tenant } from '../src/tenants';
-import { DEFAULT_TENANT } from '../src/tenants';
 import { figmaDark, figmaLight, fixture, initech, tempStudio, woff2Bytes } from './helpers';
 
-const state = vi.hoisted(() => ({ studio: undefined as unknown, tenant: undefined as unknown }));
+const state = vi.hoisted(() => ({ studio: undefined as unknown, tenants: undefined as unknown, host: 'initech.localhost:3100' }));
+vi.mock('server-only', () => ({}));
+vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: state.host }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
 vi.mock('next/navigation', () => ({
   notFound: () => {
@@ -20,7 +21,12 @@ vi.mock('../src/server/design-systems', () => ({
     return state.studio;
   },
 }));
-vi.mock('../src/server/request', () => ({ requestTenant: async () => state.tenant }));
+vi.mock('../src/server/storage', () => ({
+  get tenantRegistry() {
+    return state.tenants;
+  },
+}));
+const ADMIN_HOST = 'localhost:3100';
 
 const actions = await import('../src/app/studio/actions');
 const idle = { status: 'idle' as const };
@@ -42,10 +48,12 @@ let ctx: ReturnType<typeof tempStudio>;
 let tenant: Tenant;
 beforeEach(async () => {
   vi.stubEnv('STUDIO_ENABLED', '1');
+  vi.stubEnv('STUDIO_ADMIN_HOST', ADMIN_HOST);
   ctx = tempStudio();
   state.studio = ctx.studio;
+  state.tenants = ctx.tenants;
+  state.host = 'initech.localhost:3100';
   tenant = await ctx.studio.createTenant({ id: initech.id, name: initech.name, host: initech.host });
-  state.tenant = tenant;
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -77,15 +85,34 @@ describe('access', () => {
 
   it('the Studio pages are a 404 unless STUDIO_ENABLED=1', async () => {
     const { default: StudioLayout } = await import('../src/app/studio/layout');
-    expect(StudioLayout({ children: 'studio' })).toBe('studio');
+    expect(await StudioLayout({ children: 'studio' })).toBe('studio');
+    state.host = 'unknown.localhost:3100';
+    await expect(StudioLayout({ children: 'studio' })).rejects.toThrow('NEXT_NOT_FOUND');
+    state.host = 'initech.localhost:3100';
     vi.stubEnv('STUDIO_ENABLED', '0');
-    expect(() => StudioLayout({ children: 'studio' })).toThrow('NEXT_NOT_FOUND');
+    await expect(StudioLayout({ children: 'studio' })).rejects.toThrow('NEXT_NOT_FOUND');
   });
 
-  it('acts on the request host’s tenant only: tenants are created from the platform host', async () => {
+  it('an unregistered Host (unknown name, bare IP, DNS rebinding) gets a 404 from every action, never the platform tenant', async () => {
+    for (const host of ['unknown.localhost:3100', '127.0.0.1:3100', '192.168.0.10:3100', 'attacker.example', '']) {
+      state.host = host;
+      await expect(actions.createTenantAction(idle, form({ id: 'squat', name: 'Squat', host: 'squat.localhost' })), host).rejects.toThrow('NEXT_NOT_FOUND');
+      await expect(actions.publishAction(idle, form({ bump: 'minor' })), host).rejects.toThrow('NEXT_NOT_FOUND');
+      await expect(actions.previewSeedAction(form(seedFields)), host).rejects.toThrow('NEXT_NOT_FOUND');
+    }
+    expect((await ctx.tenants.find('squat.localhost'))).toBeUndefined();
+  });
+
+  it('tenants are created only from the configured admin host (exact host and port)', async () => {
     const fields = form({ id: 'hooli', name: 'Hooli', host: 'hooli.localhost' });
-    expect(await actions.createTenantAction(idle, fields)).toEqual({ status: 'error', message: 'Tenants are managed from the platform host.' });
-    state.tenant = DEFAULT_TENANT;
+    const refused = { status: 'error', message: 'Tenants are managed from the platform admin host only.' };
+    expect(await actions.createTenantAction(idle, fields)).toEqual(refused);
+    state.host = 'localhost:3000';
+    expect(await actions.createTenantAction(idle, fields)).toEqual(refused);
+    vi.stubEnv('STUDIO_ADMIN_HOST', '');
+    state.host = ADMIN_HOST;
+    expect(await actions.createTenantAction(idle, fields)).toEqual(refused);
+    vi.stubEnv('STUDIO_ADMIN_HOST', ADMIN_HOST);
     expect(await actions.createTenantAction(idle, fields)).toMatchObject({ status: 'success' });
     expect((await ctx.tenants.forHost('hooli.localhost')).id).toBe('hooli');
   });
@@ -93,7 +120,7 @@ describe('access', () => {
 
 describe('validation', () => {
   it('createTenant: id, name and host', async () => {
-    state.tenant = DEFAULT_TENANT;
+    state.host = ADMIN_HOST;
     const result = await actions.createTenantAction(idle, form({ id: 'Bad Id', name: '', host: 'http://x' }));
     expect(result.status).toBe('error');
     expect(Object.keys(result.fieldErrors!).sort()).toEqual(['host', 'id', 'name']);
@@ -155,6 +182,10 @@ describe('validation', () => {
     expect(result).toMatchObject({ status: 'success' });
     const { result: compiled } = (await ctx.studio.compileDraft(tenant))!;
     expect(compiled.system!.tokens.light['color.brand.background']).toBe('#4F46E5');
+    for (const files of [[json('light.json', {}), json('light.json', {})], [json('__proto__', {})], [json('constructor', {})]]) {
+      const rejected = await actions.importDtcgAction(idle, form({ kind: 'resolver', extends: 'default', resolver: json('r.json', resolver), files }));
+      expect(rejected.fieldErrors?.files, files[0].name).toMatch(/Two referenced files|not an allowed file name/);
+    }
     const tooMany = Array.from({ length: 21 }, (_, i) => json(`f${i}.json`, {}));
     expect((await actions.importDtcgAction(idle, form({ kind: 'resolver', extends: 'default', resolver: json('r.json', resolver), files: tooMany }))).fieldErrors).toHaveProperty(
       'files',
@@ -242,7 +273,16 @@ describe('validation', () => {
   it('an unexpected failure is logged and reported without details', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.spyOn(ctx.studio, 'startDraft').mockRejectedValueOnce(new Error('EACCES: /secret/path'));
-    expect(await actions.startFromSeedAction(idle, form(seedFields))).toEqual({ status: 'error', message: 'Something went wrong and nothing was changed. Try again.' });
+    // It may have failed part-way, so the message never claims that nothing changed.
+    expect(await actions.startFromSeedAction(idle, form(seedFields))).toEqual({
+      status: 'error',
+      message: 'Something went wrong. Reload the Studio to see the current state before you try again.',
+    });
     expect(error).toHaveBeenCalled();
+  });
+
+  it('previewSeed is rate-limited per tenant', async () => {
+    const results = await Promise.all(Array.from({ length: 15 }, () => actions.previewSeedAction(form({ ...seedFields, primary: 'nope' }))));
+    expect(results.some((r) => r.errors[0]?.startsWith('Too many preview requests'))).toBe(true);
   });
 });

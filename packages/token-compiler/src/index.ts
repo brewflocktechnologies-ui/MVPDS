@@ -3,7 +3,7 @@
  * design system in the frozen format (proposal 001 §2.2, §3.3). Node only.
  */
 export { compileBuiltIn, compileDesignSystem, publish, PublishBlockedError } from './compile';
-export type { CompileInput, CompileOptions, CompileReport, CompileResult, ModeValues } from './compile';
+export type { CompileInput, CompileOptions, CompileReport, CompileResult, ModeValues, PublishedResult, PublishOptions } from './compile';
 export { contrastGate, planFixes, suggestFix, type ContrastGate, type FixPlan, type Suggestion } from './gate';
 export { generateBrandStates, generateFromSeed, generateModeFrom, type GeneratedMode, type GeneratedToken, type Seed } from './generate/generator';
 export { mcuSpecVersion } from './generate/palette';

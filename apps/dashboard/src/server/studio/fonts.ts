@@ -1,20 +1,31 @@
 /**
- * Tenant web fonts (proposal 001 §3.4): `.woff2` only, at most 2 MB, uploaded
- * with a licence attestation, stored content-addressed in the font store and
- * served immutable from our origin. Families are namespaced `ds-<tenant>-<name>`
- * so they never collide with a host page's `@font-face`.
+ * Tenant web fonts (proposal 001 §3.4): `.woff2` only, at most 2 MB, uploaded with
+ * a licence attestation and stored content-addressed. A font uploaded to a draft
+ * is private (the Studio preview loads it through a Studio-only route); publishing
+ * a version that uses it makes it public, served immutable from `/fonts/<tenant>/`.
+ * Families are namespaced `ds-<tenant>-<name>`, so they never collide with a host
+ * page's `@font-face`. The manifest of each version lists its fonts (`fonts`).
+ *
+ * Residual risk: files are validated by their WOFF2 header only. There is no
+ * maintained OTS (OpenType Sanitizer) binding for Node that builds on Windows, so
+ * table contents are not sanitised server-side; browsers run OTS on every web font
+ * they load, which is the backstop. Add server-side sanitising with the storage vendor.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { assertValidSystemId } from '@ds/tokens';
+import { assertValidSystemId, type DesignSystemFont } from '@ds/tokens';
 import { fontStacks } from '../../studio/options';
 import type { FontRef } from './repository';
 
 export const MAX_FONT_BYTES = 2 * 1024 * 1024;
-/** WOFF2 signature (`wOF2`) and header size: signature, flavor, then the total length as uint32 BE. */
+/** Per tenant, across draft and published fonts. */
+export const FONT_QUOTA = { files: 10, bytes: 10 * 1024 * 1024 } as const;
+/** WOFF2 header (48 bytes): signature `wOF2`, flavor, total length, numTables, reserved (0), … */
 const WOFF2_SIGNATURE = [0x77, 0x4f, 0x46, 0x32];
 const WOFF2_HEADER_BYTES = 48;
+/** sfnt flavors a WOFF2 may wrap: TrueType (0x00010000 or `true`) and CFF (`OTTO`). */
+const WOFF2_FLAVORS = new Set([0x00010000, 0x74727565, 0x4f54544f]);
 /** A display name: letters, digits, spaces and dashes, starting with a letter. */
 export const FONT_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9 -]{0,39}$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
@@ -26,8 +37,15 @@ export function woff2Problem(bytes: Uint8Array): string | undefined {
   if (bytes.byteLength < WOFF2_HEADER_BYTES || WOFF2_SIGNATURE.some((b, i) => bytes[i] !== b)) {
     return 'The file is not a WOFF2 font (it must start with the wOF2 signature).';
   }
-  const declared = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(8);
-  if (declared !== bytes.byteLength) return 'The WOFF2 header does not match the file length (truncated or corrupt).';
+  const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (header.getUint32(8) !== bytes.byteLength) return 'The WOFF2 header does not match the file length (truncated or corrupt).';
+  const flavor = header.getUint32(4);
+  const numTables = header.getUint16(12);
+  const reserved = header.getUint16(14);
+  const compressed = header.getUint32(20);
+  if (!WOFF2_FLAVORS.has(flavor) || numTables === 0 || reserved !== 0 || compressed === 0 || compressed > bytes.byteLength) {
+    return 'The WOFF2 header is invalid (flavor, table count or compressed size).';
+  }
   return undefined;
 }
 
@@ -43,59 +61,129 @@ export function fontFamilyValue(tenantId: string, font: FontRef): string {
   return `"${fontFamilyName(tenantId, font.name)}", ${fontStacks[font.fallback].stack}`;
 }
 
-/** `/fonts/<tenant>/<sha256>.woff2` */
-export function fontUrl(tenantId: string, sha256: string): string {
-  assertValidSystemId(tenantId);
+const checkedSha = (sha256: string) => {
   if (!SHA256_PATTERN.test(sha256)) throw new Error('Invalid font hash');
-  return `/fonts/${tenantId}/${sha256}.woff2`;
+  return sha256;
+};
+
+/** The manifest entry for a tenant font (public URL, relative to the CDN root). */
+export function manifestFont(tenantId: string, font: FontRef): DesignSystemFont {
+  return { family: fontFamilyName(tenantId, font.name), src: `/fonts/${tenantId}/${checkedSha(font.sha256)}.woff2`, display: 'swap' };
 }
 
-/** The `@font-face` rule for a tenant font. Every part is validated, so it is safe to inline. */
-export function fontFaceCss(tenantId: string, font: FontRef): string {
-  return `@font-face{font-family:"${fontFamilyName(tenantId, font.name)}";src:url("${fontUrl(tenantId, font.sha256)}") format("woff2");font-display:swap}`;
+/** `@font-face` for a draft's font in the Studio preview, loaded through the Studio-only route. */
+export function draftFontFaceCss(tenantId: string, font: FontRef): string {
+  return `@font-face{font-family:"${fontFamilyName(tenantId, font.name)}";src:url("/studio/fonts/${checkedSha(font.sha256)}.woff2") format("woff2");font-display:swap}`;
 }
 
-/** Content-addressed font files. Vendor deferred, like the design-system store. */
+export class FontQuotaError extends Error {
+  constructor() {
+    super(`A tenant can keep at most ${FONT_QUOTA.files} fonts and ${FONT_QUOTA.bytes / 1024 / 1024} MB of font files.`);
+    this.name = 'FontQuotaError';
+  }
+}
+
+/** Content-addressed font files, private (draft) or public (published). Vendor deferred, like the design-system store. */
 export interface FontStore {
-  /** Stores a validated WOFF2 file; returns its SHA-256 (hex). Idempotent. */
-  put(tenantId: string, bytes: Uint8Array): Promise<string>;
+  /** Stores a validated WOFF2 file privately; returns its SHA-256 (hex). Idempotent. Throws `FontQuotaError`. */
+  putDraft(tenantId: string, bytes: Uint8Array): Promise<string>;
+  /** A private or public file (the Studio preview). */
+  getDraft(tenantId: string, sha256: string): Promise<Uint8Array | undefined>;
+  /** Makes a stored file public (on publish). Idempotent. */
+  publish(tenantId: string, sha256: string): Promise<void>;
+  /** A public file (`/fonts/<tenant>/<sha256>.woff2`). */
   get(tenantId: string, sha256: string): Promise<Uint8Array | undefined>;
+  /** Deletes every private and public file of the tenant except `keep`. */
+  retain(tenantId: string, keep: ReadonlySet<string>): Promise<void>;
 }
 
-/** `<root>/<tenant>/<sha256>.woff2` (the root is `fonts/` under the store root). */
+const readOptional = (file: string) =>
+  readFile(file).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT') return undefined;
+    throw err;
+  });
+
+async function writeAtomically(file: string, bytes: Uint8Array) {
+  const tmp = `${file}.tmp-${randomUUID()}`;
+  try {
+    await writeFile(tmp, bytes);
+    await rename(tmp, file);
+  } catch (err) {
+    await rm(tmp, { force: true });
+    throw err;
+  }
+}
+
+/**
+ * `<root>/<tenant>/<sha256>.woff2` public, `<root>/_drafts/<tenant>/<sha256>.woff2` private
+ * (the root is `fonts/` under the store root; `_drafts` can never be a tenant id).
+ */
 export class FsFontStore implements FontStore {
   constructor(private readonly root: string) {}
 
-  #file(tenantId: string, sha256: string) {
+  #dir(tenantId: string, scope: 'draft' | 'public') {
     assertValidSystemId(tenantId);
-    if (!SHA256_PATTERN.test(sha256)) throw new Error('Invalid font hash');
-    return join(this.root, tenantId, `${sha256}.woff2`);
+    return scope === 'public' ? join(this.root, tenantId) : join(this.root, '_drafts', tenantId);
   }
 
-  async put(tenantId: string, bytes: Uint8Array): Promise<string> {
+  #file(tenantId: string, sha256: string, scope: 'draft' | 'public') {
+    return join(this.#dir(tenantId, scope), `${checkedSha(sha256)}.woff2`);
+  }
+
+  /** sha256 → size of every stored file of the tenant (draft and public counted once). */
+  async #usage(tenantId: string): Promise<Map<string, number>> {
+    const usage = new Map<string, number>();
+    for (const scope of ['draft', 'public'] as const) {
+      const dir = this.#dir(tenantId, scope);
+      for (const name of await readdir(dir).catch(() => [] as string[])) {
+        const sha = /^([0-9a-f]{64})\.woff2$/.exec(name)?.[1];
+        if (sha) usage.set(sha, (await stat(join(dir, name))).size);
+      }
+    }
+    return usage;
+  }
+
+  async putDraft(tenantId: string, bytes: Uint8Array): Promise<string> {
     const problem = woff2Problem(bytes);
     if (problem) throw new Error(problem);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    const file = this.#file(tenantId, sha256);
-    if (await stat(file).catch(() => undefined)) return sha256;
-    await mkdir(join(this.root, tenantId), { recursive: true });
-    const tmp = `${file}.tmp-${randomUUID()}`;
-    try {
-      await writeFile(tmp, bytes);
-      await rename(tmp, file);
-    } catch (err) {
-      await rm(tmp, { force: true });
-      throw err;
+    const usage = await this.#usage(tenantId);
+    if (!usage.has(sha256)) {
+      const total = [...usage.values()].reduce((a, b) => a + b, 0);
+      if (usage.size + 1 > FONT_QUOTA.files || total + bytes.byteLength > FONT_QUOTA.bytes) throw new FontQuotaError();
     }
+    const file = this.#file(tenantId, sha256, 'draft');
+    if (await stat(file).catch(() => undefined)) return sha256;
+    await mkdir(this.#dir(tenantId, 'draft'), { recursive: true });
+    await writeAtomically(file, bytes);
     return sha256;
   }
 
-  async get(tenantId: string, sha256: string): Promise<Uint8Array | undefined> {
-    try {
-      return await readFile(this.#file(tenantId, sha256));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-      throw err;
+  async getDraft(tenantId: string, sha256: string) {
+    return (await readOptional(this.#file(tenantId, sha256, 'draft'))) ?? this.get(tenantId, sha256);
+  }
+
+  async publish(tenantId: string, sha256: string): Promise<void> {
+    const target = this.#file(tenantId, sha256, 'public');
+    if (await stat(target).catch(() => undefined)) return;
+    const bytes = await readOptional(this.#file(tenantId, sha256, 'draft'));
+    if (!bytes) throw new Error(`Font ${sha256} of ${tenantId} is not stored`);
+    await mkdir(this.#dir(tenantId, 'public'), { recursive: true });
+    await writeAtomically(target, bytes);
+  }
+
+  async get(tenantId: string, sha256: string) {
+    return readOptional(this.#file(tenantId, sha256, 'public'));
+  }
+
+  async retain(tenantId: string, keep: ReadonlySet<string>): Promise<void> {
+    for (const scope of ['draft', 'public'] as const) {
+      const dir = this.#dir(tenantId, scope);
+      for (const name of await readdir(dir).catch(() => [] as string[])) {
+        const sha = /^([0-9a-f]{64})\.woff2$/.exec(name)?.[1];
+        // Only content-addressed files are ours to collect; anything else is left alone.
+        if (sha && !keep.has(sha)) await rm(join(dir, name), { force: true });
+      }
     }
   }
 }

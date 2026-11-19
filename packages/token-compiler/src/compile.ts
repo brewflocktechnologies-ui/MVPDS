@@ -18,12 +18,14 @@ import {
   assertValidSystemId,
   assertValidVersion,
   colorModes,
+  designSystemFontProblem,
   presetList,
   type CanonicalTokenName,
   type ColorMode,
   type ContrastResult,
   type DesignSystem,
   type DesignSystemArtifacts,
+  type DesignSystemFont,
   type DesignSystemStore,
   type GeneratorProvenance,
   type TokenOrigin,
@@ -56,6 +58,12 @@ export interface CompileInput {
    * back on recompile.
    */
   pins?: ModeValues;
+  /**
+   * Web fonts the system's families use, recorded in the manifest for runtimes to load
+   * (`@font-face`). Each must belong to this system: family `ds-<id>-<name>`, src
+   * `/fonts/<id>/<sha256>.woff2` (see `designSystemFontProblem` in `@ds/tokens`).
+   */
+  fonts?: DesignSystemFont[];
   generate?: {
     /** Generate the dark colours dark does not author from their light values. Default: true (not for seeds). */
     darkFromLight?: boolean;
@@ -96,6 +104,7 @@ export interface CompileResult {
 type Values = Record<string, string>;
 
 const MAX_LABEL = 80;
+const MAX_FONTS = 8;
 /** Colour and elevation vary by mode; everything else is shared between modes. */
 const isModeDependent = (name: string) => ['color', 'shadow'].includes(canonicalTypes.get(name) ?? '');
 
@@ -218,6 +227,15 @@ function validateMeta(input: CompileInput, presets: readonly DesignSystem[], tru
   if (typeof input.label !== 'string' || input.label.length === 0 || input.label.length > MAX_LABEL || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(input.label)) {
     fail('label', input.label, `label must be 1–${MAX_LABEL} characters without control or formatting characters`);
   }
+  if (input.fonts !== undefined) {
+    if (!Array.isArray(input.fonts) || input.fonts.length > MAX_FONTS) fail('fonts', '', `fonts must be a list of at most ${MAX_FONTS}`);
+    else if (typeof input.id === 'string') {
+      input.fonts.forEach((font, i) => {
+        const problem = designSystemFontProblem(input.id, font);
+        if (problem) fail(`fonts[${i}]`, JSON.stringify(font), problem);
+      });
+    }
+  }
   if (input.extends === undefined) return undefined;
   const preset = presets.find((p) => p.manifest.id === input.extends && !p.manifest.extends);
   if (!preset) fail('extends', input.extends, `no preset "${input.extends}"`);
@@ -263,7 +281,14 @@ async function compile(input: CompileInput, { presets }: CompileOptions, privile
   const generators = modeRecord((m) =>
     Object.fromEntries(Object.entries(generated[m]).map(([n, g]) => [n, g!.provenance])) as Partial<Record<CanonicalTokenName, GeneratorProvenance>>,
   );
-  const meta = { id: input.id, label: input.label, version: input.version, ...(preset ? { extends: preset.manifest.id } : {}), generators };
+  const meta = {
+    id: input.id,
+    label: input.label,
+    version: input.version,
+    ...(preset ? { extends: preset.manifest.id } : {}),
+    generators,
+    ...(input.fonts?.length ? { fonts: input.fonts.map((f) => ({ ...f })) } : {}),
+  };
   const system = assembleSystem(meta, layers, trust);
   const gate = contrastGate(system, trust);
   Object.assign(report, {
@@ -298,15 +323,29 @@ export class PublishBlockedError extends Error {
   }
 }
 
+/** A compile that passed the gate: it has a system and its artifacts. */
+export type PublishedResult = CompileResult & Required<Pick<CompileResult, 'system' | 'artifacts'>>;
+
+export interface PublishOptions extends CompileOptions {
+  /**
+   * Runs after the immutable version is written and before `current` points at it
+   * (e.g. to record the version's input). If it throws, `current` is not moved and
+   * the error propagates; the written version stays, unpublished.
+   */
+  beforeCurrent?: (result: PublishedResult) => Promise<void>;
+}
+
 /**
  * Compiles tenant input, and only if the gate passes publishes the version and points
  * `current` at it. It never accepts a precompiled result, so a forged report cannot publish.
  */
-export async function publish(store: DesignSystemStore, input: CompileInput, options: CompileOptions): Promise<CompileResult> {
+export async function publish(store: DesignSystemStore, input: CompileInput, options: PublishOptions): Promise<PublishedResult> {
   const result = await compileDesignSystem(input, options);
   const { system, artifacts, report } = result;
   if (!report.passed || !system || !artifacts) throw new PublishBlockedError(report);
+  const published: PublishedResult = { ...result, system, artifacts };
   await store.publishVersion(system.manifest.id, system.manifest.version, artifacts);
+  await options.beforeCurrent?.(published);
   await store.setCurrent(system.manifest.id, system.manifest.version);
-  return result;
+  return published;
 }

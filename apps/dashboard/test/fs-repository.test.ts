@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FsStudioRepository } from '../src/server/studio/fs-repository';
 import { seedInput } from '../src/server/studio/inputs';
-import type { VersionRecord } from '../src/server/studio/repository';
+import { LockTimeoutError, type VersionRecord } from '../src/server/studio/repository';
 import { initech } from './helpers';
 
 const input = seedInput({ primary: '#1D4ED8', corner: 'rounded', density: 'compact' });
@@ -15,17 +15,22 @@ describe('FsStudioRepository', () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const repo = new FsStudioRepository(dir);
 
-  it('stores tenant records; saving the same id replaces it; concurrent saves are serialised', async () => {
+  it('stores tenant records; saving the same id updates the given fields; concurrent saves are serialised', async () => {
     expect(await repo.listTenants()).toEqual([]);
     await Promise.all([
       repo.saveTenant(initech),
       repo.saveTenant({ ...initech, id: 'hooli', host: 'hooli.localhost', name: 'Hooli' }),
       repo.saveTenant({ ...initech, id: 'umbrella', host: 'umbrella.localhost', name: 'Umbrella' }),
     ]);
-    await repo.saveTenant({ ...initech, systemId: 'initech' });
+    const before = await repo.tenantsStamp();
+    await repo.saveTenant({ id: 'initech', systemId: 'initech' });
+    expect(await repo.tenantsStamp()).not.toBe(before);
     const tenants = await repo.listTenants();
     expect(tenants.map((t) => t.id).sort()).toEqual(['hooli', 'initech', 'umbrella']);
-    expect(tenants.find((t) => t.id === 'initech')!.systemId).toBe('initech');
+    expect(tenants.find((t) => t.id === 'initech')).toEqual({ ...initech, systemId: 'initech' });
+    // A seed tenant's record holds only its override.
+    await repo.saveTenant({ id: 'acme', systemId: 'acme' });
+    expect((await repo.listTenants()).find((t) => t.id === 'acme')).toEqual({ id: 'acme', systemId: 'acme' });
     expect(readdirSync(dir).filter((f) => f.includes('.tmp-'))).toEqual([]);
   });
 
@@ -58,5 +63,34 @@ describe('FsStudioRepository', () => {
     writeFileSync(join(dir, 'tenants.json'), '{ not json');
     await expect(repo.listTenants()).rejects.toThrow(SyntaxError);
     expect(readFileSync(join(dir, 'tenants.json'), 'utf8')).toBe('{ not json');
+  });
+
+  it('withLock serialises work per tenant within a process, and across instances (processes) by lock file', async () => {
+    const other = new FsStudioRepository(dir);
+    const events: string[] = [];
+    const work = (name: string) => async () => {
+      events.push(`${name} start`);
+      await new Promise((r) => setTimeout(r, 30));
+      events.push(`${name} end`);
+      return name;
+    };
+    expect(await Promise.all([repo.withLock('initech', work('a')), other.withLock('initech', work('b')), repo.withLock('initech', work('c'))])).toEqual(['a', 'b', 'c']);
+    for (let i = 0; i < events.length; i += 2) expect(events[i + 1]).toBe(events[i].replace('start', 'end'));
+    // A failing holder releases the lock (in-process queue and lock file).
+    await expect(repo.withLock('initech', async () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
+    expect(await repo.withLock('initech', async () => 'free')).toBe('free');
+    expect(readdirSync(join(dir, 'locks'))).toEqual([]);
+  });
+
+  it('a lock held elsewhere times out with LockTimeoutError; a stale lock (crashed holder) is taken over', async () => {
+    const quick = new FsStudioRepository(dir, { lockTimeoutMs: 100, staleLockMs: 60_000 });
+    mkdirSync(join(dir, 'locks'), { recursive: true });
+    const file = join(dir, 'locks', 'tenant-hooli.lock');
+    writeFileSync(file, '{}');
+    await expect(quick.withLock('hooli', async () => 'never')).rejects.toBeInstanceOf(LockTimeoutError);
+    const old = new Date(Date.now() - 120_000);
+    utimesSync(file, old, old);
+    expect(await quick.withLock('hooli', async () => 'recovered')).toBe('recovered');
+    expect(existsSync(file)).toBe(false);
   });
 });

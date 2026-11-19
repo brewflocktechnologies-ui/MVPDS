@@ -1,10 +1,12 @@
 import { Card } from '@ds/react';
 import { canonicalTokens, colorModes, parseArtifacts, presetList, type ColorMode } from '@ds/tokens';
 import type { CompileReport, Issue } from '@ds/token-compiler';
-import { DEFAULT_TENANT, type Tenant } from '../../tenants';
+import { headers } from 'next/headers';
+import type { Tenant } from '../../tenants';
+import { presets } from '../../server/catalog';
 import { resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
-import { requestTenant } from '../../server/request';
-import { fontFamilyName } from '../../server/studio/fonts';
+import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
+import { draftFontFaceCss, fontFamilyName } from '../../server/studio/fonts';
 import { mappingChoices, sourcePaths } from '../../server/studio/inputs';
 import type { StudioDraft } from '../../server/studio/repository';
 import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
@@ -29,11 +31,18 @@ const canonicalGroups: CanonicalGroup[] = [...new Set(canonicalTokens.map((t) =>
   names: canonicalTokens.filter((t) => t.domain === domain).map((t) => t.name),
 }));
 
-/** The colour pickers start from the tenant's published brand. */
+/** The colour pickers start from the tenant's published brand (or the default preset's, if that cannot be read). */
 async function colorDefaults(tenant: Tenant): Promise<ColorDefaults> {
   const { systemId, version } = await resolvePublished(tenant.systemId);
-  const light = parseArtifacts((await store.getVersion(systemId, version))!).tokens.light;
+  const artifacts = await store.getVersion(systemId, version).catch(() => undefined);
+  const light = artifacts ? parseArtifacts(artifacts).tokens.light : presets.find((p) => p.manifest.id === 'default')!.tokens.light;
   return { primary: light['color.brand.background'], secondary: light['color.brand.foreground'], neutral: light['color.foreground.2'] };
+}
+
+/** Where this host serves from (the embed snippet's CDN base): http for local hosts only. */
+async function requestOrigin(): Promise<string> {
+  const host = (await headers()).get('host') ?? '';
+  return `${/^(?:localhost|[^:]+\.localhost|127\.0\.0\.1)(?::\d+)?$/.test(host) ? 'http' : 'https'}://${host}`;
 }
 
 function IssueList({ title, issues, tone }: { title: string; issues: Issue[]; tone: 'danger' | 'warning' }) {
@@ -58,7 +67,8 @@ function IssueList({ title, issues, tone }: { title: string; issues: Issue[]; to
 function ContrastReport({ report }: { report: CompileReport }) {
   const suggestions = new Map(report.suggestions.map((s) => [`${s.mode}|${s.fg}|${s.bg}`, s]));
   return (
-    <div className="flex flex-col gap-l">
+    // Focus returns here after a fix is applied (its row disappears).
+    <div id="contrast-results" tabIndex={-1} className="flex flex-col gap-l focus:outline-hidden">
       {report.fix ? (
         <div className="flex flex-col gap-s">
           <p className="text-300">
@@ -175,7 +185,20 @@ async function TenantsSection() {
 }
 
 async function DraftSections({ tenant }: { tenant: Tenant }) {
-  const compiled = await studio.compileDraft(tenant);
+  let compiled: Awaited<ReturnType<typeof studio.compileDraft>>;
+  try {
+    compiled = await studio.compileDraft(tenant);
+  } catch (error) {
+    // A draft that no longer compiles (or a store that cannot be read) must not take the Studio down.
+    console.error(`[studio] cannot compile the draft of "${tenant.id}"`, error);
+    return (
+      <Card headingLevel={2} title="Draft">
+        <p className="text-300 text-danger-foreground" data-testid="draft-broken">
+          The draft could not be compiled. Start a new draft above; your published versions are not affected.
+        </p>
+      </Card>
+    );
+  }
   if (!compiled) {
     return (
       <Card headingLevel={2} title="Draft">
@@ -222,6 +245,7 @@ async function DraftSections({ tenant }: { tenant: Tenant }) {
         </Card>
       ) : null}
 
+      {draft.font ? <style>{draftFontFaceCss(tenant.id, draft.font)}</style> : null}
       {system ? (
         <>
           <Card headingLevel={2} title="Contrast" subtitle="WCAG AA for every pair the components render, per mode." data-testid="contrast-report">
@@ -259,7 +283,8 @@ async function VersionsSection({ tenant }: { tenant: Tenant }) {
   return (
     <Card headingLevel={2} title="Versions" subtitle="Published versions are immutable. Making an older one current is a rollback.">
       {versions.length ? (
-        <table className="w-full text-300" data-testid="versions">
+        // Focus returns here after a rollback (the row that was clicked changes).
+        <table id="versions-table" tabIndex={-1} className="w-full text-300 focus:outline-hidden" data-testid="versions">
           <caption className="sr-only">Published versions of {tenant.id}</caption>
           <thead>
             <tr className="text-200 text-foreground-2">
@@ -290,9 +315,28 @@ async function VersionsSection({ tenant }: { tenant: Tenant }) {
   );
 }
 
+function EmbedSection({ tenant, origin }: { tenant: Tenant; origin: string }) {
+  const own = tenant.systemId === tenant.id;
+  return (
+    <Card headingLevel={2} title="Embed" subtitle="Add the chat widget to your site with this snippet.">
+      <div className="flex flex-col gap-s">
+        <pre className="overflow-x-auto rounded-control border-thin border-stroke-2 bg-background-2 p-s font-monospace text-200" data-testid="embed-snippet">
+          <code>{`<script src="${origin}/embed/v1/loader.js" data-system="${tenant.systemId}" async></script>`}</code>
+        </pre>
+        <p className="text-300 text-foreground-2">
+          {own
+            ? `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`
+            : `Until the first publish, ${tenant.host} renders the built-in ${tenant.systemId}. Publishing switches it, once, to its own id "${tenant.id}", which then never changes: update the snippet after the first publish.`}
+        </p>
+      </div>
+    </Card>
+  );
+}
+
 export default async function StudioPage() {
-  const tenant = await requestTenant();
-  const colors = await colorDefaults(tenant);
+  // The layout checks too, but a page must never rely on its layout for access control.
+  const tenant = await studioTenant();
+  const [colors, admin, origin] = await Promise.all([colorDefaults(tenant), isStudioAdminRequest(), requestOrigin()]);
 
   return (
     <>
@@ -305,7 +349,7 @@ export default async function StudioPage() {
         </p>
       </div>
 
-      {tenant.id === DEFAULT_TENANT.id ? <TenantsSection /> : null}
+      {admin ? <TenantsSection /> : null}
 
       <Card headingLevel={2} title="Start a draft" subtitle="Each start replaces the current draft's source; an uploaded font is kept.">
         <div className="flex flex-col gap-xl">
@@ -330,6 +374,7 @@ export default async function StudioPage() {
 
       <DraftSections tenant={tenant} />
       <VersionsSection tenant={tenant} />
+      <EmbedSection tenant={tenant} origin={origin} />
     </>
   );
 }

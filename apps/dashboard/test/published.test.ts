@@ -83,11 +83,26 @@ describe('createPublishedResolver', () => {
     const getCurrent = vi.fn((): Promise<string> => new Promise((r) => (release = r)));
     const resolve = createPublishedResolver({ getCurrent }, { fallbackId: 'default', ttlMs: 60_000, missTtlMs: 5_000, log: vi.fn() });
     const stale = resolve('acme');
+    await vi.waitFor(() => expect(getCurrent).toHaveBeenCalled());
     resolve.invalidate('acme');
     release('1.0.0');
     await stale;
     getCurrent.mockResolvedValueOnce('1.1.0');
     expect(await resolve('acme')).toEqual({ systemId: 'acme', version: '1.1.0' });
+  });
+
+  it('a changed pointer stamp (another worker or process moved current) is seen before the TTL', async () => {
+    const table: Record<string, string | undefined | Error> = { acme: '1.0.0' };
+    let stamp = 'mtime-1';
+    const store = fakeStore(table);
+    const resolve = createPublishedResolver(store, { fallbackId: 'default', ttlMs: 60_000, missTtlMs: 5_000, stamp: async () => stamp, log: vi.fn() });
+    await resolve('acme');
+    await resolve('acme');
+    expect(store.getCurrent).toHaveBeenCalledTimes(1);
+    table.acme = '1.1.0';
+    stamp = 'mtime-2';
+    expect(await resolve('acme')).toEqual({ systemId: 'acme', version: '1.1.0' });
+    expect(store.getCurrent).toHaveBeenCalledTimes(2);
   });
 
   it('throws only when the fallback is unavailable too', async () => {

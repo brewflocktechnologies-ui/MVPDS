@@ -151,16 +151,6 @@ describe('publish and rollback', () => {
     expect(changed).toEqual(['initech']);
   });
 
-  it('the font is pinned as the namespaced font.family.base of the published version', async () => {
-    const { studio, tenant, store } = await onboarded();
-    await studio.startDraft(tenant, seed);
-    await studio.setFont(tenant, { name: 'Brand Sans', fallback: 'serif', bytes: woff2Bytes() });
-    await studio.publish(tenant, 'minor');
-    const system = parseArtifacts((await store.getVersion('initech', '1.0.0'))!);
-    expect(system.tokens.light['font.family.base']).toMatch(/^'ds-initech-brand-sans', Charter/);
-    expect(system.manifest.origins.dark['font.family.base']).toBe('authored');
-  });
-
   it('minor by default, major on request; rollback moves the pointer to a published version only', async () => {
     const { studio, tenant, store, changed } = await onboarded();
     await studio.startDraft(tenant, seed);
@@ -181,5 +171,113 @@ describe('publish and rollback', () => {
       ['1.0.0', false],
     ]);
     expect(rows[0].record?.reason).toBe('publish');
+  });
+});
+
+describe('publish order and failures', () => {
+  it('a failing record write leaves the version written but not current, and the tenant unchanged; a retry publishes the next version', async () => {
+    let failRecords = true;
+    ctx = tempStudio({
+      wrapRepository: (repo) =>
+        new Proxy(repo, {
+          get(target, prop, receiver) {
+            if (prop === 'saveVersion' && failRecords) return async () => Promise.reject(new Error('EIO: disk failure'));
+            const value = Reflect.get(target, prop, receiver);
+            return typeof value === 'function' ? value.bind(target) : value;
+          },
+        }),
+    });
+    const { studio, store, tenants, changed } = ctx;
+    const tenant = await studio.createTenant({ id: initech.id, name: initech.name, host: initech.host });
+    await studio.startDraft(tenant, seed);
+    await expect(studio.publish(tenant, 'minor')).rejects.toThrow('EIO');
+    expect(await store.listVersions('initech')).toEqual(['1.0.0']);
+    expect(await store.getCurrent('initech')).toBeUndefined();
+    expect((await tenants.forHost('initech.localhost')).systemId).toBe('default');
+    expect(changed).toEqual([]);
+
+    failRecords = false;
+    expect(await studio.publish(tenant, 'minor')).toBe('1.1.0');
+    expect(await store.getCurrent('initech')).toBe('1.1.0');
+  });
+
+  it('concurrent publishes are serialised: two distinct versions, and current is the later one', async () => {
+    const { studio, tenant, store, repository } = await onboarded();
+    await studio.startDraft(tenant, seed);
+    const versions = await Promise.all([studio.publish(tenant, 'minor'), studio.publish(tenant, 'minor')]);
+    expect(versions.sort()).toEqual(['1.0.0', '1.1.0']);
+    expect(await store.getCurrent('initech')).toBe('1.1.0');
+    expect(await repository.getVersion('initech', '1.0.0')).toBeDefined();
+    expect(await repository.getVersion('initech', '1.1.0')).toBeDefined();
+  });
+
+  it('two Studio processes on the same storage publish one at a time (lock file)', async () => {
+    const first = await onboarded();
+    const second = tempStudio({ dir: first.dir });
+    await first.studio.startDraft(first.tenant, seed);
+    const versions = await Promise.all([first.studio.publish(first.tenant, 'minor'), second.studio.publish(first.tenant, 'major')]);
+    expect(new Set(versions).size).toBe(2);
+    expect(await first.store.listVersions('initech')).toHaveLength(2);
+    expect(versions).toContain(await first.store.getCurrent('initech'));
+  });
+
+  it('a seed tenant’s first publish stores only its system id override', async () => {
+    ctx = tempStudio();
+    const acme = await ctx.tenants.forHost('acme.localhost');
+    await ctx.studio.startDraft(acme, templateInput('fluent2'));
+    await ctx.studio.publish(acme, 'minor');
+    expect(await ctx.repository.listTenants()).toEqual([{ id: 'acme', systemId: 'acme' }]);
+    expect(await ctx.tenants.forHost('acme.localhost')).toEqual({ ...acme, systemId: 'acme' });
+  });
+});
+
+describe('fonts', () => {
+  it('a draft font is private; publishing makes it public, lists it in the manifest and pins font.family.base', async () => {
+    const { studio, tenant, store, fonts, repository } = await onboarded();
+    await studio.startDraft(tenant, seed);
+    await studio.setFont(tenant, { name: 'Brand Sans', fallback: 'serif', bytes: woff2Bytes() });
+    const { sha256 } = (await repository.getDraft('initech'))!.font!;
+    expect(await fonts.get('initech', sha256)).toBeUndefined();
+    expect(await fonts.getDraft('initech', sha256)).toBeDefined();
+
+    await studio.publish(tenant, 'minor');
+    expect(await fonts.get('initech', sha256)).toBeDefined();
+    const system = parseArtifacts((await store.getVersion('initech', '1.0.0'))!);
+    expect(system.manifest.fonts).toEqual([{ family: 'ds-initech-brand-sans', src: `/fonts/initech/${sha256}.woff2`, display: 'swap' }]);
+    expect(system.tokens.light['font.family.base']).toMatch(/^'ds-initech-brand-sans', Charter/);
+    expect(system.manifest.origins.dark['font.family.base']).toBe('authored');
+  });
+
+  it('replaced fonts are collected unless a published version still uses them', async () => {
+    const { studio, tenant, fonts, repository } = await onboarded();
+    await studio.startDraft(tenant, seed);
+    await studio.setFont(tenant, { name: 'First', fallback: 'system', bytes: woff2Bytes(64, 1) });
+    const first = (await repository.getDraft('initech'))!.font!.sha256;
+    await studio.setFont(tenant, { name: 'Used', fallback: 'system', bytes: woff2Bytes(64, 2) });
+    const used = (await repository.getDraft('initech'))!.font!.sha256;
+    expect(await fonts.getDraft('initech', first)).toBeUndefined();
+
+    await studio.publish(tenant, 'minor');
+    await studio.setFont(tenant, { name: 'Second', fallback: 'system', bytes: woff2Bytes(64, 3) });
+    // 1.0.0 still uses the replaced font: it stays public, so a rollback keeps working.
+    expect(await fonts.get('initech', used)).toBeDefined();
+  });
+
+  it('the per-tenant quota is a clear error', async () => {
+    const { studio, tenant, fonts } = await onboarded();
+    await studio.startDraft(tenant, seed);
+    for (let i = 0; i < 10; i++) await fonts.putDraft('initech', woff2Bytes(64, i + 10));
+    await expect(studio.setFont(tenant, { name: 'Eleventh', fallback: 'system', bytes: woff2Bytes(64, 99) })).rejects.toThrow(/at most 10 fonts/);
+  });
+});
+
+describe('compile cache', () => {
+  it('an unchanged draft is compiled once; any change compiles again', async () => {
+    const { studio, tenant } = await onboarded();
+    await studio.startDraft(tenant, seed);
+    const first = (await studio.compileDraft(tenant))!.result;
+    expect((await studio.compileDraft(tenant))!.result).toBe(first);
+    await studio.startDraft(tenant, seedInput({ primary: '#0F766E', corner: 'rounded', density: 'compact' }));
+    expect((await studio.compileDraft(tenant))!.result).not.toBe(first);
   });
 });

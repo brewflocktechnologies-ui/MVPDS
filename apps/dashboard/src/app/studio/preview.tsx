@@ -86,15 +86,19 @@ function LitSpecimen() {
   );
 }
 
-/** `label` names the preview region (e.g. "Draft preview"). */
+/**
+ * `label` names the preview region (e.g. "Draft preview"). The specimens are `inert`:
+ * they show the draft, they are not controls of this page (not focusable, not announced).
+ */
 export function DesignSystemPreview({ system, label }: { system: DesignSystem; label: string }) {
   const systems = useMemo(() => [system], [system]);
   return (
     <section aria-label={label} className="grid gap-l md:grid-cols-2">
+      <p className="sr-only">A visual preview; its sample controls are not interactive.</p>
       {colorModes.map((mode) => (
         <div key={mode} className="flex min-w-0 flex-col gap-s" data-testid={`preview-${mode}`}>
           <p className="text-300 font-semibold">{modeLabels[mode]}</p>
-          <div className="overflow-hidden rounded-surface border-thin border-stroke-2">
+          <div className="overflow-hidden rounded-surface border-thin border-stroke-2" inert>
             <DesignSystemProvider scope="local" systems={systems} system={system.manifest.id} mode={mode}>
               <div className="flex flex-col gap-xl p-l">
                 <ReactSpecimen />

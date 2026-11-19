@@ -14,6 +14,7 @@ import {
   systemWithoutModeSelector,
   type DesignSystem,
   type DesignSystemArtifacts,
+  type DesignSystemFont,
   type DesignSystemManifest,
   type GeneratorProvenance,
   type TokenOrigin,
@@ -65,6 +66,8 @@ export interface SystemMeta {
   extends?: string;
   /** Provenance of generated tokens, per mode (omitted from the manifest when empty). */
   generators?: Partial<Record<ColorMode, Partial<Record<CanonicalTokenName, GeneratorProvenance>>>>;
+  /** Web fonts the system uses (omitted from the manifest when empty; callers validate them). */
+  fonts?: DesignSystemFont[];
 }
 
 /**
@@ -104,6 +107,7 @@ export function assembleSystem(meta: SystemMeta, layers: Record<ColorMode, ModeL
     modes: [...colorModes],
     origins: modeRecord((m) => byMode[m].origins),
     ...(generators ? { generators } : {}),
+    ...(meta.fonts?.length ? { fonts: meta.fonts } : {}),
   };
   const system: DesignSystem = { manifest, tokens: modeRecord((m) => byMode[m].tokens) };
   manifest.contrast = modeRecord((m) => summarizeContrast(evaluateContrast(system, m, trust)));

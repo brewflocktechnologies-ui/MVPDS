@@ -7,13 +7,15 @@
  * (validation.ts); this layer checks what needs state: the draft's source
  * paths, the gate (through the compiler's own `publish`), existing versions.
  */
-import { canonicalTokenNames, type ColorMode, type DesignSystem, type DesignSystemStore } from '@ds/tokens';
+import { createHash } from 'node:crypto';
+import { parseArtifacts, type ColorMode, type DesignSystem, type DesignSystemStore } from '@ds/tokens';
 import { compileDesignSystem, publish, type CompileResult } from '@ds/token-compiler';
 import { DEFAULT_TENANT, tenantProblems, type Tenant, type TenantRegistry } from '../../tenants';
 import type { FontStackId } from '../../studio/options';
-import type { FontStore } from './fonts';
+import { canonicalNames } from '../catalog';
+import { FontQuotaError, type FontStore } from './fonts';
 import { compileInputFor, mappingFor, mergePins, sourcePaths } from './inputs';
-import type { FontRef, StudioDraft, StudioInput, StudioRepository, VersionRecord } from './repository';
+import { LockTimeoutError, type FontRef, type StudioDraft, type StudioInput, type StudioRepository, type VersionRecord } from './repository';
 import { DEFAULT_BUMP, nextVersion, sortVersionsDescending, type PublishBump } from './versions';
 
 /** An expected failure with a message for the user (bad state, not a bug). */
@@ -34,6 +36,7 @@ export interface StudioDeps {
   /** Called after a system's `current` pointer moved (publish, rollback, recompile). */
   onCurrentChanged?: (systemId: string) => void;
   now?: () => Date;
+  log?: (message: string, error?: unknown) => void;
 }
 
 export interface DraftCompile {
@@ -49,12 +52,29 @@ export interface VersionRow {
   record?: Pick<VersionRecord, 'publishedAt' | 'canonicalVersion' | 'reason'>;
 }
 
-const canonicalNames = new Set<string>(canonicalTokenNames);
-const withoutTimestamp = ({ updatedAt: _, ...input }: StudioDraft): StudioInput => input;
+/** Compiles kept per process, keyed by content: page renders and actions on an unchanged draft reuse them. */
+const COMPILE_CACHE_SIZE = 32;
 
-export function createStudio({ store, repository, fonts, presets, tenants, onCurrentChanged, now = () => new Date() }: StudioDeps) {
-  const compile = (tenant: Tenant, version: string, input: StudioInput) =>
-    compileDesignSystem(compileInputFor(tenant, version, input), { presets });
+const withoutTimestamp = ({ updatedAt: _, ...input }: StudioDraft): StudioInput => input;
+const shaOfFontSrc = (src: string) => /\/([0-9a-f]{64})\.woff2$/.exec(src)?.[1];
+
+export function createStudio({ store, repository, fonts, presets, tenants, onCurrentChanged, now = () => new Date(), log = console.error }: StudioDeps) {
+  const compiled = new Map<string, Promise<CompileResult>>();
+
+  /** Compiles `input` as `tenant`@`version`, reusing an identical earlier compile. */
+  function compile(tenant: Tenant, version: string, input: StudioInput): Promise<CompileResult> {
+    const key = createHash('sha256').update(JSON.stringify([tenant.id, tenant.name, version, input])).digest('hex');
+    let result = compiled.get(key);
+    if (result) {
+      compiled.delete(key); // re-insert: most recently used last
+    } else {
+      result = compileDesignSystem(compileInputFor(tenant, version, input), { presets });
+      result.catch(() => compiled.delete(key));
+    }
+    compiled.set(key, result);
+    while (compiled.size > COMPILE_CACHE_SIZE) compiled.delete(compiled.keys().next().value!);
+    return result;
+  }
 
   async function requireDraft(tenant: Tenant): Promise<StudioDraft> {
     const draft = await repository.getDraft(tenant.id);
@@ -66,7 +86,41 @@ export function createStudio({ store, repository, fonts, presets, tenants, onCur
 
   async function compileAsNextVersion(tenant: Tenant, draft: StudioDraft): Promise<DraftCompile> {
     const version = nextVersion(await store.listVersions(tenant.id), DEFAULT_BUMP);
-    return { draft, result: await compile(tenant, version, draft) };
+    return { draft, result: await compile(tenant, version, withoutTimestamp(draft)) };
+  }
+
+  /** Publish and rollback for one tenant run one at a time, across workers and processes. */
+  async function locked<T>(tenant: Tenant, work: () => Promise<T>): Promise<T> {
+    try {
+      return await repository.withLock(tenant.id, work);
+    } catch (error) {
+      if (error instanceof LockTimeoutError) throw new StudioError('Another publish or rollback of this design system is in progress. Try again in a moment.');
+      throw error;
+    }
+  }
+
+  /**
+   * Deletes the tenant's font files that neither the draft nor any published version
+   * uses (the manifests are the source of truth for published fonts). Best effort:
+   * a failure is logged, never surfaced, because the operation itself succeeded.
+   */
+  async function collectFonts(tenant: Tenant): Promise<void> {
+    try {
+      const keep = new Set<string>();
+      const draftFont = (await repository.getDraft(tenant.id))?.font;
+      if (draftFont) keep.add(draftFont.sha256);
+      for (const version of await store.listVersions(tenant.id)) {
+        const artifacts = await store.getVersion(tenant.id, version);
+        if (!artifacts) continue;
+        for (const font of parseArtifacts(artifacts).manifest.fonts ?? []) {
+          const sha = shaOfFontSrc(font.src);
+          if (sha) keep.add(sha);
+        }
+      }
+      await fonts.retain(tenant.id, keep);
+    } catch (error) {
+      log(`[studio] font clean-up for "${tenant.id}" failed`, error);
+    }
   }
 
   return {
@@ -77,7 +131,14 @@ export function createStudio({ store, repository, fonts, presets, tenants, onCur
     },
 
     /** Compiles an input without saving it (the seed wizard's live preview). */
-    preview: (tenant: Tenant, input: StudioInput) => compile(tenant, '0.0.0', input),
+    async preview(tenant: Tenant, input: StudioInput): Promise<CompileResult> {
+      try {
+        return await compile(tenant, '0.0.0', input);
+      } catch (error) {
+        log('[studio] preview compile failed', error);
+        throw new StudioError('The preview could not be compiled. Try other values.');
+      }
+    },
 
     /** Replaces the draft's source. Pins and mapping belonged to the old source and are dropped; the font is kept. */
     async startDraft(tenant: Tenant, input: StudioInput): Promise<void> {
@@ -119,44 +180,72 @@ export function createStudio({ store, repository, fonts, presets, tenants, onCur
       await saveDraft(tenant, { ...withoutTimestamp(draft), pins: mergePins(draft.pins, { [pair.mode]: { [suggestion.token]: suggestion.suggested } }) });
     },
 
-    /** Stores a validated WOFF2 file and makes it the draft's base font family. */
+    /** Stores a validated WOFF2 file (private until published) and makes it the draft's base font family. */
     async setFont(tenant: Tenant, font: { name: string; fallback: FontStackId; bytes: Uint8Array }): Promise<void> {
       const draft = await requireDraft(tenant);
-      const sha256 = await fonts.put(tenant.id, font.bytes);
+      let sha256: string;
+      try {
+        sha256 = await fonts.putDraft(tenant.id, font.bytes);
+      } catch (error) {
+        if (error instanceof FontQuotaError) throw new StudioError(`${error.message} Fonts no draft or version uses are removed when you publish.`);
+        throw error;
+      }
       const ref: FontRef = { name: font.name, sha256, fallback: font.fallback, attestedAt: now().toISOString() };
       await saveDraft(tenant, { ...withoutTimestamp(draft), font: ref });
+      await collectFonts(tenant);
     },
 
     /**
      * Publishes the draft as the next `bump` version through the compiler's gated
-     * `publish` (throws `PublishBlockedError` when the gate fails), records its
-     * input, and makes it the tenant's design system.
+     * `publish` (throws `PublishBlockedError` when the gate fails). Order, so that a
+     * failure at any step never leaves `current` on a version without its input:
+     * write the immutable version → make its font public → record its input →
+     * move `current` → switch the tenant to its own system id.
      */
     async publish(tenant: Tenant, bump: PublishBump): Promise<string> {
-      const draft = await requireDraft(tenant);
-      const version = nextVersion(await store.listVersions(tenant.id), bump);
-      const input = withoutTimestamp(draft);
-      const { system } = await publish(store, compileInputFor(tenant, version, input), { presets });
-      await repository.saveVersion(tenant.id, {
-        version,
-        publishedAt: now().toISOString(),
-        canonicalVersion: system!.manifest.canonicalVersion,
-        reason: 'publish',
-        input,
+      return locked(tenant, async () => {
+        const draft = await requireDraft(tenant);
+        const version = nextVersion(await store.listVersions(tenant.id), bump);
+        const input = withoutTimestamp(draft);
+        try {
+          await publish(store, compileInputFor(tenant, version, input), {
+            presets,
+            beforeCurrent: async ({ system }) => {
+              if (input.font) await fonts.publish(tenant.id, input.font.sha256);
+              await repository.saveVersion(tenant.id, {
+                version,
+                publishedAt: now().toISOString(),
+                canonicalVersion: system.manifest.canonicalVersion,
+                reason: 'publish',
+                input,
+              });
+            },
+          });
+        } catch (error) {
+          // Only another process (outside the lock, e.g. a store written directly) can get here.
+          if (error instanceof Error && /already published/.test(error.message)) {
+            throw new StudioError(`Version ${version} was published meanwhile from elsewhere. Reload the Studio and publish again.`);
+          }
+          throw error;
+        }
+        if (tenant.systemId !== tenant.id) {
+          // Once, at the first publish: from now on the tenant renders (and embeds) its own system id.
+          await repository.saveTenant({ id: tenant.id, systemId: tenant.id });
+          tenants.invalidate();
+        }
+        onCurrentChanged?.(tenant.id);
+        await collectFonts(tenant);
+        return version;
       });
-      if (tenant.systemId !== tenant.id) {
-        await repository.saveTenant({ ...tenant, systemId: tenant.id });
-        tenants.invalidate();
-      }
-      onCurrentChanged?.(tenant.id);
-      return version;
     },
 
     /** Points the tenant's design system at an already published version. */
     async rollback(tenant: Tenant, version: string): Promise<void> {
-      if (!(await store.listVersions(tenant.id)).includes(version)) throw new StudioError(`${version} is not a published version.`);
-      await store.setCurrent(tenant.id, version);
-      onCurrentChanged?.(tenant.id);
+      await locked(tenant, async () => {
+        if (!(await store.listVersions(tenant.id)).includes(version)) throw new StudioError(`${version} is not a published version.`);
+        await store.setCurrent(tenant.id, version);
+        onCurrentChanged?.(tenant.id);
+      });
     },
 
     /** Published versions, newest first, with the current one marked. */
