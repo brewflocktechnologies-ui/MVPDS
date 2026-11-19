@@ -12,6 +12,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["storybook", "--", "--no-open"],
       "port": 6006
+    },
+    {
+      "name": "embed-fixture",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["embed:fixture"],
+      "port": 5174
     }
   ]
 }

@@ -11,7 +11,9 @@
     "tokens": "pnpm --filter @ds/tokens build",
     "playwright": "pnpm tokens && pnpm --filter lab e2e",
     "playwright:install": "pnpm --filter lab exec playwright install chromium",
-    "storybook": "pnpm tokens && pnpm --filter storybook storybook"
+    "storybook": "pnpm tokens && pnpm --filter storybook storybook",
+    "embed:fixture": "pnpm tokens && pnpm --filter @ds/embed build && pnpm --filter embed-fixture dev",
+    "embed:e2e": "pnpm tokens && pnpm --filter @ds/embed build && pnpm --filter embed-fixture e2e"
   },
   "devDependencies": {
     "turbo": "^2.3.3",

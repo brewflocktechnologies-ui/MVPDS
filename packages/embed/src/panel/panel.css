@@ -1,0 +1,31 @@
+/* The panel is its own document on our origin: tokens come from the design
+   system's tokens.css, selected by data-ds-system / data-ds-mode on <html>. */
+html,
+body {
+  block-size: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--ds-color-surface-canvas);
+  color: var(--ds-color-foreground-1);
+  font-family: var(--ds-font-family-base);
+  font-size: var(--ds-font-size-300);
+  line-height: var(--ds-line-height-300);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+}
+
+.messages {
+  flex: 1 1 auto;
+}
+
+.replies {
+  padding-block: 0 var(--ds-spacing-m);
+  padding-inline: var(--ds-spacing-l);
+  background-color: var(--ds-color-surface-canvas);
+}
