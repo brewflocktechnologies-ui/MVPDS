@@ -1,7 +1,7 @@
 /**
- * ScopedElementsMixin: a component's internal elements are defined in its own
- * CustomElementRegistry, attached to its shadow root, so a host page (or a
- * second embed, or another version) defining the same tag names can't collide.
+ * ScopedElementsMixin: a component's internal elements can't collide with a
+ * host page's (or another embed's, or another version's) elements of the same
+ * tag name.
  *
  *   class DsChatLauncher extends ScopedElementsMixin(DsElement) {
  *     static scopedElements = { 'ds-icon-button': DsIconButton };
@@ -11,48 +11,67 @@
  *     }
  *   }
  *
- * Native: `attachShadow({ customElementRegistry })`, and Lit clones templates
- * with `document.importNode(…, { customElementRegistry })`.
- * Polyfill (pre-2026 browsers): `attachShadow({ registry })` and
- * `shadowRoot.importNode`. The polyfill delegates to native definitions by tag
- * name, so a tag the page defined before it loaded can't be scoped; internal
- * tags therefore get a unique alias under the polyfill, which `scopedTag`
- * returns. Templates (and CSS) must not hard-code internal tag names.
+ * Native scoped registries: internal elements are defined in a per-component
+ * CustomElementRegistry passed to `attachShadow({ customElementRegistry })`,
+ * and Lit clones templates with `document.importNode(…, { customElementRegistry })`.
+ *
+ * Without them (pre-2026 browsers), each internal class is defined once in the
+ * global registry under an alias with an unpredictable per-page suffix
+ * (`ds-icon-button-k3x9q2`), so a page can't pre-define or target it. No
+ * polyfill is installed: patching a host page's DOM globals is not ours to do.
+ *
+ * Either way templates (and CSS) must not hard-code internal tag names: render
+ * `scopedTag(name)` and style by class or part.
  */
-import type { LitElement } from 'lit';
+import { adoptStyles, type LitElement } from 'lit';
 import { unsafeStatic, type StaticValue } from 'lit/static-html.js';
-import { isScopedRegistryPolyfilled } from './scoped-registry';
+import { hasNativeScopedRegistries } from './scoped-registry';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mixin constructors must accept any arguments
 type LitConstructor = abstract new (...args: any[]) => LitElement;
 
-/** The polyfill adds `importNode` to shadow roots, creating nodes in the root's registry. */
-interface PolyfilledShadowRoot extends ShadowRoot {
-  importNode(node: Node, deep?: boolean): Node;
-}
-
 interface Scope {
-  registry: CustomElementRegistry;
+  /** Native: the component's own registry. Fallback: undefined (aliases live in the global registry). */
+  registry?: CustomElementRegistry;
   tags: Map<string, StaticValue>;
-  polyfilled: boolean;
 }
 
-/** One registry per component class, shared by all of its shadow roots. */
+/** One scope per component class, shared by all of its shadow roots. */
 const scopes = new WeakMap<object, Scope>();
-let aliases = 0;
+/** Fallback: the global alias each internal class was defined under. */
+const aliases = new WeakMap<CustomElementConstructor, string>();
+let suffix: string | undefined;
+
+/** Lowercase letters and digits, unpredictable, fixed for the page. */
+function pageSuffix(): string {
+  if (!suffix) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    suffix = Array.from(bytes, (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+  }
+  return suffix;
+}
+
+function globalAlias(name: string, element: CustomElementConstructor): string {
+  let tag = aliases.get(element);
+  if (!tag) {
+    tag = `${name}-${pageSuffix()}`;
+    // A subclass: the class itself may already be defined globally (e.g. by `@ds/lit/define`).
+    customElements.define(tag, class extends (element as typeof HTMLElement) {});
+    aliases.set(element, tag);
+  }
+  return tag;
+}
 
 function scopeOf(ctor: { scopedElements: Readonly<Record<string, CustomElementConstructor>> }): Scope {
   let scope = scopes.get(ctor);
   if (!scope) {
-    const polyfilled = isScopedRegistryPolyfilled();
-    const registry = new CustomElementRegistry();
+    const registry = hasNativeScopedRegistries() ? new CustomElementRegistry() : undefined;
     const tags = new Map<string, StaticValue>();
     for (const [name, element] of Object.entries(ctor.scopedElements)) {
-      const tag = polyfilled ? `${name}-scoped-${++aliases}` : name;
-      registry.define(tag, element);
-      tags.set(name, unsafeStatic(tag));
+      if (registry) registry.define(name, element);
+      tags.set(name, unsafeStatic(registry ? name : globalAlias(name, element)));
     }
-    scope = { registry, tags, polyfilled };
+    scope = { registry, tags };
     scopes.set(ctor, scope);
   }
   return scope;
@@ -60,7 +79,7 @@ function scopeOf(ctor: { scopedElements: Readonly<Record<string, CustomElementCo
 
 export function ScopedElementsMixin<T extends LitConstructor>(Base: T) {
   abstract class ScopedElementsHost extends Base {
-    /** Internal elements by tag name, defined only in this component's shadow-root registry. */
+    /** Internal elements by tag name, never defined globally under that name. */
     static scopedElements: Readonly<Record<string, CustomElementConstructor>> = {};
 
     /** The tag to render for an internal element (use with `html` from `lit/static-html.js`). */
@@ -70,18 +89,19 @@ export function ScopedElementsMixin<T extends LitConstructor>(Base: T) {
       return tag;
     }
 
+    /** Lit's own render-root setup, with the scoped registry on the shadow root. */
     protected override createRenderRoot(): HTMLElement | DocumentFragment {
       const ctor = this.constructor as typeof ScopedElementsHost & typeof LitElement;
-      const { registry, polyfilled } = scopeOf(ctor);
-      const root = this.attachShadow({
-        ...ctor.shadowRootOptions,
-        ...(polyfilled ? { registry } : { customElementRegistry: registry }),
-      });
-      this.renderOptions.creationScope = polyfilled
-        ? (root as PolyfilledShadowRoot)
-        : { importNode: (node, deep) => document.importNode(node, { selfOnly: !deep, customElementRegistry: registry }) };
-      // Lit reuses the open shadow root attached above and adopts the styles.
-      return super.createRenderRoot();
+      const { registry } = scopeOf(ctor);
+      const root = this.attachShadow(registry ? { ...ctor.shadowRootOptions, customElementRegistry: registry } : ctor.shadowRootOptions);
+      if (registry) {
+        this.renderOptions.creationScope = {
+          importNode: (node, deep) => document.importNode(node, { selfOnly: !deep, customElementRegistry: registry }),
+        };
+      }
+      adoptStyles(root, ctor.elementStyles);
+      this.renderOptions.renderBefore ??= root.firstChild;
+      return root;
     }
   }
   return ScopedElementsHost;

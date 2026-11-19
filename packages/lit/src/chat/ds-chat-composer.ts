@@ -95,6 +95,11 @@ export class DsChatComposer extends ScopedElementsMixin(DsElement) {
     </div>`;
   }
 
+  /** Focuses the message field. */
+  override focus(options?: FocusOptions): void {
+    this.renderRoot.querySelector<HTMLElement>('.message')?.focus(options);
+  }
+
   #onInput(event: CustomEvent<FieldValueDetail>): void {
     event.stopPropagation();
     this.text = event.detail.value;

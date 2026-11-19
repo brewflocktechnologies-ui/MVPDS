@@ -14,7 +14,11 @@ function mountHostilePage() {
   style.textContent = `
     :root { --ds-color-brand-background: ${HOSTILE}; font-size: 10px; }
     body { font: 20px serif; color: ${HOSTILE}; line-height: 3; }
-    test-widget { --ds-color-brand-background: ${HOSTILE}; color: ${HOSTILE}; }
+    test-widget { --ds-color-brand-background: ${HOSTILE}; color: ${HOSTILE};
+      -webkit-text-fill-color: ${HOSTILE}; font-feature-settings: 'smcp'; font-variation-settings: 'wght' 900;
+      -webkit-font-smoothing: none; text-rendering: optimizeSpeed; hyphens: auto; word-break: break-all;
+      overflow-wrap: anywhere; cursor: crosshair; visibility: hidden; writing-mode: vertical-rl;
+      caret-color: ${HOSTILE}; letter-spacing: 9px; text-transform: uppercase; white-space: pre; }
   `;
   document.head.append(style);
   const host = document.createElement('test-widget');
@@ -58,5 +62,31 @@ describe('embed theming in a real browser', () => {
     expect(rootStyle.fontSize).toBe(system.tokens.dark['font.size.300']);
     expect(rootStyle.lineHeight).toBe(system.tokens.dark['line-height.300']);
     expect(rootStyle.colorScheme).toBe('dark');
+    // `all: initial` resets every other inherited property the host set on the tag.
+    expect(rootStyle.webkitTextFillColor).toBe(rootStyle.color);
+    expect(rootStyle.fontFeatureSettings).toBe('normal');
+    expect(rootStyle.fontVariationSettings).toBe('normal');
+    expect(rootStyle.textRendering).toBe('auto');
+    expect(rootStyle.hyphens).toBe('manual');
+    expect(rootStyle.wordBreak).toBe('normal');
+    expect(rootStyle.overflowWrap).toBe('normal');
+    expect(rootStyle.cursor).toBe('auto');
+    expect(rootStyle.visibility).toBe('visible');
+    expect(rootStyle.writingMode).toBe('horizontal-tb');
+    expect(rootStyle.caretColor).toBe(rootStyle.color);
+    expect(rootStyle.letterSpacing).toBe('normal');
+    expect(rootStyle.textTransform).toBe('none');
+    expect(rootStyle.whiteSpace).toBe('normal');
+  });
+
+  it('keeps direction: dir on .ds-root still applies after the reset', () => {
+    const { style, host, shadow } = mountHostilePage();
+    cleanup = () => (style.remove(), host.remove());
+    const root = document.createElement('div');
+    root.className = EMBED_ROOT_CLASS;
+    root.dir = 'rtl';
+    shadow.append(root);
+    applyEmbedTokens(shadow, system.tokens.light, 'light');
+    expect(getComputedStyle(root).direction).toBe('rtl');
   });
 });

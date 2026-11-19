@@ -1,6 +1,6 @@
 /**
  * Embed build, step 2: `dist/embed/v1/loader.js`, a small classic (IIFE)
- * script with the hashed launcher and polyfill chunk paths from step 1 baked
+ * script with the hashed launcher chunk path from step 1 baked
  * in. Its URL is stable (short TTL); everything it loads is immutable.
  */
 import { readFileSync } from 'node:fs';
@@ -19,7 +19,6 @@ const chunk = (entry: string) => {
 export default defineConfig({
   define: {
     __DS_LAUNCHER_CHUNK__: chunk('src/launcher.ts'),
-    __DS_POLYFILL_CHUNK__: chunk('src/polyfill.ts'),
   },
   build: {
     outDir: 'dist/embed/v1',

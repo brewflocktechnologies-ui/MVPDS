@@ -13,6 +13,7 @@ import {
   assertValidSystemId,
   assertValidVersion,
   colorModePreferences,
+  type CanonicalTokenMap,
   type ColorMode,
   type ColorModePreference,
 } from '@ds/tokens';
@@ -49,7 +50,14 @@ function readDirection(value: string | null | undefined): Direction | undefined 
   return value;
 }
 
-/** An http(s) origin, exactly as `URL#origin` serialises it. */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** `https:`, or `http:` only on a local development host. */
+function isSecureOrLocal(url: URL): boolean {
+  return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname));
+}
+
+/** An https origin (http only for localhost), exactly as `URL#origin` serialises it. */
 export function assertValidOrigin(origin: string): void {
   let parsed: URL | undefined;
   try {
@@ -57,8 +65,8 @@ export function assertValidOrigin(origin: string): void {
   } catch {
     parsed = undefined;
   }
-  if (!parsed || parsed.origin !== origin || !/^https?:$/.test(parsed.protocol)) {
-    throw new Error(`[ds-chat] invalid origin "${origin}"`);
+  if (!parsed || parsed.origin !== origin || !isSecureOrLocal(parsed)) {
+    throw new Error(`[ds-chat] invalid origin "${origin}" (https only, except localhost)`);
   }
 }
 
@@ -71,9 +79,11 @@ export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
   return { system, mode, dir: readDirection(dataset.dir) };
 }
 
-/** The CDN base: two levels above the loader (`<base>/embed/v1/loader.js`). */
+/** The CDN base: two levels above the loader (`<base>/embed/v1/loader.js`). https only, except localhost. */
 export function cdnBase(loaderUrl: string): URL {
-  return new URL('../../', loaderUrl);
+  const base = new URL('../../', loaderUrl);
+  if (!isSecureOrLocal(base)) throw new Error(`[ds-chat] the embed must be served over https (got ${base.origin})`);
+  return base;
 }
 
 export const pointerUrl = (base: URL, system: string) => new URL(`ds/${system}/current.json`, base);
@@ -94,12 +104,35 @@ export function panelUrl(base: URL, params: PanelParams): URL {
   return url;
 }
 
+/** Where the panel learns who its parent really is. */
+export interface PanelContext {
+  search: string;
+  /** `location.ancestorOrigins` (Chromium, WebKit). */
+  ancestorOrigins?: DOMStringList;
+  /** `document.referrer`: the parent's URL or origin (Firefox has no `ancestorOrigins`). */
+  referrer?: string;
+}
+
+/** The parent's real origin, if the browser tells us: `ancestorOrigins`, else the referrer. */
+function parentOrigin({ ancestorOrigins, referrer }: PanelContext): string | undefined {
+  if (ancestorOrigins && ancestorOrigins.length > 0) return ancestorOrigins[0];
+  if (!referrer) return undefined;
+  try {
+    return new URL(referrer).origin;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Reads and validates the panel's URL parameters. The claimed host origin must
- * match the real parent (`location.ancestorOrigins`, where the browser has it).
+ * match the real parent (`ancestorOrigins`, or the referrer where that is
+ * missing). A parent that sends no referrer (`Referrer-Policy: no-referrer`)
+ * can't be checked here; `frame-ancestors` still limits who can frame the
+ * panel, and Phase 3 binds the session token to the origin.
  */
-export function readPanelParams(location: Pick<Location, 'search'> & { ancestorOrigins?: DOMStringList }): PanelParams {
-  const query = new URLSearchParams(location.search);
+export function readPanelParams(context: PanelContext): PanelParams {
+  const query = new URLSearchParams(context.search);
   const system = query.get('system') ?? '';
   const version = query.get('version') ?? '';
   const mode = query.get('mode');
@@ -108,7 +141,23 @@ export function readPanelParams(location: Pick<Location, 'search'> & { ancestorO
   assertValidVersion(version);
   if (mode !== 'light' && mode !== 'dark') throw new Error(`[ds-chat] invalid mode "${mode}"`);
   assertValidOrigin(origin);
-  const parent = location.ancestorOrigins?.[0];
+  const parent = parentOrigin(context);
   if (parent !== undefined && parent !== origin) throw new Error(`[ds-chat] parent origin ${parent} is not ${origin}`);
   return { system, version, mode, dir: readDirection(query.get('dir')), origin };
+}
+
+/** Same as `colorModes` in @ds/tokens; local so the loader doesn't pull in the canonical table. */
+const MODES: readonly ColorMode[] = ['light', 'dark'];
+
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** `{ light: { name: value }, dark: { … } }` with string values; names are validated when applied. */
+export function assertTokensShape(data: unknown, source: string): asserts data is Record<ColorMode, CanonicalTokenMap> {
+  const valid =
+    isRecord(data) &&
+    MODES.every((mode) => {
+      const map = data[mode];
+      return isRecord(map) && Object.keys(map).length > 0 && Object.values(map).every((v) => typeof v === 'string');
+    });
+  if (!valid) throw new Error(`[ds-chat] ${source} is not a tokens.json (expected string maps for ${MODES.join(' and ')})`);
 }

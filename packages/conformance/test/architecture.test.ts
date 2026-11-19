@@ -11,6 +11,7 @@ import { canonicalTokenNames, cssVarName } from '@ds/tokens/canonical';
 import { contractComponentNames } from '../src/contract';
 import { componentLibraries, type ComponentLibrary } from '../src/libraries';
 import {
+  abs,
   appSourceRoots,
   isStory,
   isTest,
@@ -206,6 +207,12 @@ describe('no hardcoded colours (acceptance 10)', () => {
 
   it.each(libraryCases)('library "%s" has no hardcoded colours', (_id, lib) => {
     const files = walk(libraryRoot(lib), STYLE_EXTS).filter((f) => !isTest(f));
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.flatMap(findColourViolations)).toEqual([]);
+  });
+
+  it('the embed (@ds/embed) has no hardcoded colours', () => {
+    const files = walk(abs('packages/embed/src'), STYLE_EXTS).filter((f) => !isTest(f));
     expect(files.length).toBeGreaterThan(0);
     expect(files.flatMap(findColourViolations)).toEqual([]);
   });

@@ -46,8 +46,19 @@ function rtlVariants(): Plugin {
   };
 }
 
+/** Host pages must contain only what a real host page has: drop Vite's dev client (it defines custom elements). */
+function withoutDevClient(): Plugin {
+  return {
+    name: 'embed-fixture-no-dev-client',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => html.replace(/<script type="module" src="\/@vite\/client"><\/script>\s*/, ''),
+    },
+  };
+}
+
 export default defineConfig({
   root: pages,
-  plugins: [cdnOrigin(), rtlVariants()],
+  plugins: [cdnOrigin(), rtlVariants(), withoutDevClient()],
   server: { host: '127.0.0.1', port: HOST_PORT, strictPort: true, hmr: false },
 });

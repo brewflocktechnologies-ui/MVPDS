@@ -12,9 +12,12 @@ import { DsChatWidget, WIDGET_TAG, type WidgetOptions } from './widget';
 
 export type { WidgetOptions };
 
+/** Mounts the widget, once per page: a second call returns the existing one. */
 export function mountChatWidget(options: WidgetOptions): DsChatWidget {
+  const existing = document.querySelector(WIDGET_TAG);
+  if (existing) return existing;
   if (!customElements.get(WIDGET_TAG)) customElements.define(WIDGET_TAG, DsChatWidget);
-  const widget = document.createElement(WIDGET_TAG) as DsChatWidget;
+  const widget = document.createElement(WIDGET_TAG);
   widget.options = options;
   document.body.append(widget);
   return widget;

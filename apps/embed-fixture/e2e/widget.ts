@@ -1,15 +1,33 @@
 /** Page helpers for the chat embed: locating the widget, its panel, and their styles. */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { expect, type Frame, type Locator, type Page } from '@playwright/test';
-import { canonicalTokenNames, cssVarName } from '@ds/tokens/canonical';
+import { canonicalTokenNames, cssVarName, type CanonicalTokenMap, type ColorMode } from '@ds/tokens/canonical';
 
-export type Registry = 'native' | 'polyfill';
+/** `native`: scoped custom element registries. `fallback`: the API hidden, as in pre-2026 browsers. */
+export type Registry = 'native' | 'fallback';
 
+export const SYSTEM = 'acme--fluent2';
 export const CANONICAL_VARS = canonicalTokenNames.map(cssVarName);
 export const PANEL_PATH = '/embed/v1/panel.html';
+export const CDN = 'http://localhost:5175';
 
-/** Forces the polyfill path by hiding the native scoped-registry API before any script runs. */
+/** The published tokens the fixture pages use, read from the token CDN's files. */
+export function publishedTokens(mode: ColorMode): CanonicalTokenMap {
+  const dir = fileURLToPath(new URL(`../../../packages/tokens/dist/ds/${SYSTEM}/`, import.meta.url));
+  const { version } = JSON.parse(readFileSync(`${dir}current.json`, 'utf8')) as { version: string };
+  return (JSON.parse(readFileSync(`${dir}${version}/tokens.json`, 'utf8')) as Record<ColorMode, CanonicalTokenMap>)[mode];
+}
+
+/** `#rrggbb` → `rgb(r, g, b)`, the computed-style form. */
+export function rgb(hex: string): string {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+/** Hides the native scoped-registry API before any script runs, like a browser without it. */
 export async function useRegistry(page: Page, registry: Registry): Promise<void> {
-  if (registry === 'polyfill') {
+  if (registry === 'fallback') {
     await page.addInitScript(() => {
       delete (CustomElementRegistry.prototype as { initialize?: unknown }).initialize;
     });
@@ -17,16 +35,35 @@ export async function useRegistry(page: Page, registry: Registry): Promise<void>
 }
 
 export const launcherButton = (page: Page): Locator => page.getByRole('button', { name: 'Chat' });
-export const dock = (page: Page): Locator => page.locator('ds-chat-widget-v1 .dock');
-export const panelElement = (page: Page): Locator => page.locator('ds-chat-widget-v1 iframe');
+export const launcherElement = (page: Page): Locator => page.locator('ds-chat-widget-v1 .dock > .launcher');
+export const panelElement = (page: Page): Locator => page.locator('ds-chat-widget-v1 .dock > .panel');
 export const panelContent = (page: Page) => page.frameLocator('ds-chat-widget-v1 iframe');
+export const widgets = (page: Page): Locator => page.locator('ds-chat-widget-v1');
 
-/** Loads a host page and waits for the launcher; checks which registry implementation is active. */
-export async function openHost(page: Page, path: string, registry: Registry): Promise<Locator> {
+/** Loads a host page and waits for the launcher; checks which registry path is active and that nothing was polyfilled. */
+export async function openHost(page: Page, path: string, registry: Registry = 'native'): Promise<Locator> {
   await page.goto(path);
   const launcher = launcherButton(page);
   await expect(launcher).toBeVisible();
-  expect(await page.evaluate(() => 'CustomElementRegistryPolyfill' in window)).toBe(registry === 'polyfill');
+  const state = await page.evaluate(() => {
+    const iconButton = document.querySelector('ds-chat-widget-v1')!.shadowRoot!.querySelector('.launcher')!.shadowRoot!.querySelector('.launcher')!;
+    return {
+      native: (() => {
+        if (!('initialize' in CustomElementRegistry.prototype)) return false;
+        try {
+          new CustomElementRegistry();
+          return true;
+        } catch {
+          return false; // exposed but not constructible (WebKit in Playwright 1.65)
+        }
+      })(),
+      polyfilled: 'CustomElementRegistryPolyfill' in window,
+      internalTag: iconButton.localName,
+    };
+  });
+  expect(state.polyfilled).toBe(false);
+  if (registry === 'fallback') expect(state.native).toBe(false);
+  expect(state.internalTag).toMatch(state.native ? /^ds-icon-button$/ : /^ds-icon-button-[a-z0-9]{8}$/);
   return launcher;
 }
 
@@ -62,7 +99,7 @@ export function panelTokens(frame: Frame): Promise<Record<string, string>> {
   }, CANONICAL_VARS);
 }
 
-/** Key computed styles of the in-page widget: inherited resets, the launcher control and its icon, and layout. */
+/** Key computed styles of the in-page widget: the root resets, the launcher control and its icon, and layout. */
 export function widgetStyles(page: Page) {
   return page.evaluate(() => {
     const pick = (el: Element, props: string[]) => {
@@ -71,16 +108,21 @@ export function widgetStyles(page: Page) {
     };
     const widget = document.querySelector('ds-chat-widget-v1')!;
     const root = widget.shadowRoot!.querySelector('.ds-root')!;
-    const launcher = root.querySelector('.launcher')!;
+    const launcher = root.querySelector('.dock > .launcher')!;
     const iconButton = launcher.shadowRoot!.querySelector('.launcher')!;
     const control = iconButton.shadowRoot!.querySelector('[part~="control"]')!;
     const icon = iconButton.querySelector('svg')!;
-    const rect = root.querySelector('.dock')!.getBoundingClientRect();
+    const rect = launcher.getBoundingClientRect();
     return {
-      root: pick(root, ['color', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height', 'letter-spacing', 'word-spacing', 'text-transform', 'text-indent', 'text-shadow', 'white-space', 'direction', 'color-scheme']),
-      control: pick(control, ['background-color', 'color', 'border-radius', 'border-top-width', 'border-top-style', 'width', 'height', 'box-sizing', 'box-shadow', 'filter', 'transition-duration', 'font-family', 'cursor']),
+      root: pick(root, [
+        'color', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height', 'letter-spacing', 'word-spacing',
+        'text-transform', 'text-indent', 'text-shadow', 'white-space', 'direction', 'color-scheme', '-webkit-text-fill-color',
+        'font-feature-settings', 'font-variation-settings', '-webkit-font-smoothing', 'text-rendering', 'hyphens', 'word-break',
+        'overflow-wrap', 'cursor', 'visibility', 'writing-mode', 'caret-color',
+      ]),
+      control: pick(control, ['background-color', 'color', 'border-radius', 'border-top-width', 'border-top-style', 'width', 'height', 'box-sizing', 'box-shadow', 'filter', 'transition-duration', 'font-family', 'cursor', 'visibility', 'writing-mode']),
       icon: pick(icon, ['width', 'height', 'fill', 'transform']),
-      dock: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      launcher: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     };
   });
 }

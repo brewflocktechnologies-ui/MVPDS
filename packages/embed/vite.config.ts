@@ -1,6 +1,6 @@
 /**
  * Embed build, step 1: hashed, immutable ESM chunks in dist/embed/v1/assets
- * (launcher, panel page, scoped-registry polyfill) plus panel.html. Lit is
+ * (launcher and panel page) plus panel.html. Lit is
  * bundled here, shared between launcher and panel through a common chunk.
  * Step 2 (vite.loader.config.ts) builds the classic loader from the manifest.
  */
@@ -25,7 +25,6 @@ export default defineConfig({
       input: {
         panel: here('panel.html'),
         launcher: here('src/launcher.ts'),
-        'scoped-registry-polyfill': here('src/polyfill.ts'),
       },
       // The loader calls the launcher's `mountChatWidget` export.
       preserveEntrySignatures: 'exports-only',

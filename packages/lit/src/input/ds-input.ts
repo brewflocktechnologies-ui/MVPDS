@@ -43,6 +43,13 @@ export class DsInput extends DsFieldElement {
       aria-describedby=${ifDefined(this.describedBy)}
       @input=${this.handleInput}
       @change=${this.handleChange}
+      @keydown=${this.#onKeydown}
     />`;
+  }
+
+  /** Implicit submission, as in a native single-line input: Enter submits the owning form. */
+  #onKeydown(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return;
+    this.form?.requestSubmit();
   }
 }

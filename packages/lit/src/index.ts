@@ -3,7 +3,7 @@
 // `ScopedElementsMixin`.
 export { DsElement, emit, focusDelegatingShadowRoot, resetStyles, slotHasContent } from './base/ds-element';
 export { ScopedElementsMixin } from './base/scoped-elements';
-export { hasNativeScopedRegistries, isScopedRegistryPolyfilled, needsScopedRegistryPolyfill } from './base/scoped-registry';
+export { hasNativeScopedRegistries } from './base/scoped-registry';
 export { DsButton, type ButtonSize, type ButtonType, type ButtonVariant } from './button/ds-button';
 export { DsIconButton } from './icon-button/ds-icon-button';
 export { DsFieldElement, type FieldValueDetail } from './field/ds-field-element';

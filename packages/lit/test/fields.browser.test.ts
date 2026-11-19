@@ -106,7 +106,35 @@ describe.each([
   });
 });
 
+describe.each(['ds-input', 'ds-textarea'] as const)('%s name', (tag) => {
+  it('reflects a name set as a property, so the form submits the value under it', async () => {
+    const form = await mount<HTMLFormElement>(`<form><${tag} label="City" value="Oslo"></${tag}></form>`);
+    const host = form.querySelector<DsInput>(tag)!;
+    host.name = 'city';
+    await settle(form);
+    expect(host.getAttribute('name')).toBe('city');
+    const submitted = new Promise<FormData>((resolve) =>
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        resolve(new FormData(form, (e as SubmitEvent).submitter));
+      }),
+    );
+    form.requestSubmit();
+    expect((await submitted).get('city')).toBe('Oslo');
+  });
+});
+
 describe('ds-input specifics', () => {
+  it('Enter submits the owning form (implicit submission); Enter in a textarea does not', async () => {
+    const form = await mount<HTMLFormElement>('<form><ds-input label="Search" name="q"></ds-input><ds-textarea label="Notes"></ds-textarea></form>');
+    const onSubmit = vi.fn((e: Event) => e.preventDefault());
+    form.addEventListener('submit', onSubmit);
+    await userEvent.type(page.getByRole('textbox', { name: 'Notes' }), 'a{Enter}b');
+    expect(onSubmit).not.toHaveBeenCalled();
+    await userEvent.type(page.getByRole('textbox', { name: 'Search' }), 'shoes{Enter}');
+    expect(onSubmit).toHaveBeenCalledOnce();
+  });
+
   it('passes type and native constraints to the control', async () => {
     const host = await mount<DsInput>('<ds-input label="Email" type="email" value="nope"></ds-input>');
     const control = part<HTMLInputElement>(host, 'control');
