@@ -67,6 +67,29 @@ describe('createPublishedResolver', () => {
     expect(store.getCurrent.mock.calls.filter(([id]) => id === 'acme')).toHaveLength(2);
   });
 
+  it('invalidate makes the next request read the pointer again (publish or rollback in this process)', async () => {
+    const table: Record<string, string | undefined | Error> = { acme: '1.0.0' };
+    const { resolve, store } = setup(table);
+    await resolve('acme');
+    table.acme = '1.1.0';
+    expect(await resolve('acme')).toEqual({ systemId: 'acme', version: '1.0.0' });
+    resolve.invalidate('acme');
+    expect(await resolve('acme')).toEqual({ systemId: 'acme', version: '1.1.0' });
+    expect(store.getCurrent).toHaveBeenCalledTimes(2);
+  });
+
+  it('a lookup that started before invalidate does not cache its stale answer', async () => {
+    let release!: (v: string) => void;
+    const getCurrent = vi.fn((): Promise<string> => new Promise((r) => (release = r)));
+    const resolve = createPublishedResolver({ getCurrent }, { fallbackId: 'default', ttlMs: 60_000, missTtlMs: 5_000, log: vi.fn() });
+    const stale = resolve('acme');
+    resolve.invalidate('acme');
+    release('1.0.0');
+    await stale;
+    getCurrent.mockResolvedValueOnce('1.1.0');
+    expect(await resolve('acme')).toEqual({ systemId: 'acme', version: '1.1.0' });
+  });
+
   it('throws only when the fallback is unavailable too', async () => {
     const { resolve } = setup({ acme: undefined, default: undefined });
     await expect(resolve('acme')).rejects.toThrow(/No published version/);

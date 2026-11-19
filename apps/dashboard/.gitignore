@@ -3,3 +3,5 @@ next-env.d.ts
 *.tsbuildinfo
 test-results/
 playwright-report/
+.data/
+public/vendor/
