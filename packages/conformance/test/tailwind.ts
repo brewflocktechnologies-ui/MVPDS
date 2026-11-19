@@ -1,9 +1,9 @@
 /** Tailwind helpers: compile a library's class names against its token theme. */
 import { dirname } from 'node:path';
-import { compile } from '@tailwindcss/node';
+import { __unstable__loadDesignSystem as loadDesignSystem, compile } from '@tailwindcss/node';
 import { Scanner } from '@tailwindcss/oxide';
 import type { ComponentLibrary } from '../src/libraries';
-import { libraryFile, read } from './scan';
+import { libraryFile, libraryRoot, read } from './scan';
 
 /** Class-name candidates Tailwind's own scanner extracts from a source file. */
 export function candidatesIn(file: string): string[] {
@@ -21,6 +21,25 @@ export function tailwindCompiler(lib: ComponentLibrary) {
   if (!lib.tailwind) throw new Error(`Library "${lib.id}" is not styled with Tailwind`);
   const entry = libraryFile(lib, lib.tailwind.stylesheet);
   return compile(read(entry), { base: dirname(entry), onDependency: () => {} });
+}
+
+export type TailwindDesignSystem = Awaited<ReturnType<typeof loadDesignSystem>>;
+const designSystems = new Map<string, Promise<TailwindDesignSystem>>();
+
+/**
+ * Tailwind's view of everything a consumer of the library can use: its stylesheet
+ * plus the shadcn bridge. Read-only (parse / candidatesToCss), so it is shared.
+ */
+export function tailwindDesignSystem(lib: ComponentLibrary): Promise<TailwindDesignSystem> {
+  if (!lib.tailwind) throw new Error(`Library "${lib.id}" is not styled with Tailwind`);
+  const { stylesheet, bridge } = lib.tailwind;
+  let design = designSystems.get(lib.id);
+  if (!design) {
+    const entry = [stylesheet, bridge].filter(Boolean).map((f) => `@import "./${f}";`).join('\n');
+    design = loadDesignSystem(entry, { base: libraryRoot(lib) });
+    designSystems.set(lib.id, design);
+  }
+  return design;
 }
 
 /** Body of the first `@layer <name> { … }` block in compiled CSS ('' when absent). */

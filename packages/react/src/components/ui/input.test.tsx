@@ -47,6 +47,29 @@ describe('Input', () => {
     expect(container.firstElementChild).toHaveAttribute('data-invalid');
   });
 
+  it('announces a new error once: a polite live region that exists before the error, no role="alert"', () => {
+    const { container, rerender } = render(<Input label="Email" hint="Work email" />);
+    const region = container.querySelector('[data-slot=field-message]')!;
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    rerender(<Input label="Email" hint="Work email" error="Enter a valid email" />);
+    expect(container.querySelector('[data-slot=field-message]')).toBe(region);
+    expect(region).toContainElement(screen.getByText('Enter a valid email'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('an error always wins over a caller aria-invalid; without one the caller may set it', () => {
+    const { rerender } = render(<Input label="Code" aria-invalid={false} error="Required" />);
+    expect(screen.getByLabelText('Code')).toHaveAttribute('aria-invalid', 'true');
+    rerender(<Input label="Code" aria-invalid />);
+    expect(screen.getByLabelText('Code')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('managed attributes cannot be overridden by spread props', () => {
+    render(<Input label="Name" hint="Hint" {...({ 'data-slot': 'x' } as object)} />);
+    expect(screen.getByLabelText('Name')).toHaveAttribute('data-slot', 'input');
+    expect(screen.getByLabelText('Name')).toHaveAccessibleDescription('Hint');
+  });
+
   it('keeps a caller-provided aria-describedby', () => {
     render(<Input label="Code" hint="6 digits" aria-describedby="external" />);
     const describedBy = screen.getByLabelText('Code').getAttribute('aria-describedby') ?? '';

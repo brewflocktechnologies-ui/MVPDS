@@ -41,6 +41,11 @@ describe('Card', () => {
     expect(screen.getByTestId('card')).toBe(card);
   });
 
+  it('renders the title at the requested heading level', () => {
+    render(<Card title="Section" headingLevel={2} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Section' })).toHaveAttribute('data-slot', 'card-title');
+  });
+
   it('does not leak title as a native attribute', () => {
     const { container } = render(<Card title="Hello">x</Card>);
     expect(container.firstElementChild).not.toHaveAttribute('title');

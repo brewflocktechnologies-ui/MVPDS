@@ -1,5 +1,7 @@
 import 'server-only';
 import { FsDesignSystemStore } from '@ds/tokens/store';
+import { DEFAULT_TENANT } from '../tenants';
+import { createPublishedResolver } from './published';
 
 /**
  * The design-system store this app serves as its local CDN (`/ds/...`).
@@ -14,14 +16,9 @@ export const store = new FsDesignSystemStore(root, '/ds');
 /** Same TTL as the CDN's `current.json` (proposal 001 §2.3): a rollback is live within a minute. */
 export const CURRENT_TTL_SECONDS = 60;
 
-const currentCache = new Map<string, { version: string; expires: number }>();
-
-/** The published version `current.json` points at, cached in memory for `CURRENT_TTL_SECONDS`. */
-export async function currentVersion(systemId: string): Promise<string> {
-  const cached = currentCache.get(systemId);
-  if (cached && cached.expires > Date.now()) return cached.version;
-  const version = await store.getCurrent(systemId);
-  if (!version) throw new Error(`Design system "${systemId}" has no published version`);
-  currentCache.set(systemId, { version, expires: Date.now() + CURRENT_TTL_SECONDS * 1000 });
-  return version;
-}
+/** The version to render for a design system, falling back rather than failing the page. */
+export const resolvePublished = createPublishedResolver(store, {
+  fallbackId: DEFAULT_TENANT.systemId,
+  ttlMs: CURRENT_TTL_SECONDS * 1000,
+  missTtlMs: 5_000,
+});

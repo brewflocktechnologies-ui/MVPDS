@@ -13,8 +13,10 @@ const cardBodyVariants = cva('min-w-0 flex-auto', {
 });
 
 export interface CardProps extends Omit<ComponentProps<'div'>, 'title'> {
-  /** Card heading, rendered as an `<h3>`. */
+  /** Card heading, rendered as `<h{headingLevel}>`. */
   title?: ReactNode;
+  /** Heading level of the title, to fit the page outline. Defaults to 3. */
+  headingLevel?: 2 | 3 | 4 | 5 | 6;
   /** Secondary line under the title. */
   subtitle?: ReactNode;
   /** Controls rendered at the end of the header. */
@@ -26,7 +28,18 @@ export interface CardProps extends Omit<ComponentProps<'div'>, 'title'> {
 }
 
 /** The one React Card: a token-styled surface with optional header (title, subtitle, actions) and footer. */
-function Card({ title, subtitle, actions, footer, padding = 'normal', className, children, ...props }: CardProps) {
+function Card({
+  title,
+  subtitle,
+  actions,
+  footer,
+  padding = 'normal',
+  headingLevel = 3,
+  className,
+  children,
+  ...props
+}: CardProps) {
+  const Heading = `h${headingLevel}` as const;
   const hasHeading = title != null || subtitle != null;
   const hasHeader = hasHeading || actions != null;
 
@@ -45,9 +58,9 @@ function Card({ title, subtitle, actions, footer, padding = 'normal', className,
           {hasHeading ? (
             <div data-slot="card-heading" className="flex min-w-0 flex-col gap-xxs">
               {title != null ? (
-                <h3 data-slot="card-title" className="text-400 font-semibold text-foreground-1">
+                <Heading data-slot="card-title" className="text-400 font-semibold text-foreground-1">
                   {title}
-                </h3>
+                </Heading>
               ) : null}
               {subtitle != null ? (
                 <p data-slot="card-description" className="text-200 text-foreground-2">

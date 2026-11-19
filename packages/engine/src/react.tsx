@@ -29,6 +29,7 @@ import {
   watchSystemMode,
   writeSelection,
 } from './core';
+import { serializeModeCookie } from './next';
 
 export interface DesignSystemContextValue {
   /** The selected design system (data: manifest + tokens). */
@@ -156,5 +157,60 @@ export function DesignSystemProvider({
 export function useDesignSystem(): DesignSystemContextValue {
   const ctx = useContext(DesignSystemContext);
   if (!ctx) throw new Error('useDesignSystem must be used inside <DesignSystemProvider>');
+  return ctx;
+}
+
+// ---------------------------------------------------------------------------
+// Cookie-backed colour mode (server-rendered apps)
+// ---------------------------------------------------------------------------
+
+export interface ColorModeContextValue {
+  /** What the user chose: light, dark or system. */
+  preference: ColorModePreference;
+  setPreference: (preference: ColorModePreference) => void;
+}
+
+const ColorModeContext = createContext<ColorModeContextValue | null>(null);
+
+export interface ColorModeProviderProps {
+  /** The design system the server rendered on <html> (`data-ds-system`). */
+  systemId: string;
+  /** The preference the server read from the mode cookie (`modeFromCookie`). */
+  initialPreference: ColorModePreference;
+  children: ReactNode;
+}
+
+/**
+ * Colour mode for server-rendered apps. The server already rendered the cookie's
+ * mode on <html> (and `systemModeScript()` resolved `system` before paint), so this
+ * only reacts: it flips `data-ds-mode` / `color-scheme` in a layout effect (before
+ * the next paint: no stale frame, no reload), persists the choice in the mode
+ * cookie, and follows the OS live while the preference is `system`.
+ * The OS scheme is read inside the effect, never from a server snapshot, so
+ * hydration can't apply a wrong mode for a frame. Mode only: the design system
+ * stays whatever the server selected.
+ */
+export function ColorModeProvider({ systemId, initialPreference, children }: ColorModeProviderProps) {
+  const [preference, setPreferenceState] = useState(initialPreference);
+
+  useLayoutEffect(() => {
+    const apply = (osMode: ColorMode = getSystemMode()) =>
+      applySelection(document.documentElement, systemId, resolveMode(preference, osMode));
+    apply();
+    return preference === 'system' ? watchSystemMode(apply) : undefined;
+  }, [systemId, preference]);
+
+  const setPreference = useCallback((next: ColorModePreference) => {
+    document.cookie = serializeModeCookie(next, { secure: window.location.protocol === 'https:' });
+    setPreferenceState(next);
+  }, []);
+
+  const value = useMemo(() => ({ preference, setPreference }), [preference, setPreference]);
+  return <ColorModeContext.Provider value={value}>{children}</ColorModeContext.Provider>;
+}
+
+export function useColorMode(): ColorModeContextValue {
+  const ctx = useContext(ColorModeContext);
+  if (!ctx) throw new Error('useColorMode must be used inside <ColorModeProvider>');
   return ctx;
 }

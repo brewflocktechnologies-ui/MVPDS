@@ -1,6 +1,8 @@
+'use client';
+
 import { Button as ButtonPrimitive } from '@base-ui/react/button';
 import { cva } from 'class-variance-authority';
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'subtle';
@@ -12,8 +14,8 @@ const buttonVariants = cva(
     'border-thin border-transparent rounded-control',
     'font-base text-300 font-semibold whitespace-nowrap no-underline align-middle cursor-pointer select-none',
     'transition duration-120 motion-reduce:transition-none',
-    // Two-tone focus ring, keyboard focus only.
-    'focus:outline-none focus-visible:focus-ring',
+    // Two-tone focus ring, keyboard focus only. `outline-hidden` keeps a cue in forced-colours mode.
+    'focus:outline-hidden focus-visible:focus-ring',
     'disabled:cursor-not-allowed disabled:bg-background-disabled disabled:border-stroke-disabled disabled:text-foreground-disabled',
     'aria-disabled:cursor-not-allowed aria-disabled:bg-background-disabled aria-disabled:border-stroke-disabled aria-disabled:text-foreground-disabled',
   ],
@@ -65,6 +67,12 @@ const hasContent = (node: ReactNode) => node !== undefined && node !== null && n
  */
 function Button({ variant = 'secondary', size = 'medium', icon, fullWidth = false, className, children, ...props }: ButtonProps) {
   const iconOnly = hasContent(icon) && !hasContent(children);
+  const unnamed = iconOnly && !props['aria-label'] && !props['aria-labelledby'];
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'production' && unnamed) {
+      console.warn('[ds] Button: an icon-only button needs an accessible name (aria-label or aria-labelledby).');
+    }
+  }, [unnamed]);
   return (
     <ButtonPrimitive
       data-slot="button"

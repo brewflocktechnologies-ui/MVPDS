@@ -19,6 +19,7 @@ export function SettingsPage() {
 
       <div className="settings-grid">
         <Card
+          headingLevel={2}
           title="Profile"
           subtitle="This information is visible to your teammates."
           footer={
@@ -50,7 +51,7 @@ export function SettingsPage() {
           </form>
         </Card>
 
-        <Card title="Appearance" subtitle="Applied instantly across the whole app, without a reload.">
+        <Card headingLevel={2} title="Appearance" subtitle="Applied instantly across the whole app, without a reload.">
           <fieldset className="option-group">
             <legend className="option-group__legend">Theme</legend>
             <div className="option-list">

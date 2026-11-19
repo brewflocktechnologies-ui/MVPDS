@@ -326,7 +326,7 @@ p {
   padding-top: var(--ds-spacing-s);
   padding-bottom: var(--ds-spacing-s);
   justify-content: flex-start;
-  text-align: left;
+  text-align: start;
 }
 
 .option__text {
@@ -378,7 +378,7 @@ p {
 }
 
 .token-table th {
-  text-align: left;
+  text-align: start;
   padding: var(--ds-spacing-s) var(--ds-spacing-xl);
   background: var(--ds-color-background-2);
   color: var(--ds-color-foreground-2);

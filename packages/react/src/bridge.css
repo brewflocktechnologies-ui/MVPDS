@@ -58,4 +58,29 @@
   --radius-md: var(--ds-radius-medium);
   --radius-lg: var(--ds-radius-large);
   --radius-xl: var(--ds-radius-xlarge);
+
+  /* shadcn's type scale onto the canonical one (no step below 200 exists). */
+  --font-sans: var(--ds-font-family-base);
+  --font-mono: var(--ds-font-family-monospace);
+  --font-weight-normal: var(--ds-font-weight-regular);
+  --text-xs: var(--ds-font-size-200);
+  --text-xs--line-height: var(--ds-line-height-200);
+  --text-sm: var(--ds-font-size-200);
+  --text-sm--line-height: var(--ds-line-height-200);
+  --text-base: var(--ds-font-size-300);
+  --text-base--line-height: var(--ds-line-height-300);
+  --text-lg: var(--ds-font-size-400);
+  --text-lg--line-height: var(--ds-line-height-400);
+  --text-xl: var(--ds-font-size-500);
+  --text-2xl: var(--ds-font-size-600);
+  --text-2xl--line-height: var(--ds-line-height-600);
+  --text-3xl: var(--ds-font-size-700);
+
+  /* shadcn's elevation steps onto the canonical ones. */
+  --shadow-2xs: var(--ds-shadow-2);
+  --shadow-xs: var(--ds-shadow-2);
+  --shadow-sm: var(--ds-shadow-2);
+  --shadow-md: var(--ds-shadow-4);
+  --shadow-lg: var(--ds-shadow-8);
+  --shadow-xl: var(--ds-shadow-16);
 }

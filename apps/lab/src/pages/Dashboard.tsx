@@ -79,6 +79,7 @@ export function DashboardPage() {
 
       <div className="dashboard-grid">
         <Card
+          headingLevel={2}
           title="Recent activity"
           subtitle="Events across your workspaces"
           actions={
@@ -119,7 +120,7 @@ export function DashboardPage() {
         </Card>
 
         <div className="stack">
-          <Card title="Quick actions" subtitle="Common tasks for your team">
+          <Card headingLevel={2} title="Quick actions" subtitle="Common tasks for your team">
             <div className="quick-actions">
               <Button variant="primary" fullWidth>
                 Invite teammates
@@ -133,6 +134,7 @@ export function DashboardPage() {
             </div>
           </Card>
           <Card
+            headingLevel={2}
             title="Plan usage"
             subtitle="Business plan, renews Dec 1"
             footer={

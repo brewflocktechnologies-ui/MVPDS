@@ -64,6 +64,19 @@ export const sourceRoots = (): string[] => [...srcDirs('packages'), ...srcDirs('
 /** Every `apps/*\/src` directory, whatever the apps are called. */
 export const appSourceRoots = (): string[] => srcDirs('apps');
 
+/** Script sources the class and style rules read (components, pages, stories, MDX docs). */
+export const SCRIPT_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mdx'];
+
+/**
+ * `apps/*\/src` directories whose own class names are Tailwind utilities: some
+ * CSS file there imports Tailwind or a library's Tailwind stylesheet. (The lab
+ * loads `@ds/react/styles.css` from JS and styles itself with plain CSS classes.)
+ */
+export const tailwindAppRoots = (): string[] =>
+  appSourceRoots().filter((root) =>
+    walk(root, ['.css']).some((f) => /@import\s+["'](?:tailwindcss|@ds\/[\w-]+\/styles\.css)["']/.test(read(f))),
+  );
+
 export const libraryRoot = (lib: ComponentLibrary) => abs(lib.root);
 export const libraryFile = (lib: ComponentLibrary, path: string) => abs(`${lib.root}/${path}`);
 

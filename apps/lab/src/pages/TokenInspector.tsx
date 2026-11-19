@@ -100,6 +100,7 @@ export function TokenInspectorPage() {
       </section>
 
       <Card
+        headingLevel={2}
         title="Contrast"
         subtitle={`WCAG AA checks for the pairs components render, resolved for this theme, tenant and ${mode} mode. ${
           contrastFailures === 0 ? 'All pass.' : `${contrastFailures} below minimum.`
@@ -170,7 +171,14 @@ export function TokenInspectorPage() {
       </div>
 
       {groups.map((g) => (
-        <Card key={g.domain} title={g.domain} subtitle={`${g.tokens.length} tokens`} padding="none" className="token-card">
+        <Card
+          key={g.domain}
+          headingLevel={2}
+          title={g.domain}
+          subtitle={`${g.tokens.length} tokens`}
+          padding="none"
+          className="token-card"
+        >
           <div className="table-scroll">
             <table className="token-table">
               <thead>
