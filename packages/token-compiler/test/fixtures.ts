@@ -20,6 +20,12 @@ export const presetSource = (id: string): Record<ColorMode, DtcgDocument[]> => (
   dark: [readJson(`sources/${id}/base.tokens.json`), readJson(`sources/${id}/dark.tokens.json`)],
 });
 
+/** A fixture tenant's partial canonical overrides per mode. */
+export const tenantSource = (id: string): Record<ColorMode, DtcgDocument> => ({
+  light: readJson(`tenants/${id}/light.tokens.json`),
+  dark: readJson(`tenants/${id}/dark.tokens.json`),
+});
+
 /** The static build's artifacts of a built-in system. */
 export function staticArtifacts(id: string) {
   const { version } = JSON.parse(readFileSync(join(tokensRoot, `dist/ds/${id}/current.json`), 'utf8')) as { version: string };

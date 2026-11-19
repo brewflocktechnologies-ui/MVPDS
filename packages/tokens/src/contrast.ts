@@ -98,27 +98,48 @@ export interface ContrastResult extends ContrastPair {
 }
 
 /**
- * The vendor exception covering a failing pair, if any. Exceptions apply only to
- * values from an UNMODIFIED preset: the preset itself, or a system extending it
- * where both tokens still have origin `base`. Any regression below the documented
- * ratio still fails.
+ * Who may claim a preset's vendor exceptions. Never derived from a manifest (ids and
+ * manifests are tenant-controllable data); supplied by trusted code only:
+ *   `preset`   the system IS that preset, compiled from the repo's vendor sources (static build);
+ *   `extends`  the system extends that preset: exceptions cover a pair only while BOTH of its
+ *              tokens still have origin `base` (unmodified preset values).
+ * Without a trust, no exception applies.
  */
-function coveringException(system: DesignSystem, mode: ColorMode, pair: ContrastPair, ratio: number) {
-  const { id, extends: base, origins } = system.manifest;
-  const preset = base ?? id;
-  const unmodified = !base || [pair.fg, pair.bg].every((n) => origins[mode][n] === 'base');
+export type VendorTrust = { kind: 'preset'; preset: string } | { kind: 'extends'; preset: string };
+
+/** The vendor exception covering a failing pair, if any. Any regression below the documented ratio still fails. */
+function coveringException(system: DesignSystem, mode: ColorMode, pair: ContrastPair, ratio: number, trust: VendorTrust | undefined) {
+  if (!trust) return undefined;
+  const unmodified = trust.kind === 'preset' || [pair.fg, pair.bg].every((n) => system.manifest.origins[mode][n] === 'base');
   if (!unmodified) return undefined;
   return vendorContrastExceptions.find(
-    (e) => e.preset === preset && e.mode === mode && e.fg === pair.fg && e.bg === pair.bg && ratio >= e.ratio - 0.01,
+    (e) => e.preset === trust.preset && e.mode === mode && e.fg === pair.fg && e.bg === pair.bg && ratio >= e.ratio - 0.01,
   );
 }
 
 /** Evaluates every contrast pair of one mode of a design system. */
-export function evaluateContrast(system: DesignSystem, mode: ColorMode): ContrastResult[] {
+export function evaluateContrast(system: DesignSystem, mode: ColorMode, trust?: VendorTrust): ContrastResult[] {
   const tokens = system.tokens[mode];
   return contrastPairs.map((pair) => {
     const ratio = contrastRatio(tokens[pair.fg], tokens[pair.bg]);
-    const exception = ratio < pair.min ? coveringException(system, mode, pair, ratio) : undefined;
+    const exception = ratio < pair.min ? coveringException(system, mode, pair, ratio, trust) : undefined;
     return { ...pair, mode, ratio, pass: ratio >= pair.min || exception !== undefined, ...(exception ? { exception } : {}) };
   });
+}
+
+/** The manifest's contrast summary for one mode: ratios rounded to 2 dp so output is byte-stable. */
+export function summarizeContrast(results: readonly ContrastResult[]): ContrastSummary {
+  const brief = (r: ContrastResult) => ({ fg: r.fg, bg: r.bg, min: r.min, ratio: Math.round(r.ratio * 100) / 100 });
+  return {
+    checked: results.length,
+    failures: results.filter((r) => !r.pass).map(brief),
+    exceptions: results.filter((r) => r.exception).map(brief),
+  };
+}
+
+export interface ContrastSummary {
+  checked: number;
+  failures: { fg: CanonicalTokenName; bg: CanonicalTokenName; min: number; ratio: number }[];
+  /** Pairs below the minimum that pass only through a vendor exception. */
+  exceptions: { fg: CanonicalTokenName; bg: CanonicalTokenName; min: number; ratio: number }[];
 }

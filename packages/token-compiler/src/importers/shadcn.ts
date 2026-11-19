@@ -12,44 +12,76 @@
  *   - translucent colours (shadcn v4 dark `--border: oklch(1 0 0 / 10%)`) are
  *     composited over the mode's `--background`, because canonical colours are opaque.
  */
-import { canonicalTokens, cssVarName, type ColorMode } from '@ds/tokens';
+import { cssVarName, type ColorMode } from '@ds/tokens';
 import { parseStylesheet, type Declaration } from '../css/stylesheet';
 import { serialize, significant, type CssToken } from '../css/tokenizer';
+import { inputLimits } from '../limits';
+import { canonicalTypes, errorMessage, own } from '../util';
 import { compositeOver, toHex } from '../values/color';
 import { parseColorValue } from '../values/sanitize';
 import { shadcnBackdrop, shadcnToCanonical } from './shadcn-map';
 import { emptyImport, unmappedOf, type ImportedMode, type ImportResult } from './types';
 
 const modeSelectors: Record<string, ColorMode> = { ':root': 'light', '.dark': 'dark' };
-const canonicalTypes = new Map<string, string>(canonicalTokens.map((d) => [d.name, d.type]));
 const canonicalByVar = new Map(Object.entries(shadcnToCanonical).map(([v, c]) => [cssVarName(c), v]));
 const BARE_HSL = /^-?[\d.]+(?:deg)?\s+[\d.]+%\s+[\d.]+%$/;
+const PLAIN_REM = /^(\d+(?:\.\d+)?|\.\d+)rem$/;
 const ROOT_FONT_SIZE_PX = 16;
 
 type Lookup = (name: string) => CssToken[] | undefined;
 
-/** Replaces every `var(--x)` with the resolved text of `--x`, recursively, detecting cycles. */
-function resolveVars(tokens: CssToken[], lookup: Lookup, chain: string[]): string {
-  let out = '';
-  for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (t.type !== 'function' || t.value !== 'var') {
-      out += t.raw;
-      continue;
-    }
-    const close = tokens.findIndex((x, j) => j > i && x.type === ')');
-    const args = significant(tokens.slice(i + 1, close === -1 ? tokens.length : close));
-    if (close === -1 || args.length !== 1 || args[0].type !== 'ident' || !args[0].value.startsWith('--')) {
-      throw new Error(`unsupported var() "${serialize(tokens.slice(i, close + 1))}" (fallbacks are not supported)`);
-    }
-    const name = args[0].value;
-    if (chain.includes(name)) throw new Error(`var() cycle: ${[...chain, name].join(' → ')}`);
+/**
+ * `name` → its value with every `var(--x)` replaced by the resolved text of `--x`.
+ * Each variable is resolved once (memoised), so shared references cost linear time;
+ * cycles, chains deeper than `aliasDepth` and expansions beyond `expandedLength` fail.
+ */
+function varResolver(lookup: Lookup) {
+  const done = new Map<string, string | Error>();
+  const visiting: string[] = [];
+
+  const resolveName = (name: string): string => {
+    const cached = done.get(name);
+    if (cached instanceof Error) throw cached;
+    if (cached !== undefined) return cached;
+    if (visiting.includes(name)) throw new Error(`var() cycle: ${[...visiting.slice(visiting.indexOf(name)), name].join(' → ')}`);
+    if (visiting.length >= inputLimits.aliasDepth) throw new Error(`var() chain is deeper than ${inputLimits.aliasDepth}`);
     const target = lookup(name);
     if (!target) throw new Error(`var(${name}) does not resolve to a declared variable or a mapped canonical token`);
-    out += resolveVars(target, lookup, [...chain, name]);
-    i = close;
-  }
-  return out.trim();
+    visiting.push(name);
+    try {
+      const text = expand(target);
+      done.set(name, text);
+      return text;
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      done.set(name, error);
+      throw error;
+    } finally {
+      visiting.pop();
+    }
+  };
+
+  const expand = (tokens: CssToken[]): string => {
+    let out = '';
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i];
+      if (t.type !== 'function' || t.value !== 'var') {
+        out += t.raw;
+      } else {
+        const close = tokens.findIndex((x, j) => j > i && x.type === ')');
+        const args = significant(tokens.slice(i + 1, close === -1 ? tokens.length : close));
+        if (close === -1 || args.length !== 1 || args[0].type !== 'ident' || !args[0].value.startsWith('--')) {
+          throw new Error(`unsupported var() "${serialize(tokens.slice(i, close + 1))}" (fallbacks are not supported)`);
+        }
+        out += resolveName(args[0].value);
+        i = close;
+      }
+      if (out.length > inputLimits.expandedLength) throw new Error(`value expands beyond ${inputLimits.expandedLength} characters`);
+    }
+    return out.trim();
+  };
+
+  return resolveName;
 }
 
 /** Applies the import-time conversions for one mapped value; returns the value to sanitize. */
@@ -65,9 +97,10 @@ function convert(text: string, type: string, backdrop: string | undefined, note:
     note(`translucent ${color} composited over ${shadcnBackdrop} to ${hex}`);
     return hex;
   }
-  const rem = /^(\d*\.?\d+)rem$/.exec(text);
+  // Plain decimal rem only; anything else (exponents, calc) reaches the sanitizer, which rejects rem.
+  const rem = PLAIN_REM.exec(text);
   if (type === 'dimension' && rem) {
-    const px = `${Number(rem[1]) * ROOT_FONT_SIZE_PX}px`;
+    const px = `${Math.round(Number(rem[1]) * ROOT_FONT_SIZE_PX)}px`;
     note(`${text} converted to ${px} (${ROOT_FONT_SIZE_PX}px root)`);
     return px;
   }
@@ -79,7 +112,7 @@ export function importShadcnCss(css: string): ImportResult {
   const sheet = parseStylesheet(css);
   const declared: Partial<Record<ColorMode, Map<string, Declaration>>> = {};
   for (const rule of sheet.rules) {
-    const mode = modeSelectors[rule.selector];
+    const mode = own(modeSelectors, rule.selector);
     if (!mode) {
       result.warnings.push({ token: rule.selector, reason: 'rule ignored (only :root and .dark are read)' });
       continue;
@@ -95,26 +128,32 @@ export function importShadcnCss(css: string): ImportResult {
     const decls = declared[mode];
     if (!decls) continue;
     const lookup: Lookup = (name) => {
-      const own = decls.get(name) ?? declared.light?.get(name);
-      if (own) return own.value;
+      const declaration = decls.get(name) ?? declared.light?.get(name);
+      if (declaration) return declaration.value;
       const shadcnName = canonicalByVar.get(name);
       return shadcnName ? lookup(shadcnName) : undefined;
     };
-    const resolve = (name: string) => resolveVars(lookup(name) ?? [], lookup, [name]);
+    const resolve = varResolver(lookup);
+    // Resolved once per mode; an unusable backdrop just leaves translucent colours for the sanitizer to report.
+    let backdrop: string | undefined;
+    try {
+      backdrop = lookup(shadcnBackdrop) ? resolve(shadcnBackdrop) : undefined;
+    } catch {
+      backdrop = undefined;
+    }
     seen.push(...decls.keys());
     // As in the cascade, `.dark` only overrides: every `:root` variable also applies in dark.
     const names = new Set([...(declared.light?.keys() ?? []), ...decls.keys()]);
     const imported: ImportedMode = {};
     for (const name of names) {
-      const canonical = shadcnToCanonical[name];
+      const canonical = own(shadcnToCanonical, name);
       if (!canonical) continue;
       used.add(name);
       const note = (reason: string) => result.warnings.push({ token: name, mode, reason });
       try {
-        const backdrop = lookup(shadcnBackdrop) ? resolve(shadcnBackdrop) : undefined;
         imported[canonical] = { value: convert(resolve(name), canonicalTypes.get(canonical)!, backdrop, note), source: name };
       } catch (err) {
-        result.errors.push({ token: name, mode, reason: (err as Error).message });
+        result.errors.push({ token: name, mode, reason: errorMessage(err) });
       }
     }
     result.modes[mode] = imported;

@@ -36,7 +36,7 @@ import {
   mixHex,
   type DtcgTree,
 } from '../src/adapters';
-import { artifactsFor, assembleSystem, compileMode, missingTokens } from '../src/compile';
+import { artifactsFor, assembleSystem, builtInPrivileges, compileMode, missingTokens } from '../src/compile';
 import { FsDesignSystemStore } from '../src/store-fs';
 
 const root = resolve(__dirname, '..');
@@ -313,11 +313,43 @@ describe('shared compile module (@ds/tokens/compile)', () => {
     expect(parseArtifacts(artifacts)).toEqual(generated);
     expect(artifacts['tokens.css']).toContain('--ds-color-brand-background: #123456;');
   });
+
+  it('records the contrast report per mode in the manifest', () => {
+    for (const system of builtInSystems) {
+      for (const mode of colorModes) {
+        expect(system.manifest.contrast?.[mode]).toMatchObject({ checked: contrastPairs.length, failures: [] });
+      }
+    }
+    expect(findSystem('fluent2')!.manifest.contrast!.dark.exceptions).toEqual([
+      { fg: 'color.status.danger.foreground', bg: 'color.surface.card', min: 4.5, ratio: 4.16 },
+    ]);
+  });
+
+  it(':root is painted only with the trusted built-in privilege, never because an id is "default"', async () => {
+    const system = findSystem('default')!;
+    expect((await artifactsFor(system))['tokens.css']).not.toContain(':root');
+    expect((await artifactsFor(system, builtInPrivileges('default')))['tokens.css']).toContain(':root, [data-ds-system="default"]');
+    expect(builtInPrivileges('default', 'fluent2')).toEqual({ trust: { kind: 'extends', preset: 'fluent2' } });
+  });
+
+  it('mergeDtcg drops prototype keys instead of assigning them', () => {
+    const hostile = JSON.parse('{"__proto__": {"polluted": {"$value": "x"}}, "constructor": {"a": {"$value": "1"}}, "ok": {"$value": "1"}}') as DtcgTree;
+    const merged = mergeDtcg({ a: { $value: '1' } }, hostile);
+    expect(Object.keys(merged)).toEqual(['a', 'ok']);
+    expect(Object.getPrototypeOf(merged)).toBe(Object.prototype);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
 });
+
+/** Built-ins are repo-owned, so the trusted built-in privileges apply (as in the static build). */
+const builtInTrust = (id: string) => {
+  const { manifest } = findSystem(id)!;
+  return builtInPrivileges(manifest.id, manifest.extends).trust;
+};
 
 describe('WCAG AA contrast for every design system × mode', () => {
   it.each(systemModes)('%s / %s', (id, mode) => {
-    const failures = evaluateContrast(findSystem(id)!, mode)
+    const failures = evaluateContrast(findSystem(id)!, mode, builtInTrust(id))
       .filter((r) => !r.pass)
       .map((r) => `${r.fg} on ${r.bg}: ${r.ratio.toFixed(2)} < ${r.min}`);
     expect(failures).toEqual([]);
@@ -331,31 +363,35 @@ describe('WCAG AA contrast for every design system × mode', () => {
         'color.foreground.on-brand/color.brand.background-pressed/4.5',
         'color.status.success.foreground/color.surface.card/4.5',
         'color.status.warning.foreground/color.surface.card/4.5',
+        'color.status.danger.foreground/color.status.danger.background/4.5',
         'color.foreground.2/color.surface.canvas/4.5',
         'color.stroke.accessible/color.surface.card/3',
       ]),
     );
   });
 
-  it('vendor exceptions are documented with their measured ratio and cover only unmodified preset values', () => {
+  it('vendor exceptions are documented with their measured ratio and cover only trusted, unmodified preset values', () => {
     expect(vendorContrastExceptions.length).toBeGreaterThan(0);
     for (const e of vendorContrastExceptions) {
       const find = (results: ReturnType<typeof evaluateContrast>) => results.find((r) => r.fg === e.fg && r.bg === e.bg)!;
       const preset = findSystem(e.preset)!;
       expect(contrastRatio(preset.tokens[e.mode][e.fg], preset.tokens[e.mode][e.bg])).toBeCloseTo(e.ratio, 2);
       expect(e.reason).not.toBe('');
-      expect(find(evaluateContrast(preset, e.mode))).toMatchObject({ pass: true, exception: e });
-      // A tenant over the preset inherits the exception while both values come from the base…
+      expect(find(evaluateContrast(preset, e.mode, { kind: 'preset', preset: e.preset }))).toMatchObject({ pass: true, exception: e });
+      // The manifest id grants nothing: without a trusted flag, the preset's own values fail.
+      expect(find(evaluateContrast(preset, e.mode)).pass).toBe(false);
+      // A tenant extending the preset inherits the exception while both values come from the base…
       const tenant = findSystem(fixtureSystemId('acme', e.preset))!;
-      expect(find(evaluateContrast(tenant, e.mode)).pass).toBe(true);
+      const extendsTrust = { kind: 'extends', preset: e.preset } as const;
+      expect(find(evaluateContrast(tenant, e.mode, extendsTrust)).pass).toBe(true);
       // …but not once it authors either value, even an identical one.
       const authored = structuredClone(tenant);
       authored.manifest.origins[e.mode][e.fg] = 'authored';
-      expect(find(evaluateContrast(authored, e.mode)).pass).toBe(false);
+      expect(find(evaluateContrast(authored, e.mode, extendsTrust)).pass).toBe(false);
       // A regression below the documented ratio fails even on the preset.
       const regressed = structuredClone(preset);
       regressed.tokens[e.mode][e.fg] = regressed.tokens[e.mode][e.bg];
-      expect(find(evaluateContrast(regressed, e.mode)).pass).toBe(false);
+      expect(find(evaluateContrast(regressed, e.mode, { kind: 'preset', preset: e.preset })).pass).toBe(false);
     }
   });
 
@@ -367,3 +403,4 @@ describe('WCAG AA contrast for every design system × mode', () => {
     expect(() => contrastRatio('red', '#FFFFFF')).toThrow(/got "red"/);
   });
 });
+

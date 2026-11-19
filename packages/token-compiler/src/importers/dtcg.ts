@@ -3,7 +3,8 @@
  *   - groups (nested objects), tokens (objects with `$value`), `$`-prefixed metadata ignored;
  *   - `$type` on a token or inherited from the nearest group that declares one;
  *   - aliases: a `$value` (or a member of a composite value) that is exactly `{group.token}`,
- *     resolved recursively with cycle detection; an alias without `$type` takes its target's;
+ *     resolved once per token (memoised) with cycle detection and depth / expansion caps;
+ *     an alias without `$type` takes its target's;
  *   - value types color, dimension, duration, fontFamily, fontWeight, number, shadow and
  *     cubicBezier, as strings or as the 2025.10 structured objects (see dtcg-values.ts).
  * Not supported: `$extends` group inheritance, JSON-pointer `$ref` aliases, composite types
@@ -13,8 +14,10 @@
  * Resolver document (resolver.ts). Mapping: source paths that ARE canonical names map
  * directly; a user mapping `{ canonicalName: sourcePath }` replaces that.
  */
-import { canonicalTokenNames, canonicalTokens, colorModes, type ColorMode } from '@ds/tokens';
-import { mergeDtcg, type DtcgTree } from '@ds/tokens/adapters';
+import { canonicalTokenNames, colorModes, type ColorMode } from '@ds/tokens';
+import { isPrototypeKey, isTokenNode, mergeDtcg, type DtcgTree } from '@ds/tokens/adapters';
+import { inputLimits } from '../limits';
+import { canonicalTypes, errorMessage, isObject } from '../util';
 import { dtcgValueToCss } from './dtcg-values';
 import { emptyImport, unmappedOf, type ImportedMode, type ImportResult, type Issue } from './types';
 
@@ -33,11 +36,9 @@ interface RawToken {
   value: unknown;
 }
 
-const canonicalTypes = new Map<string, string>(canonicalTokens.map((d) => [d.name, d.type]));
-const isObject = (v: unknown): v is DtcgDocument => typeof v === 'object' && v !== null && !Array.isArray(v);
 const ALIAS = /^\{([^{}]+)\}$/;
 
-/** Flattens a document into `path → token`, applying `$type` inheritance. */
+/** Flattens a document into `path → token`, applying `$type` inheritance. Depth is bounded by `checkDocuments`. */
 function collectTokens(doc: DtcgDocument, errors: Issue[]): Map<string, RawToken> {
   const tokens = new Map<string, RawToken>();
   const walk = (node: DtcgDocument, path: string[], inherited: string | undefined) => {
@@ -45,15 +46,15 @@ function collectTokens(doc: DtcgDocument, errors: Issue[]): Map<string, RawToken
     for (const [key, child] of Object.entries(node)) {
       if (key.startsWith('$')) continue;
       const childPath = [...path, key];
-      if (/[{}.]/.test(key)) {
-        errors.push({ token: childPath.join('.'), reason: 'DTCG names must not contain "{", "}" or "."' });
+      if (/[{}.]/.test(key) || isPrototypeKey(key)) {
+        errors.push({ token: childPath.join('.'), reason: 'DTCG names must not contain "{", "}" or "." or be a prototype key' });
         continue;
       }
       if (!isObject(child)) {
         errors.push({ token: childPath.join('.'), reason: 'expected a group or a token object' });
         continue;
       }
-      if ('$value' in child) {
+      if (isTokenNode(child)) {
         const type = typeof child.$type === 'string' ? child.$type : groupType;
         tokens.set(childPath.join('.'), { path: childPath.join('.'), type, value: child.$value });
       } else {
@@ -65,24 +66,71 @@ function collectTokens(doc: DtcgDocument, errors: Issue[]): Map<string, RawToken
   return tokens;
 }
 
-/** Resolves aliases in a value (whole value, or members of a composite), detecting cycles. */
-function resolveAliases(token: RawToken, tokens: Map<string, RawToken>): { value: unknown; type?: string } {
-  const resolve = (value: unknown, chain: string[]): { value: unknown; type?: string } => {
+interface Resolved {
+  value: unknown;
+  type?: string;
+  /** Characters the value expands to (strings, keys, ~8 per number). */
+  size: number;
+}
+
+/**
+ * Resolves aliases (whole value, or members of a composite) for one document.
+ * Each token is resolved once (memoised), so shared aliases cost linear time; a
+ * chain longer than `aliasDepth`, a cycle, or an expansion beyond `expandedLength`
+ * fails with a specific reason.
+ */
+function aliasResolver(tokens: Map<string, RawToken>) {
+  const done = new Map<string, Resolved | Error>();
+  const visiting: string[] = [];
+
+  const resolveToken = (token: RawToken): Resolved => {
+    const cached = done.get(token.path);
+    if (cached instanceof Error) throw cached;
+    if (cached) return cached;
+    if (visiting.includes(token.path)) throw new Error(`alias cycle: ${[...visiting.slice(visiting.indexOf(token.path)), token.path].join(' → ')}`);
+    if (visiting.length >= inputLimits.aliasDepth) throw new Error(`alias chain is deeper than ${inputLimits.aliasDepth}`);
+    visiting.push(token.path);
+    try {
+      const inner = resolveValue(token.value);
+      const resolved = { ...inner, type: token.type ?? inner.type };
+      done.set(token.path, resolved);
+      return resolved;
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      done.set(token.path, error);
+      throw error;
+    } finally {
+      visiting.pop();
+    }
+  };
+
+  const resolveValue = (value: unknown): Resolved => {
+    let result: Resolved;
     if (typeof value === 'string') {
       const alias = ALIAS.exec(value);
-      if (!alias) return { value };
-      const target = tokens.get(alias[1]);
-      if (!target) throw new Error(`alias {${alias[1]}} points at no token`);
-      if (chain.includes(target.path)) throw new Error(`alias cycle: ${[...chain, target.path].join(' → ')}`);
-      const inner = resolve(target.value, [...chain, target.path]);
-      return { value: inner.value, type: target.type ?? inner.type };
+      if (!alias) result = { value, size: value.length };
+      else {
+        const target = tokens.get(alias[1]);
+        if (!target) throw new Error(`alias {${alias[1]}} points at no token`);
+        result = resolveToken(target);
+      }
+    } else if (Array.isArray(value)) {
+      const items = value.map(resolveValue);
+      result = { value: items.map((i) => i.value), size: items.reduce((n, i) => n + i.size, 0) };
+    } else if (isObject(value)) {
+      const entries = Object.entries(value).map(([k, v]) => [k, resolveValue(v)] as const);
+      result = { value: Object.fromEntries(entries.map(([k, r]) => [k, r.value])), size: entries.reduce((n, [k, r]) => n + k.length + r.size, 0) };
+    } else {
+      result = { value, size: 8 };
     }
-    if (Array.isArray(value)) return { value: value.map((v) => resolve(v, chain).value) };
-    if (isObject(value)) return { value: Object.fromEntries(Object.entries(value).map(([k, v]) => [k, resolve(v, chain).value])) };
-    return { value };
+    if (result.size > inputLimits.expandedLength) throw new Error(`value expands beyond ${inputLimits.expandedLength} characters`);
+    return result;
   };
-  const resolved = resolve(token.value, [token.path]);
-  return { value: resolved.value, type: token.type ?? resolved.type };
+
+  return (token: RawToken) => {
+    const { value, type } = resolveToken(token);
+    return { value, type };
+  };
 }
 
 const asList = (source: DtcgModeSource) => (Array.isArray(source) ? source : [source]);
@@ -95,7 +143,7 @@ export function importDtcg(modes: Partial<Record<ColorMode, DtcgModeSource>>, ma
     for (const name of Object.keys(mapping)) if (!known.has(name)) result.errors.push({ token: name, reason: 'mapping targets an unknown canonical token' });
   }
   const pairs: [string, string][] = mapping
-    ? Object.entries(mapping).filter(([name]) => known.has(name))
+    ? Object.entries(mapping).filter((entry): entry is [string, string] => known.has(entry[0]) && typeof entry[1] === 'string')
     : canonicalTokenNames.map((n) => [n, n]);
   const seen: string[] = [];
   const used = new Set<string>();
@@ -107,19 +155,20 @@ export function importDtcg(modes: Partial<Record<ColorMode, DtcgModeSource>>, ma
     const tokens = collectTokens(mergeDtcg(...(asList(source) as DtcgTree[])) as DtcgDocument, docErrors);
     result.errors.push(...docErrors.map((e) => ({ ...e, mode })));
     seen.push(...tokens.keys());
+    const resolve = aliasResolver(tokens);
     const imported: ImportedMode = {};
     for (const [canonical, path] of pairs) {
       const token = tokens.get(path);
       if (!token) continue;
       used.add(path);
       try {
-        const { value, type } = resolveAliases(token, tokens);
+        const { value, type } = resolve(token);
         // A token without a declared type is read as the canonical slot's type.
         const css = dtcgValueToCss(type ?? canonicalTypes.get(canonical)!, value);
         if (css.ok) imported[canonical] = { value: css.css, source: path, ...(type ? { sourceType: type } : {}) };
         else result.errors.push({ token: path, mode, reason: css.reason });
       } catch (err) {
-        result.errors.push({ token: path, mode, reason: (err as Error).message });
+        result.errors.push({ token: path, mode, reason: errorMessage(err) });
       }
     }
     result.modes[mode] = imported;

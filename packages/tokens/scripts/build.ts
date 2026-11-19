@@ -8,6 +8,11 @@
  *
  * Compilation and emission live in `@ds/tokens/compile` (shared with
  * `@ds/token-compiler`); this script only reads sources and orchestrates.
+ * These sources are repo-owned and trusted: they get built-in privileges (vendor
+ * contrast exceptions, `:root` for `default`) and skip the compiler's sanitizer and
+ * generators. `@ds/token-compiler` (which depends on this package, so cannot be
+ * called from here) proves parity: its trusted `compileBuiltIn` path compiles the
+ * same sources to byte-identical artifacts, presets and fixture tenants alike.
  * Each design system is published through the DesignSystemStore into
  * dist/ds/<id>/<version>/{tokens.css,tokens.json,manifest.json} (+ current.json).
  * Also emitted: dist/css/all.css (every system, for no-flash boot) and
@@ -17,7 +22,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalTokenNames, canonicalVersion, colorModes } from '../src/canonical.ts';
-import { artifactsFor, assembleSystem, modeRecord } from '../src/compile.ts';
+import { artifactsFor, assembleSystem, builtInPrivileges, modeRecord } from '../src/compile.ts';
 import { FsDesignSystemStore } from '../src/store-fs.ts';
 import { fixtureSystemId, type DesignSystem } from '../src/system.ts';
 import { flattenDtcg, mergeDtcg, tenantSources, themeSources, type DtcgTree } from '../src/adapters/index.ts';
@@ -36,7 +41,7 @@ async function compilePresets(): Promise<DesignSystem[]> {
     const base = await readJson(`${preset.dir}/base.tokens.json`);
     const modeTrees = await Promise.all(colorModes.map((mode) => readJson(`${preset.dir}/${mode}.tokens.json`)));
     const layers = modeRecord((m) => ({ authored: preset.map(mergeDtcg(base, modeTrees[colorModes.indexOf(m)])) }));
-    presets.push(assembleSystem({ id: preset.id, label: preset.label, version }, layers));
+    presets.push(assembleSystem({ id: preset.id, label: preset.label, version }, layers, builtInPrivileges(preset.id).trust));
   }
   return presets;
 }
@@ -50,7 +55,8 @@ async function compileFixtureTenants(presets: DesignSystem[]): Promise<DesignSys
     for (const preset of presets) {
       const { id: presetId, label: presetLabel } = preset.manifest;
       const meta = { id: fixtureSystemId(tenant.id, presetId), label: `${tenant.name} on ${presetLabel}`, version, extends: presetId };
-      systems.push(assembleSystem(meta, modeRecord((m) => ({ authored: overrides[m], base: preset.tokens[m] }))));
+      const layers = modeRecord((m) => ({ authored: overrides[m], base: preset.tokens[m] }));
+      systems.push(assembleSystem(meta, layers, builtInPrivileges(meta.id, presetId).trust));
     }
   }
   return systems;
@@ -65,7 +71,7 @@ async function main() {
 
   const allCss: string[] = [];
   for (const system of systems) {
-    const artifacts = await artifactsFor(system);
+    const artifacts = await artifactsFor(system, builtInPrivileges(system.manifest.id, system.manifest.extends));
     await store.publishVersion(system.manifest.id, version, artifacts);
     await store.setCurrent(system.manifest.id, version);
     allCss.push(artifacts['tokens.css']);

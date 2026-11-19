@@ -19,6 +19,7 @@
  */
 import type { CanonicalType } from '@ds/tokens';
 import { serialize, significant, splitTopLevelCommas, tokenize, type CssToken } from '../css/tokenizer';
+import { own } from '../util';
 import { allowedColorFunctions, parseColor, toHex, type Rgba } from './color';
 
 export type ValueType = CanonicalType | 'duration' | 'cubicBezier';
@@ -32,6 +33,7 @@ const MAX_LENGTH = 512;
 const forbidden: [RegExp, (match: string) => string][] = [
   [/\p{Cc}/u, () => 'control characters are not allowed'],
   [/\p{Cf}/u, () => 'invisible formatting characters (bidi overrides, zero-width) are not allowed'],
+  [/\p{Cs}/u, () => 'lone surrogate characters are not allowed'],
   [/\\/, () => 'escapes (\\) are not allowed'],
   [/\/\*|\*\//, () => 'comments are not allowed'],
   [/url\s*\(/i, () => 'url() is not allowed'],
@@ -58,7 +60,19 @@ function precheck(raw: unknown): { tokens: CssToken[] } | { reason: string } {
     if (match) return { reason: reason(match[0]) };
   }
   const tokens = tokenize(raw.trim());
-  return tokens.length === 0 ? { reason: 'value is empty' } : { tokens };
+  if (tokens.length === 0) return { reason: 'value is empty' };
+  const badNumber = tokens.find((t) => !isPlainNumber(t));
+  if (badNumber) return { reason: `"${badNumber.raw}": numbers must be finite plain decimals (no exponent, no trailing dot)` };
+  return { tokens };
+}
+
+const PLAIN_DECIMAL = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
+
+/** Numeric tokens must be finite plain decimals; other tokens pass. */
+function isPlainNumber(t: CssToken): boolean {
+  if (t.type !== 'number' && t.type !== 'percentage' && t.type !== 'dimension') return true;
+  const digits = t.type === 'number' ? t.raw : t.type === 'percentage' ? t.raw.slice(0, -1) : t.raw.slice(0, t.raw.length - t.unit.length);
+  return PLAIN_DECIMAL.test(digits) && Number.isFinite(t.value);
 }
 
 /** Sanitizes one value as `type`: the normalised value, or the reason it was rejected. */
@@ -112,7 +126,7 @@ function parseLength(what: string, { negative }: { negative: boolean }) {
     if (t.type === 'percentage') return fail('only px lengths are allowed: % resolves against the host page');
     if (t.type === 'number') return fail(`${what} needs a px unit`);
     if (t.type !== 'dimension') return fail(`expected a px length, got "${t.raw}"`);
-    if (t.unit !== 'px') return fail(lengthUnitReason[t.unit] ?? `unsupported unit "${t.unit}" (only px is allowed)`);
+    if (t.unit !== 'px') return fail(own(lengthUnitReason, t.unit) ?? `unsupported unit "${t.unit}" (only px is allowed)`);
     if (!negative && t.value < 0) return fail(`${what} must not be negative`);
     return ok(`${t.raw.slice(0, -2)}px`);
   };

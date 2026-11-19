@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { assembleSystem, modeRecord } from '@ds/tokens/compile';
 import { canonicalTokens, contrastRatio, type CanonicalTokenName } from '@ds/tokens';
-import { colorRoles, contrastGate, generateBrandStates, generateDarkFromLight, generateFromSeed, mcuSpecVersion, type Seed } from '../src';
+import { colorRoles, contrastGate, generateBrandStates, generateFromSeed, generateModeFrom, mcuSpecVersion, planFixes, type Seed } from '../src';
 import { hctOf } from '../src/generate/palette';
 import { presetById, prng } from './fixtures';
 
@@ -65,7 +65,7 @@ describe('mode generator', () => {
 
   it('dark from light keeps each colour’s hue and chroma and moves it to the dark-role tone', () => {
     const light: Partial<Record<CanonicalTokenName, string>> = { 'color.brand.background': '#C2410C', 'color.brand.foreground': '#C2410C', 'color.surface.card': '#FFFFFF', 'shadow.4': '0 1px 2px rgba(0, 0, 0, 0.1)' };
-    const dark = generateDarkFromLight(light);
+    const dark = generateModeFrom('dark', light);
     const fg = hctOf(dark['color.brand.foreground']!.value);
     const source = hctOf('#C2410C');
     expect(fg.tone).toBeCloseTo(80, 0);
@@ -121,6 +121,11 @@ describe('WCAG corpus: 200 random seeds × both modes', () => {
         const tokens = { ...system.tokens[s.mode], [s.token]: s.suggested };
         expect(contrastRatio(tokens[s.fg], tokens[s.bg])).toBeGreaterThanOrEqual(s.min);
       }
+      // Applied together (with brand states regenerated), the suggestions make the whole system pass.
+      const plan = planFixes(system);
+      expect(plan.passed, seed.primary).toBe(true);
+      const patched = { ...system, tokens: modeRecord((m) => ({ ...system.tokens[m], ...plan.patches[m] })) } as typeof system;
+      expect(contrastGate(patched).passed, seed.primary).toBe(true);
     }
     expect(failures).toBeGreaterThan(50); // the corpus really exercises suggestions
   });

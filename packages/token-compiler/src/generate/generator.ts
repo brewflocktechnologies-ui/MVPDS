@@ -1,7 +1,8 @@
 /**
- * Mode generator. Three rules, each recording its provenance on every token it makes:
+ * Mode generator. Four rules, each recording its provenance on every token it makes:
  *   seed-*           brand basics → every colour role in both modes, radius, density, font
- *   dark-from-light  each light colour → the dark-role tone on its own palette (shadows carry over)
+ *   dark-from-light  each light colour → the dark-role tone on its own palette (shadows carry over);
+ *   light-from-dark  and symmetrically for colours only the dark mode authors
  *   brand-state      an authored brand fill → hover/pressed one and two steps away from on-brand
  * The compiler only applies generated values to tokens that are not authored, so
  * regenerating never overwrites an authored value.
@@ -105,30 +106,34 @@ export function generateFromSeed(seed: Seed): { modes: Record<ColorMode, Generat
 }
 
 /**
- * Each light colour (hex) → its dark-role tone on the palette with the same hue and chroma.
- * Light shadows carry over unchanged: elevation geometry does not depend on the mode.
+ * Cross-mode generation: each colour of the `from` mode (hex) → the `to` mode's role tone
+ * on the palette with the same hue and chroma. Shadows carry over unchanged: elevation
+ * geometry does not depend on the mode. Rule id: `dark-from-light` or `light-from-dark`.
  */
-export function generateDarkFromLight(light: Partial<Record<CanonicalTokenName, string>>): GeneratedMode {
-  const dark: GeneratedMode = {};
+export function generateModeFrom(to: ColorMode, from: Partial<Record<CanonicalTokenName, string>>): GeneratedMode {
+  const source = to === 'dark' ? 'light' : 'dark';
+  const rule = `${to}-from-${source}`;
+  const out: GeneratedMode = {};
   for (const name of shadowTokenNames) {
-    const value = light[name];
-    if (value !== undefined) dark[name] = generated(value, 'dark-from-light', { source: name, light: value });
+    const value = from[name];
+    if (value !== undefined) out[name] = generated(value, rule, { source: name, [source]: value });
   }
   for (const [name, role] of roleEntries) {
-    const hex = light[name];
+    const hex = from[name];
     if (hex === undefined) continue;
     const { hue, chroma } = hctOf(hex);
-    const tone = role.tone.dark;
-    dark[name] = generated(toneHex(paletteFrom(hue, chroma), tone), 'dark-from-light', {
+    const tone = role.tone[to];
+    out[name] = generated(toneHex(paletteFrom(hue, chroma), tone), rule, {
       source: name,
-      light: hex,
+      [source]: hex,
       hue: round2(hue),
       chroma: round2(chroma),
       tone,
     });
   }
-  return dark;
+  return out;
 }
+
 
 /** Hover and pressed steps (in tones) from the brand fill, away from the on-brand text. */
 export const BRAND_STATE_STEPS = { 'color.brand.background-hover': 5, 'color.brand.background-pressed': 10 } as const;

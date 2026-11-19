@@ -4,21 +4,45 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { canonicalToDtcg } from '@ds/tokens/adapters';
 import { FsDesignSystemStore } from '@ds/tokens/store';
-import { contrastRatio, presetList, type CanonicalTokenMap } from '@ds/tokens';
-import { colorRoles, compileDesignSystem, importPreset, mcuSpecVersion, publish, PublishBlockedError, type CompileInput, type DtcgDocument } from '../src';
-import { presetById, presets, presetSource, staticArtifacts } from './fixtures';
+import { builtInSystems } from '@ds/tokens/catalog';
+import { modeRecord } from '@ds/tokens/compile';
+import { contrastRatio, parseArtifacts, parseFixtureSystemId, presetList, type CanonicalTokenMap } from '@ds/tokens';
+import {
+  colorRoles,
+  compileBuiltIn,
+  compileDesignSystem,
+  importPreset,
+  mcuSpecVersion,
+  publish,
+  PublishBlockedError,
+  type CompileInput,
+  type DtcgDocument,
+} from '../src';
+import { presetById, presets, presetSource, staticArtifacts, tenantSource } from './fixtures';
 
 const compile = (input: CompileInput) => compileDesignSystem(input, { presets });
 const dtcg = (map: Partial<CanonicalTokenMap>) => canonicalToDtcg(map, { descriptions: false }) as DtcgDocument;
 const meta = { id: 'tenant', label: 'Tenant', version: '1.0.0' };
 
-describe('compiler output for the presets is byte-equal to the static build', () => {
-  it.each(presetList.map((p) => [p.id, p.label]))('%s', async (id, label) => {
+describe('the trusted built-in path is byte-equal to the static build', () => {
+  it.each(presetList.map((p) => [p.id, p.label]))('preset %s', async (id, label) => {
     const { version, artifacts } = staticArtifacts(id);
-    const result = await compile({ id, label, version, source: { format: 'preset', preset: id, modes: presetSource(id) } });
+    const result = await compileBuiltIn({ id, label, version, source: { format: 'preset', preset: id, modes: presetSource(id) } }, { presets });
     expect(result.report.errors).toEqual([]);
     expect(result.report.passed).toBe(true);
     expect(result.artifacts).toEqual(artifacts);
+  });
+
+  const fixtures = builtInSystems.filter((s) => s.manifest.extends);
+  it.each(fixtures.map((s) => [s.manifest.id, s]))('fixture tenant %s (sanitizer and generators change nothing)', async (id, system) => {
+    const { tenant, preset } = parseFixtureSystemId(id);
+    const { version, artifacts } = staticArtifacts(id);
+    const input = { id, label: system.manifest.label, version, extends: preset, source: { format: 'dtcg', modes: tenantSource(tenant) } } as const;
+    const result = await compileBuiltIn(input, { presets });
+    expect(result.report.errors).toEqual([]);
+    expect(result.artifacts).toEqual(artifacts);
+    // The same id is reserved on the tenant path.
+    expect((await compile(input)).report.errors).toEqual([expect.objectContaining({ token: 'id', reason: expect.stringMatching(/^reserved/) })]);
   });
 });
 
@@ -181,28 +205,140 @@ describe('compileDesignSystem', () => {
     expect(authored.report.passed).toBe(false);
     expect(authored.report.suggestions[0]).toMatchObject({ token: 'color.status.danger.foreground', mode: 'dark' });
   });
+
+  it('tenants cannot claim preset or fixture ids, so they never get preset privileges or :root', async () => {
+    const source = { format: 'preset', preset: 'fluent2', modes: presetSource('fluent2') } as const;
+    for (const id of ['fluent2', 'default', 'material3', 'acme--fluent2', 'x--y']) {
+      const { report, system } = await compile({ ...meta, id, source });
+      expect(system, id).toBeUndefined();
+      expect(report.errors, id).toContainEqual(expect.objectContaining({ token: 'id', reason: expect.stringMatching(/^reserved/) }));
+    }
+    // Vendor values under a tenant id are the tenant's own: no exception, and no :root.
+    const copy = await compile({ ...meta, source });
+    expect(copy.report.passed).toBe(false);
+    expect(copy.report.contrast.find((r) => !r.pass)).toMatchObject({ mode: 'dark', fg: 'color.status.danger.foreground', bg: 'color.surface.card' });
+    expect(copy.system!.manifest.contrast!.dark.exceptions).toEqual([]);
+    expect(copy.artifacts!['tokens.css']).not.toContain(':root');
+  });
+
+  it('validates the label', async () => {
+    for (const label of ['', 'x'.repeat(81), 'Acme‮', 'Acme\n']) {
+      const { report } = await compile({ ...meta, label, extends: 'default', source: { format: 'dtcg', modes: { light: dtcg({}) } } });
+      expect(report.errors, JSON.stringify(label)).toContainEqual(expect.objectContaining({ token: 'label' }));
+    }
+  });
+
+  it('a partial dark source is completed from light (mixed mode), with a warning', async () => {
+    const light = { 'color.brand.background': '#7C3AED', 'color.brand.foreground': '#7C3AED', 'color.surface.card': '#FFFFFF' };
+    const result = await compile({
+      ...meta,
+      extends: 'default',
+      source: { format: 'dtcg', modes: { light: dtcg(light), dark: dtcg({ 'color.surface.card': '#111111' }) } },
+    });
+    const { origins, generators } = result.system!.manifest;
+    expect(origins.dark['color.surface.card']).toBe('authored');
+    expect(result.system!.tokens.dark['color.surface.card']).toBe('#111111');
+    expect(origins.dark['color.brand.foreground']).toBe('generated');
+    expect(generators!.dark!['color.brand.foreground']).toMatchObject({ rule: 'dark-from-light', inputs: { light: '#7C3AED', tone: 80 } });
+    expect(result.report.warnings).toContainEqual(expect.objectContaining({ token: 'dark', reason: expect.stringMatching(/generated from light \(mixed mode\)/) }));
+    // Opting out falls back to the base preset's dark values.
+    const optOut = await compile({
+      ...meta,
+      extends: 'default',
+      source: { format: 'dtcg', modes: { light: dtcg(light), dark: dtcg({}) } },
+      generate: { darkFromLight: false },
+    });
+    expect(optOut.system!.manifest.origins.dark['color.brand.foreground']).toBe('base');
+  });
+
+  it('a dark-only source generates light symmetrically', async () => {
+    const dark = { ...presetById('default').tokens.dark, 'color.brand.foreground': '#C4B5FD' };
+    const result = await compile({ ...meta, source: { format: 'dtcg', modes: { dark: dtcg(dark) } } });
+    expect(result.report.errors).toEqual([]);
+    const { origins, generators } = result.system!.manifest;
+    expect(origins.light['color.brand.foreground']).toBe('generated');
+    expect(generators!.light!['color.brand.foreground']).toMatchObject({ rule: 'light-from-dark', inputs: { dark: '#C4B5FD', tone: 40 } });
+    expect(origins.light['font.size.300']).toBe('authored');
+    expect(result.report.passed).toBe(true);
+  });
+
+  it('pins are authored: regenerating from a stored version’s pins keeps them', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ds-pins-'));
+    try {
+      const store = new FsDesignSystemStore(dir);
+      const pins = { light: { 'color.brand.foreground': '#9A3412' }, dark: { 'radius.control': '3px' } };
+      const seed = (primary: string, version: string): CompileInput => ({
+        ...meta,
+        version,
+        extends: 'default',
+        source: { format: 'seed', seed: { primary, corner: 'rounded', density: 'compact' } },
+      });
+      await publish(store, { ...seed('#C2410C', '1.0.0'), pins }, { presets });
+      // Recompile later from the stored version: its authored tokens are exactly the pins.
+      const stored = parseArtifacts((await store.getVersion('tenant', '1.0.0'))!);
+      const storedPins = modeRecord((m) =>
+        Object.fromEntries(Object.entries(stored.manifest.origins[m]).filter(([, o]) => o === 'authored').map(([n]) => [n, stored.tokens[m][n as keyof CanonicalTokenMap]])),
+      );
+      expect(storedPins).toEqual(pins);
+      const next = await compile({ ...seed('#1D4ED8', '1.0.1'), pins: storedPins });
+      expect(next.system!.tokens.light['color.brand.foreground']).toBe('#9A3412');
+      expect(next.system!.tokens.dark['radius.control']).toBe('3px');
+      expect(next.system!.tokens.light['color.brand.background']).not.toBe(stored.tokens.light['color.brand.background']);
+      // Pins pass through the sanitizer like any other value.
+      const bad = await compile({ ...seed('#1D4ED8', '1.0.2'), pins: { light: { 'color.brand.foreground': 'url(x)' }, sepia: {} } as never });
+      expect(bad.report.errors.map((e) => e.reason)).toEqual(expect.arrayContaining(['url() is not allowed (from pin)', expect.stringMatching(/keyed by colour mode/)]));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('plans the suggestions jointly: the patched system passes the gate', async () => {
+    const result = await compile({
+      ...meta,
+      extends: 'default',
+      source: { format: 'dtcg', modes: { light: dtcg({ 'color.brand.background': '#FDE68A', 'color.foreground.2': '#CBD5E1' }), dark: dtcg({}) } },
+    });
+    const { fix } = result.report;
+    expect(fix!.passed).toBe(true);
+    expect(Object.keys(fix!.patches.light)).toEqual(
+      expect.arrayContaining(['color.brand.background', 'color.foreground.2', 'color.brand.background-hover', 'color.brand.background-pressed']),
+    );
+    const patched = await compile({
+      ...meta,
+      extends: 'default',
+      source: { format: 'dtcg', modes: { light: dtcg({ 'color.brand.background': '#FDE68A', 'color.foreground.2': '#CBD5E1' }), dark: dtcg({}) } },
+      pins: fix!.patches,
+    });
+    expect(patched.report.passed).toBe(true);
+  });
 });
 
 describe('publish', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ds-compiler-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
   const store = new FsDesignSystemStore(dir);
+  const failing: CompileInput = {
+    ...meta,
+    extends: 'default',
+    source: { format: 'dtcg', modes: { light: dtcg({ 'color.foreground.1': '#EEEEEE' }), dark: dtcg({}) } },
+  };
 
-  it('is blocked when the gate fails, and nothing is written', async () => {
-    const failing = await compile({
-      ...meta,
-      extends: 'default',
-      source: { format: 'dtcg', modes: { light: dtcg({ 'color.foreground.1': '#EEEEEE' }), dark: dtcg({}) } },
-    });
-    await expect(publish(store, failing)).rejects.toBeInstanceOf(PublishBlockedError);
-    await expect(publish(store, failing)).rejects.toThrow(/publish blocked: 0 error\(s\), [1-9]\d* contrast failure/);
+  it('compiles and gates itself: a failing input is blocked and nothing is written', async () => {
+    await expect(publish(store, failing, { presets })).rejects.toBeInstanceOf(PublishBlockedError);
+    await expect(publish(store, failing, { presets })).rejects.toThrow(/publish blocked: 0 error\(s\), [1-9]\d* contrast failure/);
+    expect(await store.listVersions('tenant')).toEqual([]);
+  });
+
+  it('a forged "passed" result cannot be published', async () => {
+    const compiled = await compile(failing);
+    const forged = { ...compiled, report: { ...compiled.report, passed: true } };
+    await expect(publish(store, forged as never, { presets })).rejects.toBeInstanceOf(PublishBlockedError);
     expect(await store.listVersions('tenant')).toEqual([]);
   });
 
   it('publishes a passing version and points current at it', async () => {
-    const passing = await compile({ ...meta, extends: 'default', source: { format: 'dtcg', modes: { light: dtcg({}), dark: dtcg({}) } } });
-    await publish(store, passing);
+    const result = await publish(store, { ...meta, extends: 'default', source: { format: 'dtcg', modes: { light: dtcg({}), dark: dtcg({}) } } }, { presets });
     expect(await store.getCurrent('tenant')).toBe('1.0.0');
-    expect(await store.getVersion('tenant', '1.0.0')).toEqual(passing.artifacts);
+    expect(await store.getVersion('tenant', '1.0.0')).toEqual(result.artifacts);
   });
 });

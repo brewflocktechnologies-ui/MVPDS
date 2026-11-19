@@ -11,6 +11,7 @@
  * override earlier ones (deep merge, as the Resolver specifies).
  */
 import { colorModes, type ColorMode } from '@ds/tokens';
+import { isObject, own } from '../util';
 import type { DtcgDocument } from './dtcg';
 
 export interface ResolverDocument {
@@ -24,7 +25,7 @@ interface ResolverModifier {
   default?: string;
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const ownIn = <T>(record: Record<string, T> | undefined, key: string) => (isObject(record) ? own(record, key) : undefined);
 
 type Entry = { kind: 'set'; sources: unknown[] } | { kind: 'modifier'; name: string; modifier: ResolverModifier };
 
@@ -35,11 +36,11 @@ function readEntry(doc: ResolverDocument, entry: unknown, index: number): Entry 
     if (!ref) throw new Error(`resolutionOrder[${index}]: unsupported $ref "${entry.$ref}" (use #/sets/<name> or #/modifiers/<name>)`);
     const [, group, name] = ref;
     if (group === 'sets') {
-      const set = doc.sets?.[name];
+      const set = ownIn(doc.sets, name);
       if (!set) throw new Error(`resolutionOrder[${index}]: no set "${name}"`);
       return { kind: 'set', sources: set.sources };
     }
-    const modifier = doc.modifiers?.[name];
+    const modifier = ownIn(doc.modifiers, name);
     if (!modifier) throw new Error(`resolutionOrder[${index}]: no modifier "${name}"`);
     return { kind: 'modifier', name, modifier };
   }
@@ -55,13 +56,13 @@ function readSources(sources: unknown[], files: Record<string, DtcgDocument>, wh
   return sources.map((source, i) => {
     if (!isObject(source)) throw new Error(`${where}[${i}] must be an object`);
     if (typeof source.$ref !== 'string') return source as DtcgDocument;
-    const file = files[source.$ref];
+    const file = own(files, source.$ref);
     if (!file) throw new Error(`${where}[${i}]: no file "${source.$ref}" was supplied`);
     return file;
   });
 }
 
-const isModeModifier = (m: ResolverModifier) => colorModes.some((mode) => mode in m.contexts);
+const isModeModifier = (m: ResolverModifier) => isObject(m.contexts) && colorModes.some((mode) => Object.hasOwn(m.contexts, mode));
 
 /** Resolves a Resolver document into the ordered source documents of each mode it defines. */
 export function resolveModes(doc: ResolverDocument, files: Record<string, DtcgDocument> = {}): Partial<Record<ColorMode, DtcgDocument[]>> {
@@ -73,13 +74,14 @@ export function resolveModes(doc: ResolverDocument, files: Record<string, DtcgDo
   }
   const modes: Partial<Record<ColorMode, DtcgDocument[]>> = {};
   for (const mode of colorModes) {
-    if (!(mode in (modeModifiers[0] as Extract<Entry, { kind: 'modifier' }>).modifier.contexts)) continue;
+    if (!Object.hasOwn((modeModifiers[0] as Extract<Entry, { kind: 'modifier' }>).modifier.contexts, mode)) continue;
     modes[mode] = entries.flatMap((entry) => {
       if (entry.kind === 'set') return readSources(entry.sources, files, 'set sources');
       const { name, modifier } = entry;
       const context = isModeModifier(modifier) ? mode : modifier.default;
-      if (!context || !modifier.contexts[context]) throw new Error(`modifier "${name}" has no default context`);
-      return readSources(modifier.contexts[context], files, `modifier "${name}" context "${context}"`);
+      const sources = context === undefined ? undefined : ownIn(modifier.contexts, context);
+      if (!sources) throw new Error(`modifier "${name}" has no default context`);
+      return readSources(sources, files, `modifier "${name}" context "${context}"`);
     });
   }
   return modes;

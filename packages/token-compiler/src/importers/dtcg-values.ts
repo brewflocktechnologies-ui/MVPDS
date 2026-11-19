@@ -2,12 +2,12 @@
  * DTCG 2025.10 structured `$value`s → CSS text, for the sanitizer to validate.
  * String values (the pre-2025 style our own sources use) pass through unchanged.
  */
+import { isObject, own } from '../util';
 
 type Result = { ok: true; css: string | number } | { ok: false; reason: string };
 
 const ok = (css: string | number): Result => ({ ok: true, css });
 const fail = (reason: string): Result => ({ ok: false, reason });
-const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** DTCG font-weight aliases (Format §8.4). */
 const fontWeightNames: Record<string, number> = {
@@ -39,7 +39,8 @@ function colorToCss(value: unknown): Result {
   const { colorSpace, components, alpha, hex } = value;
   const alphaText = alpha === undefined || alpha === 1 ? '' : typeof alpha === 'number' ? ` / ${alpha}` : undefined;
   if (alphaText === undefined) return fail('colour alpha must be a number');
-  if (typeof colorSpace !== 'string' || !(colorSpace in colorSpaces)) {
+  const toCss = typeof colorSpace === 'string' ? own(colorSpaces, colorSpace) : undefined;
+  if (!toCss) {
     // Spaces we cannot express may still carry the spec's sRGB `hex` fallback.
     if (typeof hex === 'string' && alphaText === '') return ok(hex);
     return fail(`colour space "${String(colorSpace)}" is not supported (use srgb, hsl, oklch or oklab)`);
@@ -47,7 +48,7 @@ function colorToCss(value: unknown): Result {
   if (!Array.isArray(components) || components.length !== 3) return fail('colour needs three components');
   const parts = components.map((c) => component(c, colorSpace === 'srgb' ? 255 : 1));
   if (parts.some((p) => p === undefined)) return fail('colour components must be numbers or "none"');
-  return ok(`${colorSpaces[colorSpace](parts as string[])}${alphaText})`);
+  return ok(`${toCss(parts as string[])}${alphaText})`);
 }
 
 function measureToCss(value: unknown, what: string): Result {
@@ -84,7 +85,7 @@ function shadowToCss(value: unknown): Result {
 
 function fontWeightToCss(value: unknown): Result {
   if (typeof value === 'number') return ok(value);
-  if (typeof value === 'string') return ok(fontWeightNames[value] ?? value);
+  if (typeof value === 'string') return ok(own(fontWeightNames, value) ?? value);
   return fail('font weight must be a number or a DTCG weight name');
 }
 
@@ -109,7 +110,7 @@ const converters: Record<string, (value: unknown) => Result> = {
 
 /** Converts a resolved DTCG value of `type` (the canonical type when the source declares none) to CSS text. */
 export function dtcgValueToCss(type: string, value: unknown): Result {
-  const convert = converters[type];
+  const convert = own(converters, type);
   if (!convert) return fail(`$type "${type}" is not supported`);
   return convert(value);
 }
