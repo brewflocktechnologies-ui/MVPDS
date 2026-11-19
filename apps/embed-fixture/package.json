@@ -3,18 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Internal fixture for the chat embed: clean and hostile host pages (5174) and our origin serving the embed build and the token CDN (5175). Runs AT-14 and AT-15.",
+  "description": "Internal fixture for the chat embed: clean and hostile host pages and the host's backend (5174), and our origin serving the embed build, the token CDN and the embed auth API (5175). Ports: EMBED_HOST_PORT / EMBED_CDN_PORT. Runs AT-14 and AT-15.",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --configLoader runner",
     "typecheck": "tsc -p tsconfig.json",
     "e2e": "playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@ds/embed": "workspace:*",
+    "@ds/embed-auth": "workspace:*",
     "@ds/tokens": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "^22.10.2",
+    "jose": "6.2.17",
     "typescript": "^5.7.2",
     "vite": "^6.0.7"
   }

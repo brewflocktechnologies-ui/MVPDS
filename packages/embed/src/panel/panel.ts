@@ -9,17 +9,18 @@
  * against `location.ancestorOrigins`, or the referrer in Firefox), over the
  * typed protocol. Served with a strict CSP: no inline scripts or styles.
  *
- * The conversation is local until the chat backend lands (Phase 3); the
- * composer is enabled once the loader hands over a session token (stub auth).
+ * The conversation is local until the chat backend lands; the composer is
+ * enabled only while the session is authenticated (`./session`). Signed out,
+ * the panel says "Sign-in required".
  */
 import '@ds/lit/define';
 import type { DsChatComposer } from '@ds/lit';
 import { applySelection } from '@ds/engine';
 import { html, nothing, render } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { cdnBase, readPanelParams, tokensUrl, type PanelParams } from '../config';
+import { cdnBase, readPanelParams, sessionUrl, tokensUrl, type PanelParams } from '../config';
 import { envelope, listen, parseLoaderMessage, type LoaderMessage, type PanelMessage } from '../protocol';
-import { acceptSessionToken } from './session';
+import { PanelSession, type AuthState } from './session';
 import './panel.css';
 
 interface ChatMessage {
@@ -29,12 +30,17 @@ interface ChatMessage {
   text: string;
 }
 
-// Placeholder conversation content until the chat backend (Phase 3).
+// Placeholder conversation content until the chat backend lands.
 const AGENT = 'Support';
 const state = {
   messages: [{ id: 0, sender: 'other', author: AGENT, text: 'Hi! How can we help you today?' }] as ChatMessage[],
   replies: ['Track my order', 'Talk to a person'],
-  token: undefined as string | undefined,
+};
+
+const STATUS_TEXT: Record<AuthState['status'], string> = {
+  connecting: 'Connecting…',
+  authenticated: '',
+  unauthenticated: 'Sign-in required',
 };
 
 function post(params: PanelParams, message: PanelMessage): void {
@@ -57,37 +63,6 @@ function loadTokens(params: PanelParams): Promise<void> {
 }
 
 function start(params: PanelParams): void {
-  let nextId = 1;
-  const send = (text: string) => {
-    if (!state.token) return;
-    state.messages = [...state.messages, { id: nextId++, sender: 'own', author: 'You', text }];
-    state.replies = [];
-    update();
-  };
-
-  const update = () =>
-    render(
-      html`<main class="panel">
-        <ds-chat-header heading="Chat" @ds-close=${() => post(params, { type: 'close' })}></ds-chat-header>
-        <ds-message-list class="messages" label="Conversation">
-          ${repeat(
-            state.messages,
-            (m) => m.id,
-            (m) => html`<ds-message-bubble sender=${m.sender} author=${m.author}>${m.text}</ds-message-bubble>`,
-          )}
-        </ds-message-list>
-        ${state.replies.length && state.token
-          ? html`<ds-quick-replies class="replies" .replies=${state.replies} @ds-quick-reply=${(e: CustomEvent<{ value: string }>) => send(e.detail.value)}></ds-quick-replies>`
-          : nothing}
-        <ds-chat-composer
-          ?disabled=${!state.token}
-          placeholder=${state.token ? '' : 'Connecting…'}
-          @ds-send=${(e: CustomEvent<{ text: string }>) => send(e.detail.text)}
-        ></ds-chat-composer>
-      </main>`,
-      document.body,
-    );
-
   // Opening moves focus into the panel: to the composer, or (until the session
   // token arrives and enables it) to the conversation, then on to the composer.
   // WebKit ignores programmatic focus inside a cross-origin frame without user
@@ -101,6 +76,52 @@ function start(params: PanelParams): void {
     (composerFocusPending ? document.querySelector<HTMLElement>('ds-message-list')! : composer).focus();
   };
 
+  const session = new PanelSession({
+    endpoint: sessionUrl(cdnBase(location.href)),
+    origin: params.origin,
+    system: params.system,
+    requestToken: (refresh) => post(params, { type: refresh ? 'auth-refresh' : 'token-request' }),
+    onChange: (auth) => {
+      update();
+      if (auth.status === 'authenticated' && composerFocusPending && document.hasFocus()) void moveFocusIn();
+    },
+  });
+  const signedIn = () => session.state.status === 'authenticated';
+
+  let nextId = 1;
+  const send = (text: string) => {
+    if (!signedIn()) return;
+    state.messages = [...state.messages, { id: nextId++, sender: 'own', author: 'You', text }];
+    state.replies = [];
+    update();
+  };
+
+  const update = () => {
+    const status = STATUS_TEXT[session.state.status];
+    render(
+      html`<main class="panel" data-auth=${session.state.status}>
+        <ds-chat-header heading="Chat" @ds-close=${() => post(params, { type: 'close' })}></ds-chat-header>
+        <ds-message-list class="messages" label="Conversation">
+          ${repeat(
+            state.messages,
+            (m) => m.id,
+            (m) => html`<ds-message-bubble sender=${m.sender} author=${m.author}>${m.text}</ds-message-bubble>`,
+          )}
+        </ds-message-list>
+        ${status ? html`<p class="status" role="status">${status}</p>` : nothing}
+        ${state.replies.length && signedIn()
+          ? html`<ds-quick-replies class="replies" .replies=${state.replies} @ds-quick-reply=${(e: CustomEvent<{ value: string }>) => send(e.detail.value)}></ds-quick-replies>`
+          : nothing}
+        <ds-chat-composer
+          ?disabled=${!signedIn()}
+          placeholder=${status}
+          @ds-send=${(e: CustomEvent<{ text: string }>) => send(e.detail.text)}
+        ></ds-chat-composer>
+      </main>`,
+      document.body,
+    );
+  };
+
   listen({ origin: params.origin, source: () => window.parent }, parseLoaderMessage, (message: LoaderMessage) => {
     switch (message.type) {
       case 'open':
@@ -110,10 +131,10 @@ function start(params: PanelParams): void {
         applySelection(document.documentElement, params.system, message.mode);
         break;
       case 'auth':
-        if (!acceptSessionToken(message.token, params.origin)) break;
-        state.token = message.token;
-        update();
-        if (composerFocusPending && document.hasFocus()) void moveFocusIn();
+        void session.accept(message.token);
+        break;
+      case 'auth-unavailable':
+        session.unavailable();
         break;
     }
   });
@@ -125,7 +146,7 @@ function start(params: PanelParams): void {
   update();
   post(params, { type: 'ready' });
   post(params, { type: 'resize', size: 'regular' });
-  post(params, { type: 'token-request' });
+  session.start();
 }
 
 async function main(): Promise<void> {

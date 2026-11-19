@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertTokensShape, cdnBase, panelUrl, pointerUrl, readEmbedConfig, readPanelParams, tokensUrl } from '../src/config';
-import { acceptSessionToken } from '../src/panel/session';
+import { assertTokensShape, cdnBase, panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
 
 const list = (...origins: string[]) => Object.assign([...origins], { contains: (o: string) => origins.includes(o), item: (i: number) => origins[i] ?? null }) as unknown as DOMStringList;
 
@@ -33,6 +32,7 @@ describe('CDN layout', () => {
 
   it('builds pointer, token and panel URLs', () => {
     expect(pointerUrl(base, 'acme').href).toBe('https://cdn.example/ds/acme/current.json');
+    expect(sessionUrl(base).href).toBe('https://cdn.example/api/embed/session');
     expect(tokensUrl(base, 'acme', '1.2.3', 'tokens.json').href).toBe('https://cdn.example/ds/acme/1.2.3/tokens.json');
     expect(() => tokensUrl(base, 'acme', '../x', 'tokens.css')).toThrow();
     const url = panelUrl(base, { system: 'acme', version: '1.2.3', mode: 'dark', dir: 'rtl', origin: 'https://shop.example' });
@@ -97,12 +97,5 @@ describe('tokens.json shape', () => {
     ['an HTML error page', '<html>404</html>'],
   ])('rejects %s with a clear error', (_case, data) => {
     expect(() => assertTokensShape(data, '/ds/acme/1.0.0/tokens.json')).toThrow(/\/ds\/acme\/1\.0\.0\/tokens\.json is not a tokens\.json/);
-  });
-});
-
-describe('session token hook (stub until Phase 3)', () => {
-  it('accepts a non-empty token for the bound origin', () => {
-    expect(acceptSessionToken('stub-session-token', 'https://shop.example')).toBe(true);
-    expect(acceptSessionToken('', 'https://shop.example')).toBe(false);
   });
 });

@@ -1,20 +1,26 @@
 /**
- * "Our origin" (5175): serves the embed build (`packages/embed/dist/embed`) at
- * /embed/ and the design-system CDN (`packages/tokens/dist/ds`) at /ds/, with
- * the production cache policy:
+ * "Our origin" (default 5175): stands in for the platform. It serves
+ *   /embed/   the embed build (`packages/embed/dist/embed`)
+ *   /ds/      the design-system CDN (`packages/tokens/dist/ds`)
+ *   /api/embed/token, /api/embed/session, /.well-known/embed-jwks.json
+ *             the embed auth API (`@ds/embed-auth`)
+ * with the production cache policy:
  *   /ds/<id>/<version>/*   immutable (1 year)
  *   /ds/<id>/current.json  60 s, stale-while-revalidate (the pointer moves on publish / rollback)
  *   /embed/v1/assets/*     immutable (content-hashed)
  *   /embed/v1/loader.js, panel.html   short TTL (stable URLs)
- * Everything is public and CORS-enabled (the loader fetches JSON and imports
- * modules cross-origin). panel.html may only be framed by the allowed host
- * origins (`frame-ancestors`; per-tenant allow-lists come with Phase 3 auth),
- * under a strict CSP: no inline scripts or styles, nothing from other origins.
+ * Static files are public and CORS-enabled (the loader fetches JSON and
+ * imports modules cross-origin); the API sets its own, strict, CORS. The panel
+ * may only be framed by the allowed origins of the tenant that owns the design
+ * system in its URL (`frame-ancestors`, `'none'` for unknown systems), under
+ * a strict CSP: no inline scripts or styles, nothing from other origins.
  */
 import { createReadStream, statSync } from 'node:fs';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, sep } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { EMBED_API_PATHS, type EmbedAuthApi } from '@ds/embed-auth';
 
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -54,35 +60,73 @@ function resolveFile(path: string): string | undefined {
   }
 }
 
-/** The panel's policy: same-origin scripts, styles, images and connections only. */
-export function panelCsp(frameAncestors: string[]): string {
+/** The panel's policy: same-origin scripts, styles, images and connections only; framed only by `frameAncestors`. */
+export function panelCsp(frameAncestors: string): string {
   return [
     "default-src 'none'",
     "script-src 'self'",
     "style-src 'self'",
     "img-src 'self' data:",
     "connect-src 'self'",
-    `frame-ancestors ${frameAncestors.join(' ')}`,
+    `frame-ancestors ${frameAncestors}`,
   ].join('; ');
 }
 
-export function createCdnServer({ frameAncestors }: { frameAncestors: string[] }): Server {
-  return createServer((req, res) => {
-    const path = new URL(req.url ?? '/', 'http://cdn.invalid').pathname;
-    const file = req.method === 'GET' || req.method === 'HEAD' ? resolveFile(path) : undefined;
-    res.setHeader('Access-Control-Allow-Origin', '*');
+/** Node request → Fetch `Request` (the API handlers are framework-neutral). */
+function toRequest(req: IncomingMessage, origin: string): Request {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) headers.append(name, item);
+  }
+  const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+  return new Request(new URL(req.url ?? '/', origin), {
+    method: req.method,
+    headers,
+    body: hasBody ? (Readable.toWeb(req) as ReadableStream<Uint8Array>) : undefined,
+    duplex: 'half',
+  } as RequestInit);
+}
+
+async function send(res: ServerResponse, response: Response): Promise<void> {
+  res.writeHead(response.status, Object.fromEntries(response.headers));
+  res.end(Buffer.from(await response.arrayBuffer()));
+}
+
+function serveFile(req: IncomingMessage, res: ServerResponse, path: string, csp?: string): void {
+  const file = req.method === 'GET' || req.method === 'HEAD' ? resolveFile(path) : undefined;
+  if (!file) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
+    return;
+  }
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
+  res.setHeader('Cache-Control', cachePolicy(path));
+  if (csp) res.setHeader('Content-Security-Policy', csp);
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+  createReadStream(file).pipe(res);
+}
+
+export function createCdnServer({ api, origin }: { api: EmbedAuthApi; origin: string }): Server {
+  const routes: Record<string, (req: IncomingMessage) => Promise<Response>> = {
+    [EMBED_API_PATHS.token]: (req) => api.token(toRequest(req, origin), { address: req.socket.remoteAddress ?? 'unknown' }),
+    [EMBED_API_PATHS.session]: (req) => api.session(toRequest(req, origin)),
+    [EMBED_API_PATHS.jwks]: (req) => api.jwks(toRequest(req, origin)),
+  };
+
+  return createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', origin);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (!file) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
-      return;
+    try {
+      const route = Object.hasOwn(routes, url.pathname) ? routes[url.pathname] : undefined;
+      if (route) await send(res, await route(req));
+      else if (url.pathname.endsWith('/panel.html')) serveFile(req, res, url.pathname, panelCsp(await api.panelFrameAncestors(url.searchParams.get('system'))));
+      else serveFile(req, res, url.pathname);
+    } catch {
+      if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Internal error');
     }
-    res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
-    res.setHeader('Cache-Control', cachePolicy(path));
-    if (path.endsWith('/panel.html')) res.setHeader('Content-Security-Policy', panelCsp(frameAncestors));
-    if (req.method === 'HEAD') {
-      res.end();
-      return;
-    }
-    createReadStream(file).pipe(res);
   });
 }

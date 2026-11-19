@@ -1,0 +1,110 @@
+/**
+ * Tenant embed configuration: which design system a tenant embeds, on which
+ * exact origins, and the secrets its backend authenticates with.
+ *
+ * Secrets are never stored: a tenant key holds the SHA-256 of its secret
+ * (`hashTenantSecret`). Several keys may be active at once, so a tenant can
+ * rotate its secret without downtime.
+ */
+import { isValidOrigin } from '@ds/embed/origin';
+import { assertValidSystemId } from '@ds/tokens';
+
+export interface TenantKey {
+  /** Identifies the key for rotation and audit logs (never the secret). */
+  id: string;
+  /** base64url SHA-256 of the secret. */
+  sha256: string;
+}
+
+export interface EmbedTenant {
+  tenantId: string;
+  /** The design system the tenant's embed renders, e.g. `acme--fluent2`. */
+  systemId: string;
+  /** Exact origins the embed may run on (https, except localhost). Also the panel's `frame-ancestors`. */
+  allowedOrigins: string[];
+  keys: TenantKey[];
+}
+
+export interface EmbedTenantRegistry {
+  byId(tenantId: string): Promise<EmbedTenant | undefined>;
+  /** The tenant whose embed renders this design system (the panel only knows its `system`). */
+  bySystem(systemId: string): Promise<EmbedTenant | undefined>;
+}
+
+const TENANT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const KEY_ID = /^[\w.-]{1,64}$/;
+const SHA256_B64URL = /^[\w-]{43}$/;
+
+const fail = (message: string): never => {
+  throw new Error(`[embed-auth] ${message}`);
+};
+
+function parseTenant(value: unknown, index: number): EmbedTenant {
+  const where = `tenants[${index}]`;
+  if (typeof value !== 'object' || value === null) return fail(`${where} is not an object`);
+  const { tenantId, systemId, allowedOrigins, keys } = value as Record<string, unknown>;
+  if (typeof tenantId !== 'string' || !TENANT_ID.test(tenantId) || tenantId.length > 64) return fail(`${where}.tenantId is invalid`);
+  if (typeof systemId !== 'string') return fail(`${where}.systemId is invalid`);
+  assertValidSystemId(systemId);
+  if (!Array.isArray(allowedOrigins)) return fail(`${where}.allowedOrigins must be an array`);
+  for (const origin of allowedOrigins) {
+    if (!isValidOrigin(origin)) fail(`${where}.allowedOrigins: "${String(origin)}" is not an exact https origin (http only for localhost)`);
+  }
+  if (!Array.isArray(keys)) return fail(`${where}.keys must be an array`);
+  const parsedKeys = keys.map((key, k): TenantKey => {
+    const { id, sha256 } = (key ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || !KEY_ID.test(id)) return fail(`${where}.keys[${k}].id is invalid`);
+    if (typeof sha256 !== 'string' || !SHA256_B64URL.test(sha256)) return fail(`${where}.keys[${k}].sha256 is not a base64url SHA-256`);
+    return { id, sha256 };
+  });
+  return { tenantId, systemId, allowedOrigins: [...new Set(allowedOrigins as string[])], keys: parsedKeys };
+}
+
+/** Validates tenant configuration from JSON (or any untrusted source). Throws on the first problem. */
+export function parseEmbedTenants(value: unknown): EmbedTenant[] {
+  if (!Array.isArray(value)) return fail('tenant configuration must be an array');
+  const tenants = value.map(parseTenant);
+  for (const field of ['tenantId', 'systemId'] as const) {
+    const seen = new Set<string>();
+    for (const tenant of tenants) {
+      if (seen.has(tenant[field])) fail(`duplicate ${field} "${tenant[field]}"`);
+      seen.add(tenant[field]);
+    }
+  }
+  return tenants;
+}
+
+/** Registry over a fixed, validated list (from JSON or code). Production backs the same interface with a database. */
+export class InMemoryEmbedTenantRegistry implements EmbedTenantRegistry {
+  readonly #byId: Map<string, EmbedTenant>;
+  readonly #bySystem: Map<string, EmbedTenant>;
+
+  constructor(tenants: unknown) {
+    const parsed = parseEmbedTenants(tenants);
+    this.#byId = new Map(parsed.map((t) => [t.tenantId, t]));
+    this.#bySystem = new Map(parsed.map((t) => [t.systemId, t]));
+  }
+
+  static fromJson(json: string): InMemoryEmbedTenantRegistry {
+    return new InMemoryEmbedTenantRegistry(JSON.parse(json));
+  }
+
+  async byId(tenantId: string): Promise<EmbedTenant | undefined> {
+    return this.#byId.get(tenantId);
+  }
+
+  async bySystem(systemId: string): Promise<EmbedTenant | undefined> {
+    return this.#bySystem.get(systemId);
+  }
+}
+
+/**
+ * The panel's `frame-ancestors` source list: the tenant's allowed origins, or
+ * `'none'` for an unknown tenant or one with no origins. Origins are checked
+ * again here (any registry implementation may back this), so nothing that
+ * isn't an exact origin can reach the header.
+ */
+export function frameAncestorsFor(tenant: EmbedTenant | undefined): string {
+  const origins = tenant?.allowedOrigins.filter(isValidOrigin) ?? [];
+  return origins.length > 0 ? origins.join(' ') : "'none'";
+}

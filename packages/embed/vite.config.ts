@@ -6,7 +6,6 @@
  */
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
-import { treeshake } from './vite.shared';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
@@ -28,7 +27,6 @@ export default defineConfig({
       },
       // The loader calls the launcher's `mountChatWidget` export.
       preserveEntrySignatures: 'exports-only',
-      treeshake,
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
         chunkFileNames: 'assets/chunk-[hash].js',

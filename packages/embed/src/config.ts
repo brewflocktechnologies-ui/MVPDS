@@ -8,6 +8,7 @@
  *   embed/v1/assets/*-<hash>.js        immutable
  *   ds/<system>/current.json           { "version": … }, short TTL (60 s)
  *   ds/<system>/<version>/tokens.*     immutable
+ *   api/embed/session                  the panel's session check (POST, never cached)
  */
 import {
   assertValidSystemId,
@@ -17,6 +18,7 @@ import {
   type ColorMode,
   type ColorModePreference,
 } from '@ds/tokens';
+import { assertValidOrigin, isSecureOrLocal } from './origin';
 
 export type Direction = 'ltr' | 'rtl';
 
@@ -50,26 +52,6 @@ function readDirection(value: string | null | undefined): Direction | undefined 
   return value;
 }
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-/** `https:`, or `http:` only on a local development host. */
-function isSecureOrLocal(url: URL): boolean {
-  return url.protocol === 'https:' || (url.protocol === 'http:' && LOCAL_HOSTS.has(url.hostname));
-}
-
-/** An https origin (http only for localhost), exactly as `URL#origin` serialises it. */
-export function assertValidOrigin(origin: string): void {
-  let parsed: URL | undefined;
-  try {
-    parsed = new URL(origin);
-  } catch {
-    parsed = undefined;
-  }
-  if (!parsed || parsed.origin !== origin || !isSecureOrLocal(parsed)) {
-    throw new Error(`[ds-chat] invalid origin "${origin}" (https only, except localhost)`);
-  }
-}
-
 /** Reads `data-system`, `data-mode` and `data-dir` from the loader's script element. */
 export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
   const system = dataset.system ?? '';
@@ -86,7 +68,10 @@ export function cdnBase(loaderUrl: string): URL {
   return base;
 }
 
-export const pointerUrl = (base: URL, system: string) => new URL(`ds/${system}/current.json`, base);
+/** The panel's session endpoint, on our origin (the panel's CSP allows `connect-src 'self'` only). */
+export const sessionUrl = (base: URL) => new URL('api/embed/session', base);
+
+export const pointerUrl =(base: URL, system: string) => new URL(`ds/${system}/current.json`, base);
 
 export function tokensUrl(base: URL, system: string, version: string, file: 'tokens.json' | 'tokens.css'): URL {
   assertValidSystemId(system);
@@ -128,8 +113,9 @@ function parentOrigin({ ancestorOrigins, referrer }: PanelContext): string | und
  * Reads and validates the panel's URL parameters. The claimed host origin must
  * match the real parent (`ancestorOrigins`, or the referrer where that is
  * missing). A parent that sends no referrer (`Referrer-Policy: no-referrer`)
- * can't be checked here; `frame-ancestors` still limits who can frame the
- * panel, and Phase 3 binds the session token to the origin.
+ * can't be checked here; `frame-ancestors` still limits the parent to the
+ * tenant's allowed origins, and the session token must be bound to the
+ * claimed origin (`panel/session.ts`).
  */
 export function readPanelParams(context: PanelContext): PanelParams {
   const query = new URLSearchParams(context.search);
@@ -146,7 +132,12 @@ export function readPanelParams(context: PanelContext): PanelParams {
   return { system, version, mode, dir: readDirection(query.get('dir')), origin };
 }
 
-/** Same as `colorModes` in @ds/tokens; local so the loader doesn't pull in the canonical table. */
+/**
+ * Same as `colorModes` in @ds/tokens. Kept local: `canonical.ts` computes
+ * `canonicalTokenNames` with a top-level `.map()`, which Rollup must keep even
+ * with `"sideEffects"` set, so importing `colorModes` adds the whole canonical
+ * table to the loader (1.25 → 2.74 KB gz).
+ */
 const MODES: readonly ColorMode[] = ['light', 'dark'];
 
 export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
