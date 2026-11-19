@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Card, Input } from '@ds/components';
+import { Button, Card, Input } from '@ds/react';
 import { useLabSelection } from '../selection';
 
 type Trend = 'up' | 'down' | 'flat';

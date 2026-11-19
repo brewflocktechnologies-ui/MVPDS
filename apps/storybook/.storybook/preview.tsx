@@ -2,7 +2,7 @@ import type { Preview } from '@storybook/react';
 import { DesignSystemProvider } from '@ds/engine/react';
 import { builtInSystems } from '@ds/tokens/catalog';
 import { colorModeList, fixtureSystemId, presetList, tenantList, type ColorModePreference } from '@ds/tokens';
-import '@ds/components/base.css';
+import '@ds/react/styles.css';
 
 const modeIcons: Record<ColorModePreference, string> = { light: 'sun', dark: 'moon', system: 'browser' };
 

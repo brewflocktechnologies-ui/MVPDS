@@ -1,8 +1,8 @@
 /**
  * Component contract: the public shape of Button, Input and Card that every
  * registered component library must implement, and the canonical tokens each
- * part consumes. Derived from `packages/components/src/*\/*.css` (the
- * reference implementation).
+ * part consumes. Derived from the original `@ds/components` CSS (the first
+ * reference implementation, now `@ds/react`).
  *
  * Tests check that every listed token exists in the canonical list and that
  * each library's styles for the component reference every listed token.

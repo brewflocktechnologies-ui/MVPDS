@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Card, Input } from '@ds/components';
+import { Button, Card, Input } from '@ds/react';
 import { useDesignSystem } from '@ds/engine/react';
 import { useLabSelection } from '../selection';
 

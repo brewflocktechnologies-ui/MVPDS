@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Card, Input } from '@ds/components';
+import { Card, Input } from '@ds/react';
 import { resolveTokensDetailed, type ResolvedTokenRow } from '@ds/engine';
 import { useDesignSystem } from '@ds/engine/react';
 import { useLabSelection } from '../selection';

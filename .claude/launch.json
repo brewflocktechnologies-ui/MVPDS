@@ -12,6 +12,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["storybook", "--", "--no-open"],
       "port": 6006
+    },
+    {
+      "name": "dashboard",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dashboard"],
+      "port": 3000
     }
   ]
 }

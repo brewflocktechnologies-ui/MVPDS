@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalTokenNames, cssVarName } from '@ds/tokens/canonical';
 import { componentContract, contractComponentNames, contractTokens } from '../src/contract';
-import { componentLibraries } from '../src/libraries';
+import { componentLibraries, type ComponentLibrary } from '../src/libraries';
 import { kindOf, libraryFile, read, stripComments } from './scan';
+import { utilitiesFor } from './tailwind';
 
 describe('component contract', () => {
   it('lists Button, Input and Card', () => {
@@ -33,16 +34,23 @@ describe('component contract', () => {
 
 const cases = componentLibraries.flatMap((lib) => contractComponentNames.map((name) => [lib.id, name, lib] as const));
 
+/**
+ * The CSS a component's styles produce. CSS / css-in-TS libraries: the style
+ * sources themselves. Tailwind libraries: the utilities Tailwind generates for
+ * the classes in those sources, compiled against the library's token theme, so a
+ * token counts only when a class the component actually uses resolves to it.
+ */
+async function componentCss(lib: ComponentLibrary, paths: string[]): Promise<string> {
+  const files = paths.map((path) => libraryFile(lib, path));
+  if (lib.tailwind) return utilitiesFor(lib, files);
+  return files.map((file) => stripComments(read(file), kindOf(file))).join('\n');
+}
+
 describe('libraries implement the contract tokens', () => {
-  it.each(cases)('library "%s": %s styles reference every contract token', (_id, name, lib) => {
+  it.each(cases)('library "%s": %s styles reference every contract token', async (_id, name, lib) => {
     const entry = lib.components[name];
     expect(entry.styles.length, `${name} lists no style files`).toBeGreaterThan(0);
-    const styles = entry.styles
-      .map((path) => {
-        const file = libraryFile(lib, path);
-        return stripComments(read(file), kindOf(file));
-      })
-      .join('\n');
+    const styles = await componentCss(lib, entry.styles);
     expect(styles, `${name} style files are empty or missing`).not.toBe('');
     const missing = contractTokens(name).filter((token) => {
       const v = cssVarName(token).replace(/[-.]/g, (c) => `\\${c}`);

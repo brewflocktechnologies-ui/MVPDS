@@ -1,0 +1,50 @@
+import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
+import { documentAttributes, systemModeScript, tokensStylesheetHref } from '@ds/engine/next';
+import { currentVersion } from '../server/design-systems';
+import { requestModePreference, requestTenant } from '../server/request';
+import { ColorModeProvider } from './color-mode';
+import { NavLink } from './nav-link';
+import './globals.css';
+
+export const metadata: Metadata = {
+  title: 'Canonical DS Dashboard',
+  description: 'Product dashboard themed by the tenant design system.',
+};
+
+/**
+ * First paint is already themed: the server renders the tenant's design system
+ * and the cookie's mode on <html>, links that version's tokens.css (both modes),
+ * and for `system` an inline script resolves the OS scheme before paint.
+ * Reading headers and cookies makes every route dynamic (Cache Components off).
+ */
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const [tenant, preference] = await Promise.all([requestTenant(), requestModePreference()]);
+  const version = await currentVersion(tenant.systemId);
+
+  return (
+    <html lang="en" {...documentAttributes(tenant.systemId, preference)} suppressHydrationWarning>
+      <head>
+        <link rel="stylesheet" href={tokensStylesheetHref('/ds', tenant.systemId, version)} />
+        <script dangerouslySetInnerHTML={{ __html: systemModeScript() }} />
+      </head>
+      <body>
+        <ColorModeProvider systemId={tenant.systemId} initialPreference={preference}>
+          <header className="sticky top-0 z-10 flex items-center gap-xxl border-b-thin border-stroke-2 bg-surface-raised px-xxl py-s shadow-2">
+            <div className="flex flex-col">
+              <span className="text-400 font-semibold" data-testid="tenant-name">
+                {tenant.name}
+              </span>
+              <span className="text-200 text-foreground-3">Dashboard</span>
+            </div>
+            <nav aria-label="Main" className="flex items-center gap-xs">
+              <NavLink href="/">Overview</NavLink>
+              <NavLink href="/settings">Settings</NavLink>
+            </nav>
+          </header>
+          <main className="mx-auto flex max-w-300 flex-col gap-xxl px-xxl py-xxxl">{children}</main>
+        </ColorModeProvider>
+      </body>
+    </html>
+  );
+}

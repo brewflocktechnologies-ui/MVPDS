@@ -1,4 +1,4 @@
-import { Button } from '@ds/components';
+import { Button } from '@ds/react';
 import { useDesignSystem } from '@ds/engine/react';
 import { useLabSelection } from '../selection';
 

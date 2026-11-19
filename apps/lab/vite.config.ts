@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { colorModeInitScript } from '@ds/engine/init-script';
@@ -27,7 +28,7 @@ function builtInSystemIds(): string[] {
 }
 
 export default defineConfig({
-  plugins: [colorModeInit('mvpds'), react()],
+  plugins: [colorModeInit('mvpds'), react(), tailwindcss()],
   server: { port: 5173, strictPort: true },
   preview: { port: 5173, strictPort: true },
 });

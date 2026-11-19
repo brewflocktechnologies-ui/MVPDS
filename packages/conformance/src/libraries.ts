@@ -23,6 +23,18 @@ export interface ComponentEntry {
   styles: string[];
 }
 
+/**
+ * A library styled with Tailwind utilities. Its component `styles` are the
+ * sources holding the class names; the contract test compiles those classes
+ * against `stylesheet` and checks the generated utilities.
+ */
+export interface TailwindStyling {
+  /** Tailwind entry stylesheet (`@import "tailwindcss"` + token theme), relative to `root`. */
+  stylesheet: string;
+  /** shadcn compatibility bridge (shadcn variable → canonical token), relative to `root`. */
+  bridge?: string;
+}
+
 export interface ComponentLibrary {
   /** Short id used in test names. */
   id: string;
@@ -30,18 +42,21 @@ export interface ComponentLibrary {
   packageName: string;
   /** Source root, repo-relative. Every hygiene scan runs over this directory. */
   root: string;
+  /** Present when components are styled with Tailwind utilities instead of CSS files. */
+  tailwind?: TailwindStyling;
   components: Record<ContractComponentName, ComponentEntry>;
 }
 
 export const componentLibraries: ComponentLibrary[] = [
   {
     id: 'react',
-    packageName: '@ds/components',
-    root: 'packages/components/src',
+    packageName: '@ds/react',
+    root: 'packages/react/src',
+    tailwind: { stylesheet: 'styles.css', bridge: 'bridge.css' },
     components: {
-      Button: { source: 'Button/Button.tsx', styles: ['Button/Button.css'] },
-      Input: { source: 'Input/Input.tsx', styles: ['Input/Input.css'] },
-      Card: { source: 'Card/Card.tsx', styles: ['Card/Card.css'] },
+      Button: { source: 'components/ui/button.tsx', styles: ['components/ui/button.tsx'] },
+      Input: { source: 'components/ui/input.tsx', styles: ['components/ui/input.tsx'] },
+      Card: { source: 'components/ui/card.tsx', styles: ['components/ui/card.tsx'] },
     },
   },
 ];
