@@ -1,16 +1,31 @@
-/** WCAG 2.x contrast helpers, used by tests and the Token Inspector. */
+/** WCAG 2.x contrast helpers and the contrast gate, shared by tests, the token compiler and the lab. */
+import type { CanonicalTokenName, ColorMode } from './canonical';
+import type { DesignSystem } from './system';
 
 function channel(c: number): number {
   const s = c / 255;
   return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
 
+/**
+ * Parses an opaque sRGB hex colour (#RGB or #RRGGBB) into 0–255 channels.
+ * Contrast is only defined for opaque sRGB, so anything else (alpha, oklch(),
+ * named colours) fails with a message saying what to do: normalise it first,
+ * as the token compiler does at import.
+ */
+export function parseOpaqueHex(hex: string): [number, number, number] {
+  let h = hex.trim().replace(/^#/, '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) {
+    const why = /^[0-9a-fA-F]{4}$|^[0-9a-fA-F]{8}$/.test(h) ? 'it has an alpha channel' : 'it is not a hex colour';
+    throw new Error(`contrast needs an opaque sRGB hex colour (#RGB or #RRGGBB), got "${hex}": ${why}. Normalise it first.`);
+  }
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+}
+
 /** Relative luminance of a #RGB / #RRGGBB colour. */
 export function luminance(hex: string): number {
-  let h = hex.trim().replace('#', '');
-  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  if (!/^[0-9a-fA-F]{6}$/.test(h)) throw new Error(`luminance expects a hex colour, got "${hex}"`);
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r, g, b] = parseOpaqueHex(hex);
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
@@ -20,18 +35,90 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/**
- * Text/background pairs the components actually render, with the minimum
- * WCAG AA ratio each must meet (4.5 for text, 3 for UI strokes/indicators).
- */
-export const contrastPairs = [
+export interface ContrastPair {
+  fg: CanonicalTokenName;
+  bg: CanonicalTokenName;
+  /** WCAG AA minimum: 4.5 for text, 3 for UI strokes and indicators. */
+  min: number;
+}
+
+/** Foreground/background pairs the components actually render, with the minimum ratio each must meet. */
+export const contrastPairs: readonly ContrastPair[] = [
   { fg: 'color.foreground.1', bg: 'color.surface.canvas', min: 4.5 },
   { fg: 'color.foreground.1', bg: 'color.surface.card', min: 4.5 },
   { fg: 'color.foreground.2', bg: 'color.surface.card', min: 4.5 },
+  { fg: 'color.foreground.2', bg: 'color.surface.canvas', min: 4.5 },
   { fg: 'color.foreground.1', bg: 'color.background.1', min: 4.5 },
   { fg: 'color.foreground.on-brand', bg: 'color.brand.background', min: 4.5 },
+  { fg: 'color.foreground.on-brand', bg: 'color.brand.background-hover', min: 4.5 },
+  { fg: 'color.foreground.on-brand', bg: 'color.brand.background-pressed', min: 4.5 },
   { fg: 'color.brand.foreground', bg: 'color.surface.card', min: 4.5 },
   { fg: 'color.status.danger.foreground', bg: 'color.surface.card', min: 4.5 },
+  { fg: 'color.status.danger.foreground', bg: 'color.status.danger.background', min: 4.5 },
+  { fg: 'color.status.success.foreground', bg: 'color.surface.card', min: 4.5 },
+  { fg: 'color.status.warning.foreground', bg: 'color.surface.card', min: 4.5 },
   { fg: 'color.brand.stroke', bg: 'color.background.1', min: 3 },
+  { fg: 'color.stroke.accessible', bg: 'color.surface.card', min: 3 },
   { fg: 'color.focus.stroke-outer', bg: 'color.surface.canvas', min: 3 },
-] as const;
+];
+
+/**
+ * A known shortfall inherited verbatim from a vendor's official palette. We keep
+ * vendor fidelity rather than silently altering values; each entry is a documented,
+ * reviewable exception with its measured ratio.
+ */
+export interface VendorContrastException extends ContrastPair {
+  preset: string;
+  mode: ColorMode;
+  /** Measured ratio. A value that regresses below it still fails. */
+  ratio: number;
+  reason: string;
+}
+
+export const vendorContrastExceptions: readonly VendorContrastException[] = [
+  // Fluent 2 webDarkTheme: colorStatusDangerForeground1 (cranberry tint30 #DC626D)
+  // on colorNeutralBackground1 (#292929) measures 4.16:1 in Fluent itself.
+  {
+    preset: 'fluent2',
+    mode: 'dark',
+    fg: 'color.status.danger.foreground',
+    bg: 'color.surface.card',
+    min: 4.5,
+    ratio: 4.16,
+    reason: 'Fluent 2 official dark palette',
+  },
+];
+
+export interface ContrastResult extends ContrastPair {
+  mode: ColorMode;
+  ratio: number;
+  pass: boolean;
+  /** Set when the pair only passes through a vendor exception. */
+  exception?: VendorContrastException;
+}
+
+/**
+ * The vendor exception covering a failing pair, if any. Exceptions apply only to
+ * values from an UNMODIFIED preset: the preset itself, or a system extending it
+ * where both tokens still have origin `base`. Any regression below the documented
+ * ratio still fails.
+ */
+function coveringException(system: DesignSystem, mode: ColorMode, pair: ContrastPair, ratio: number) {
+  const { id, extends: base, origins } = system.manifest;
+  const preset = base ?? id;
+  const unmodified = !base || [pair.fg, pair.bg].every((n) => origins[mode][n] === 'base');
+  if (!unmodified) return undefined;
+  return vendorContrastExceptions.find(
+    (e) => e.preset === preset && e.mode === mode && e.fg === pair.fg && e.bg === pair.bg && ratio >= e.ratio - 0.01,
+  );
+}
+
+/** Evaluates every contrast pair of one mode of a design system. */
+export function evaluateContrast(system: DesignSystem, mode: ColorMode): ContrastResult[] {
+  const tokens = system.tokens[mode];
+  return contrastPairs.map((pair) => {
+    const ratio = contrastRatio(tokens[pair.fg], tokens[pair.bg]);
+    const exception = ratio < pair.min ? coveringException(system, mode, pair, ratio) : undefined;
+    return { ...pair, mode, ratio, pass: ratio >= pair.min || exception !== undefined, ...(exception ? { exception } : {}) };
+  });
+}

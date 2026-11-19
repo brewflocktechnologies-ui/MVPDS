@@ -357,7 +357,7 @@ test('token inspector shows contrast checks for the current mode', async ({ page
   const darkRatios = await page.locator('[data-testid^="contrast-ratio-"]').allTextContents();
   expect(darkRatios).not.toEqual(lightRatios);
   // Known vendor shortfall: Fluent 2 dark danger text on card is below 4.5:1, shown honestly.
-  const danger = rows.filter({ hasText: 'color.status.danger.foreground' });
+  const danger = rows.filter({ hasText: 'color.status.danger.foreground' }).filter({ hasText: 'color.surface.card' });
   await expect(danger).toHaveAttribute('data-pass', 'false');
   await expect(danger).toContainText('Fail');
 });

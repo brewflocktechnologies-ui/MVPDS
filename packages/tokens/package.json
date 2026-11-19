@@ -8,7 +8,10 @@
     ".": "./src/index.ts",
     "./canonical": "./src/canonical.ts",
     "./catalog": "./src/catalog.ts",
+    "./adapters": "./src/adapters/index.ts",
+    "./compile": "./src/compile.ts",
     "./store": "./src/store-fs.ts",
+    "./sources/*": "./sources/*",
     "./ds/*": "./dist/ds/*",
     "./systems.json": "./dist/systems.json",
     "./css/*": "./dist/css/*"
@@ -18,9 +21,11 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },
+  "dependencies": {
+    "style-dictionary": "^5.8.0"
+  },
   "devDependencies": {
     "@types/node": "^22.10.2",
-    "style-dictionary": "^5.8.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^3.0.5"

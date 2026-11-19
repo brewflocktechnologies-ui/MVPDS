@@ -4,8 +4,8 @@
     "$type": "color",
     "brand": {
       "background": { "$value": "#047857" },
-      "background-hover": { "$value": "#059669" },
-      "background-pressed": { "$value": "#065F46" },
+      "background-hover": { "$value": "#065F46" },
+      "background-pressed": { "$value": "#064E3B" },
       "foreground": { "$value": "#34D399" },
       "stroke": { "$value": "#34D399" }
     },
