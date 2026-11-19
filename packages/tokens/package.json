@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": ["**/*.css"],
   "description": "Canonical semantic layer, external-theme adapters and Style Dictionary pipeline.",
   "exports": {
     ".": "./src/index.ts",
