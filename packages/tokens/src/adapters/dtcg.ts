@@ -21,6 +21,22 @@ export function flattenDtcg(tree: DtcgTree, prefix: string[] = []): Record<strin
   return out;
 }
 
+/**
+ * Deep-merges DTCG trees (later wins). Used to layer a mode file (light/dark)
+ * over a theme's mode-independent base file before running its adapter.
+ */
+export function mergeDtcg(...trees: DtcgTree[]): DtcgTree {
+  const out: DtcgTree = {};
+  for (const tree of trees) {
+    for (const [key, node] of Object.entries(tree)) {
+      const prev = out[key];
+      const isGroup = (n: unknown): n is DtcgTree => typeof n === 'object' && n !== null && !('$value' in n);
+      out[key] = isGroup(prev) && isGroup(node) ? mergeDtcg(prev, node) : node;
+    }
+  }
+  return out;
+}
+
 /** Builds a DTCG tree from a flat canonical map, typed from the canonical schema. */
 export function canonicalToDtcg(map: Partial<CanonicalTokenMap>): DtcgTree {
   const typeOf = new Map(canonicalTokens.map((d) => [d.name, d]));

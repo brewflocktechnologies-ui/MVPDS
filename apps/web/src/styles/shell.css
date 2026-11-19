@@ -129,6 +129,10 @@
   letter-spacing: 0.04em;
 }
 
+.segmented__resolved {
+  font-weight: var(--ds-font-weight-regular);
+}
+
 .app-main {
   flex: 1;
 }

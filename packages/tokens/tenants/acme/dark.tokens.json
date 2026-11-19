@@ -1,0 +1,19 @@
+{
+  "$description": "Acme Corp tenant, dark mode: fill stays white-text safe; brand text/strokes lighten for dark surfaces.",
+  "color": {
+    "$type": "color",
+    "brand": {
+      "background": { "$value": "#C2410C" },
+      "background-hover": { "$value": "#9A3412" },
+      "background-pressed": { "$value": "#7C2D12" },
+      "foreground": { "$value": "#FB923C" },
+      "stroke": { "$value": "#FB923C" }
+    },
+    "foreground": {
+      "on-brand": { "$value": "#FFFFFF" }
+    },
+    "focus": {
+      "stroke-outer": { "$value": "#FB923C" }
+    }
+  }
+}

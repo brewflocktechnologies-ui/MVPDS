@@ -3,7 +3,8 @@ import { Button, Card, Input } from '@ds/components';
 import { useDesignSystem } from '@ds/engine';
 
 export function SettingsPage() {
-  const { theme, tenant, themes, tenants, setTheme, setTenant } = useDesignSystem();
+  const { theme, tenant, mode, modePreference, themes, tenants, modes, setTheme, setTenant, setModePreference } =
+    useDesignSystem();
   const [saved, setSaved] = useState(false);
 
   return (
@@ -86,6 +87,30 @@ export function SettingsPage() {
                   <span className="option__text">
                     <span className="option__label">{t.name}</span>
                     <span className="option__description">{t.tagline}</span>
+                  </span>
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="option-group">
+            <legend className="option-group__legend">Colour mode</legend>
+            <div className="option-list">
+              {modes.map((m) => (
+                <Button
+                  key={m.id}
+                  variant={m.id === modePreference ? 'primary' : 'secondary'}
+                  aria-pressed={m.id === modePreference}
+                  data-testid={`settings-mode-${m.id}`}
+                  className="option"
+                  fullWidth
+                  onClick={() => setModePreference(m.id)}
+                >
+                  <span className="option__text">
+                    <span className="option__label">{m.label}</span>
+                    <span className="option__description">
+                      {m.description}
+                      {m.id === 'system' ? ` Currently ${mode}.` : null}
+                    </span>
                   </span>
                 </Button>
               ))}

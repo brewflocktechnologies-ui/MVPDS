@@ -1,64 +1,88 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { DesignSystemProvider } from '@ds/engine';
-import { themeList, type TenantId } from '@ds/tokens';
+import { colorModes, themeList, type ColorMode, type ColorModePreference, type TenantId, type ThemeMeta } from '@ds/tokens';
 import { Button } from './Button/Button';
 import { Card } from './Card/Card';
 import { Input } from './Input/Input';
+
+function Specimen({ theme, mode }: { theme: ThemeMeta; mode?: ColorMode }) {
+  return (
+    <section
+      aria-label={mode ? `${theme.label} ${mode}` : theme.label}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 'var(--ds-spacing-l)',
+        padding: 'var(--ds-spacing-xxl)',
+        height: '100%',
+      }}
+    >
+      <header>
+        <h2>
+          {theme.label}
+          {mode ? ` · ${mode === 'light' ? 'Light' : 'Dark'}` : ''}
+        </h2>
+        <p style={{ margin: 0, color: 'var(--ds-color-foreground-3)', fontSize: 'var(--ds-font-size-200)' }}>
+          {theme.description}
+        </p>
+      </header>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--ds-spacing-s)' }}>
+        <Button variant="primary">Primary</Button>
+        <Button>Secondary</Button>
+        <Button variant="subtle">Subtle</Button>
+        <Button disabled>Disabled</Button>
+      </div>
+      <Input label="Project name" placeholder="Apollo" hint="Visible to your whole workspace." />
+      <Input label="Budget" defaultValue="abc" error="Enter a number." />
+      <Card
+        title="Quarterly summary"
+        subtitle="Updated 5 minutes ago"
+        actions={
+          <Button size="small" variant="subtle">
+            Share
+          </Button>
+        }
+        footer={<Button variant="primary">Open</Button>}
+      >
+        Active users grew 18% while churn held steady.
+      </Card>
+    </section>
+  );
+}
+
+const grid = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(auto-fit, minmax(calc(var(--ds-spacing-xxxl) * 9), 1fr))',
+  minHeight: '100vh',
+} as const;
 
 /**
  * The same three component implementations rendered under each theme at once.
  * Each column is its own local provider; only the canonical `--ds-*` values differ.
  */
-function ThemesSideBySide({ tenant }: { tenant: TenantId }) {
+function ThemesSideBySide({ tenant, mode }: { tenant: TenantId; mode: ColorModePreference }) {
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(calc(var(--ds-spacing-xxxl) * 9), 1fr))',
-        minHeight: '100vh',
-      }}
-    >
+    <div style={grid}>
       {themeList.map((theme) => (
-        <DesignSystemProvider key={theme.id} scope="local" theme={theme.id} tenant={tenant}>
-          <section
-            aria-label={theme.label}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--ds-spacing-l)',
-              padding: 'var(--ds-spacing-xxl)',
-              height: '100%',
-            }}
-          >
-            <header>
-              <h2>{theme.label}</h2>
-              <p style={{ margin: 0, color: 'var(--ds-color-foreground-3)', fontSize: 'var(--ds-font-size-200)' }}>
-                {theme.description}
-              </p>
-            </header>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--ds-spacing-s)' }}>
-              <Button variant="primary">Primary</Button>
-              <Button>Secondary</Button>
-              <Button variant="subtle">Subtle</Button>
-              <Button disabled>Disabled</Button>
-            </div>
-            <Input label="Project name" placeholder="Apollo" hint="Visible to your whole workspace." />
-            <Input label="Budget" defaultValue="abc" error="Enter a number." />
-            <Card
-              title="Quarterly summary"
-              subtitle="Updated 5 minutes ago"
-              actions={
-                <Button size="small" variant="subtle">
-                  Share
-                </Button>
-              }
-              footer={<Button variant="primary">Open</Button>}
-            >
-              Active users grew 18% while churn held steady.
-            </Card>
-          </section>
+        <DesignSystemProvider key={theme.id} scope="local" theme={theme.id} tenant={tenant} mode={mode}>
+          <Specimen theme={theme} />
         </DesignSystemProvider>
       ))}
+    </div>
+  );
+}
+
+/** Every theme in both colour modes: 3 × 2 local providers. */
+function LightAndDark({ tenant }: { tenant: TenantId }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
+      {themeList.flatMap((theme) =>
+        colorModes.map((mode) => (
+          <DesignSystemProvider key={`${theme.id}-${mode}`} scope="local" theme={theme.id} tenant={tenant} mode={mode}>
+            <Specimen theme={theme} mode={mode} />
+          </DesignSystemProvider>
+        )),
+      )}
     </div>
   );
 }
@@ -74,8 +98,19 @@ type Story = StoryObj<typeof meta>;
 
 export const ThemesSideBySideStory: Story = {
   name: 'Themes side by side',
-  args: { tenant: 'platform' },
+  args: { tenant: 'platform', mode: 'light' },
   render: (args, context) => (
-    <ThemesSideBySide tenant={((context.globals.tenant as TenantId | undefined) ?? args.tenant) as TenantId} />
+    <ThemesSideBySide
+      tenant={((context.globals.tenant as TenantId | undefined) ?? args.tenant) as TenantId}
+      mode={((context.globals.mode as ColorModePreference | undefined) ?? args.mode) as ColorModePreference}
+    />
+  ),
+};
+
+export const LightAndDarkStory: Story = {
+  name: 'Light and dark',
+  args: { tenant: 'platform', mode: 'light' },
+  render: (args, context) => (
+    <LightAndDark tenant={((context.globals.tenant as TenantId | undefined) ?? args.tenant) as TenantId} />
   ),
 };

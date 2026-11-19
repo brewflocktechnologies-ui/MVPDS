@@ -1,0 +1,87 @@
+{
+  "$description": "Material Design 3 baseline LIGHT scheme (md.sys.color) plus custom colours.",
+  "md": {
+    "sys": {
+      "color": {
+        "$type": "color",
+        "primary": {
+          "$value": "#6750A4"
+        },
+        "on-primary": {
+          "$value": "#FFFFFF"
+        },
+        "primary-container": {
+          "$value": "#EADDFF"
+        },
+        "on-primary-container": {
+          "$value": "#4F378B"
+        },
+        "secondary": {
+          "$value": "#625B71"
+        },
+        "on-secondary": {
+          "$value": "#FFFFFF"
+        },
+        "surface": {
+          "$value": "#FEF7FF"
+        },
+        "surface-container-lowest": {
+          "$value": "#FFFFFF"
+        },
+        "surface-container-low": {
+          "$value": "#F7F2FA"
+        },
+        "surface-container": {
+          "$value": "#F3EDF7"
+        },
+        "surface-container-high": {
+          "$value": "#ECE6F0"
+        },
+        "surface-container-highest": {
+          "$value": "#E6E0E9"
+        },
+        "on-surface": {
+          "$value": "#1D1B20"
+        },
+        "on-surface-variant": {
+          "$value": "#49454F"
+        },
+        "outline": {
+          "$value": "#79747E"
+        },
+        "outline-variant": {
+          "$value": "#CAC4D0"
+        },
+        "error": {
+          "$value": "#B3261E"
+        },
+        "on-error": {
+          "$value": "#FFFFFF"
+        },
+        "error-container": {
+          "$value": "#F9DEDC"
+        },
+        "on-error-container": {
+          "$value": "#8C1D18"
+        }
+      }
+    },
+    "ext": {
+      "color": {
+        "$type": "color",
+        "success": {
+          "$value": "#2E6B30"
+        },
+        "success-container": {
+          "$value": "#C8F0C2"
+        },
+        "warning": {
+          "$value": "#7D5700"
+        },
+        "warning-container": {
+          "$value": "#FFDEA6"
+        }
+      }
+    }
+  }
+}

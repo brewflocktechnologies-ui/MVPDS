@@ -247,11 +247,13 @@ p {
   color: var(--ds-color-foreground-1);
 }
 
+/* Track uses the control-border stroke: background-3 sits within a few percent of
+   the card surface (nearly invisible, especially in dark mode). */
 .meter {
   display: block;
   height: 8px;
   border-radius: var(--ds-radius-circular);
-  background: var(--ds-color-background-3);
+  background: var(--ds-color-stroke-1);
   overflow: hidden;
   margin-bottom: var(--ds-spacing-s);
 }
@@ -342,7 +344,7 @@ p {
   font-size: var(--ds-font-size-200);
   line-height: var(--ds-line-height-200);
   font-weight: var(--ds-font-weight-regular);
-  opacity: 0.85;
+  /* No opacity fade: it erodes contrast, worst on dark/brand fills. Inherits the button's text colour. */
   white-space: normal;
 }
 
@@ -350,7 +352,7 @@ p {
 
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--ds-spacing-l);
 }
 
@@ -424,6 +426,12 @@ p {
   font-size: var(--ds-font-size-200);
   color: var(--ds-color-foreground-2);
   word-break: break-all;
+}
+
+.contrast-ratio {
+  font-family: var(--ds-font-family-monospace);
+  font-weight: var(--ds-font-weight-semibold);
+  color: var(--ds-color-foreground-1);
 }
 
 .swatch {

@@ -1,5 +1,5 @@
 {
-  "$description": "Globex tenant: partial canonical overrides layered over whichever theme is active.",
+  "$description": "Globex tenant, light mode: partial canonical overrides layered over the active theme.",
   "color": {
     "$type": "color",
     "brand": {
@@ -8,6 +8,9 @@
       "background-pressed": { "$value": "#701A75" },
       "foreground": { "$value": "#A21CAF" },
       "stroke": { "$value": "#A21CAF" }
+    },
+    "foreground": {
+      "on-brand": { "$value": "#FFFFFF" }
     },
     "focus": {
       "stroke-outer": { "$value": "#C026D3" }

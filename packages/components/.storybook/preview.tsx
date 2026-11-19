@@ -1,6 +1,6 @@
 import type { Preview } from '@storybook/react';
 import { DesignSystemProvider } from '@ds/engine';
-import type { TenantId, ThemeId } from '@ds/tokens';
+import type { ColorModePreference, TenantId, ThemeId } from '@ds/tokens';
 import '../src/styles/base.css';
 
 const preview: Preview = {
@@ -31,10 +31,24 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    mode: {
+      description: 'Colour mode (each theme and tenant defines light and dark values)',
+      toolbar: {
+        title: 'Mode',
+        icon: 'mirror',
+        items: [
+          { value: 'light', title: 'Light', icon: 'sun' },
+          { value: 'dark', title: 'Dark', icon: 'moon' },
+          { value: 'system', title: 'System', icon: 'browser' },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
   initialGlobals: {
     theme: 'default',
     tenant: 'platform',
+    mode: 'light',
   },
   parameters: {
     layout: 'fullscreen',
@@ -45,8 +59,9 @@ const preview: Preview = {
       if (context.parameters.skipProvider) return <Story />;
       const theme = (context.globals.theme ?? 'default') as ThemeId;
       const tenant = (context.globals.tenant ?? 'platform') as TenantId;
+      const mode = (context.globals.mode ?? 'light') as ColorModePreference;
       return (
-        <DesignSystemProvider scope="local" theme={theme} tenant={tenant}>
+        <DesignSystemProvider scope="local" theme={theme} tenant={tenant} mode={mode}>
           <div style={{ padding: 'var(--ds-spacing-xxl)', minHeight: '100vh' }}>
             <Story />
           </div>

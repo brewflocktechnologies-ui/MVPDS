@@ -1,0 +1,149 @@
+{
+  "$description": "Fluent 2: mode-independent global tokens (type, spacing, radius, stroke widths).",
+  "fluent": {
+    "stroke": {
+      "$type": "dimension",
+      "strokeWidthThin": {
+        "$value": "1px"
+      },
+      "strokeWidthThick": {
+        "$value": "2px"
+      }
+    },
+    "typography": {
+      "fontFamilyBase": {
+        "$type": "fontFamily",
+        "$value": "'Segoe UI', 'Segoe UI Web (West European)', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', sans-serif"
+      },
+      "fontFamilyMonospace": {
+        "$type": "fontFamily",
+        "$value": "Consolas, 'Courier New', Courier, monospace"
+      },
+      "fontSizeBase100": {
+        "$type": "dimension",
+        "$value": "10px"
+      },
+      "fontSizeBase200": {
+        "$type": "dimension",
+        "$value": "12px"
+      },
+      "fontSizeBase300": {
+        "$type": "dimension",
+        "$value": "14px"
+      },
+      "fontSizeBase400": {
+        "$type": "dimension",
+        "$value": "16px"
+      },
+      "fontSizeBase500": {
+        "$type": "dimension",
+        "$value": "20px"
+      },
+      "fontSizeBase600": {
+        "$type": "dimension",
+        "$value": "24px"
+      },
+      "fontSizeHero700": {
+        "$type": "dimension",
+        "$value": "28px"
+      },
+      "fontWeightRegular": {
+        "$type": "fontWeight",
+        "$value": 400
+      },
+      "fontWeightMedium": {
+        "$type": "fontWeight",
+        "$value": 500
+      },
+      "fontWeightSemibold": {
+        "$type": "fontWeight",
+        "$value": 600
+      },
+      "fontWeightBold": {
+        "$type": "fontWeight",
+        "$value": 700
+      },
+      "lineHeightBase200": {
+        "$type": "dimension",
+        "$value": "16px"
+      },
+      "lineHeightBase300": {
+        "$type": "dimension",
+        "$value": "20px"
+      },
+      "lineHeightBase400": {
+        "$type": "dimension",
+        "$value": "22px"
+      },
+      "lineHeightBase500": {
+        "$type": "dimension",
+        "$value": "28px"
+      },
+      "lineHeightBase600": {
+        "$type": "dimension",
+        "$value": "32px"
+      }
+    },
+    "spacing": {
+      "$type": "dimension",
+      "spacingHorizontalXXS": {
+        "$value": "2px"
+      },
+      "spacingHorizontalXS": {
+        "$value": "4px"
+      },
+      "spacingHorizontalSNudge": {
+        "$value": "6px"
+      },
+      "spacingHorizontalS": {
+        "$value": "8px"
+      },
+      "spacingHorizontalMNudge": {
+        "$value": "10px"
+      },
+      "spacingHorizontalM": {
+        "$value": "12px"
+      },
+      "spacingHorizontalL": {
+        "$value": "16px"
+      },
+      "spacingHorizontalXL": {
+        "$value": "20px"
+      },
+      "spacingHorizontalXXL": {
+        "$value": "24px"
+      },
+      "spacingHorizontalXXXL": {
+        "$value": "32px"
+      }
+    },
+    "borderRadius": {
+      "$type": "dimension",
+      "borderRadiusNone": {
+        "$value": "0px"
+      },
+      "borderRadiusSmall": {
+        "$value": "2px"
+      },
+      "borderRadiusMedium": {
+        "$value": "4px"
+      },
+      "borderRadiusLarge": {
+        "$value": "6px"
+      },
+      "borderRadiusXLarge": {
+        "$value": "8px"
+      },
+      "borderRadiusCircular": {
+        "$value": "10000px"
+      }
+    },
+    "component": {
+      "$description": "Values from Fluent 2 component specs (Button / Input medium size), not alias tokens.",
+      "$type": "dimension",
+      "controlHeightMedium": {
+        "$value": "32px"
+      }
+    }
+  }
+}

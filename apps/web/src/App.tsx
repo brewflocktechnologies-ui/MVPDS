@@ -1,6 +1,6 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { useDesignSystem } from '@ds/engine';
-import { ThemeSwitcher, TenantSwitcher } from './components/Switchers';
+import { ModeSwitcher, ThemeSwitcher, TenantSwitcher } from './components/Switchers';
 import { DashboardPage } from './pages/Dashboard';
 import { SettingsPage } from './pages/Settings';
 import { TokenInspectorPage } from './pages/TokenInspector';
@@ -46,6 +46,7 @@ export function App() {
         <div className="app-header__switchers">
           <ThemeSwitcher />
           <TenantSwitcher />
+          <ModeSwitcher />
         </div>
       </header>
       <main className="app-main">

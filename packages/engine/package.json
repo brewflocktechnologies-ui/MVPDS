@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Token engine: resolves theme x tenant into canonical CSS variables at runtime.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./init-script": "./src/initScript.ts"
   },
   "scripts": {
     "test": "vitest run",

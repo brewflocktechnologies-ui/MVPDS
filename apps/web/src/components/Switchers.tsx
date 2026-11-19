@@ -46,3 +46,42 @@ export function TenantSwitcher() {
     </div>
   );
 }
+
+/**
+ * Compact segmented colour-mode picker (Light / Dark / System). When System is
+ * selected the resolved mode is shown next to it, and in its title / aria label.
+ */
+export function ModeSwitcher() {
+  const { mode, modePreference, modes, setModePreference } = useDesignSystem();
+  const resolvedLabel = mode === 'dark' ? 'Dark' : 'Light';
+  return (
+    <div className="segmented" role="group" aria-label="Colour mode" data-testid="mode-switcher">
+      <span className="segmented__label">Mode</span>
+      {modes.map((m) => {
+        const pressed = m.id === modePreference;
+        const isSystem = m.id === 'system';
+        const detail = isSystem ? `${m.description} Currently ${resolvedLabel.toLowerCase()}.` : m.description;
+        return (
+          <Button
+            key={m.id}
+            size="small"
+            variant={pressed ? 'primary' : 'subtle'}
+            aria-pressed={pressed}
+            aria-label={isSystem ? `System (currently ${resolvedLabel.toLowerCase()})` : undefined}
+            data-testid={`mode-option-${m.id}`}
+            title={detail}
+            onClick={() => setModePreference(m.id)}
+          >
+            {m.label}
+            {isSystem && pressed ? (
+              <span className="segmented__resolved" data-testid="mode-resolved" aria-hidden="true">
+                {' '}
+                · {resolvedLabel}
+              </span>
+            ) : null}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}

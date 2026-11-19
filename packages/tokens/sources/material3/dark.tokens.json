@@ -1,0 +1,39 @@
+{
+  "$description": "Material Design 3 baseline DARK scheme (md.sys.color) plus custom colours. Elevation shadows are unchanged in dark; M3 conveys depth via surface-container tones.",
+  "md": {
+    "sys": {
+      "color": {
+        "$type": "color",
+        "primary": { "$value": "#D0BCFF" },
+        "on-primary": { "$value": "#381E72" },
+        "primary-container": { "$value": "#4F378B" },
+        "on-primary-container": { "$value": "#EADDFF" },
+        "secondary": { "$value": "#CCC2DC" },
+        "on-secondary": { "$value": "#332D41" },
+        "surface": { "$value": "#141218" },
+        "surface-container-lowest": { "$value": "#0F0D13" },
+        "surface-container-low": { "$value": "#1D1B20" },
+        "surface-container": { "$value": "#211F26" },
+        "surface-container-high": { "$value": "#2B2930" },
+        "surface-container-highest": { "$value": "#36343B" },
+        "on-surface": { "$value": "#E6E0E9" },
+        "on-surface-variant": { "$value": "#CAC4D0" },
+        "outline": { "$value": "#938F99" },
+        "outline-variant": { "$value": "#49454F" },
+        "error": { "$value": "#F2B8B5" },
+        "on-error": { "$value": "#601410" },
+        "error-container": { "$value": "#8C1D18" },
+        "on-error-container": { "$value": "#F9DEDC" }
+      }
+    },
+    "ext": {
+      "color": {
+        "$type": "color",
+        "success": { "$value": "#9CD49A" },
+        "success-container": { "$value": "#0F5223" },
+        "warning": { "$value": "#F8BD49" },
+        "warning-container": { "$value": "#5E4200" }
+      }
+    }
+  }
+}

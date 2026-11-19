@@ -1,5 +1,5 @@
 /**
- * Token Engine: resolves (theme × tenant) into a canonical token map and
+ * Token Engine: resolves (theme × tenant × mode) into a canonical token map and
  * applies it to the DOM as `--ds-*` custom properties. Pure functions here;
  * React bindings live in ./react.tsx.
  */
@@ -9,6 +9,7 @@ import {
   tenantOverrides,
   themeTokens,
   type CanonicalTokenMap,
+  type ColorMode,
   type TenantId,
   type ThemeId,
 } from '@ds/tokens';
@@ -21,19 +22,19 @@ export interface ResolvedToken {
   source: 'theme' | 'tenant';
 }
 
-/** Theme values, with the tenant's partial canonical overrides layered on top. */
-export function resolveTokens(theme: ThemeId, tenant: TenantId): CanonicalTokenMap {
-  const base = themeTokens[theme];
-  if (!base) throw new Error(`Unknown theme "${theme}"`);
-  const overrides = tenantOverrides[tenant];
-  if (!overrides) throw new Error(`Unknown tenant "${tenant}"`);
+/** Theme values for the mode, with the tenant's partial overrides for that mode on top. */
+export function resolveTokens(theme: ThemeId, tenant: TenantId, mode: ColorMode = 'light'): CanonicalTokenMap {
+  const base = themeTokens[theme]?.[mode];
+  if (!base) throw new Error(`Unknown theme/mode "${theme}.${mode}"`);
+  const overrides = tenantOverrides[tenant]?.[mode];
+  if (!overrides) throw new Error(`Unknown tenant/mode "${tenant}.${mode}"`);
   return { ...base, ...overrides } as CanonicalTokenMap;
 }
 
 /** Detailed resolution for the Token Inspector. Ordered by canonical schema. */
-export function resolveTokensDetailed(theme: ThemeId, tenant: TenantId): ResolvedToken[] {
-  const resolved = resolveTokens(theme, tenant);
-  const overrides = tenantOverrides[tenant];
+export function resolveTokensDetailed(theme: ThemeId, tenant: TenantId, mode: ColorMode = 'light'): ResolvedToken[] {
+  const resolved = resolveTokens(theme, tenant, mode);
+  const overrides = tenantOverrides[tenant][mode];
   return canonicalTokenNames.map((name) => ({
     name,
     cssVar: cssVarName(name),

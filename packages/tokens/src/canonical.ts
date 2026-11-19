@@ -150,6 +150,13 @@ export type CanonicalTokenMap = Record<CanonicalTokenName, string>;
 
 export const canonicalTokenNames: CanonicalTokenName[] = canonicalTokens.map((d) => d.name);
 
+/**
+ * Colour modes. Every theme and every tenant supplies a value set per mode;
+ * colour and elevation tokens vary by mode, everything else is shared.
+ */
+export const colorModes = ['light', 'dark'] as const;
+export type ColorMode = (typeof colorModes)[number];
+
 export const canonicalDomains: CanonicalDomain[] = [
   'Brand',
   'Foreground',

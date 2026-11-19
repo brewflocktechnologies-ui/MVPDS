@@ -6,17 +6,23 @@ import { material3Adapter } from './material3';
 
 export type Adapter = (source: DtcgTree) => CanonicalTokenMap;
 
-/** External theme → adapter → canonical. Add Carbon, Primer… here (see ROADMAP.md). */
-export const themeSources: { id: string; source: string; adapter: Adapter }[] = [
-  { id: 'default', source: 'sources/default.tokens.json', adapter: identityAdapter },
-  { id: 'material3', source: 'sources/material3.tokens.json', adapter: material3Adapter },
-  { id: 'fluent2', source: 'sources/fluent2.tokens.json', adapter: fluent2Adapter },
+/**
+ * External theme → adapter → canonical. Each theme directory holds
+ * `base.tokens.json` (mode-independent) plus `light.tokens.json` / `dark.tokens.json`;
+ * the build merges base + mode and runs the adapter once per mode.
+ * Add Carbon, Primer… here (see ROADMAP.md).
+ */
+export const themeSources: { id: string; dir: string; adapter: Adapter }[] = [
+  { id: 'default', dir: 'sources/default', adapter: identityAdapter },
+  { id: 'material3', dir: 'sources/material3', adapter: material3Adapter },
+  { id: 'fluent2', dir: 'sources/fluent2', adapter: fluent2Adapter },
 ];
 
-export const tenantSources: { id: string; source: string }[] = [
-  { id: 'platform', source: 'tenants/platform.tokens.json' },
-  { id: 'acme', source: 'tenants/acme.tokens.json' },
-  { id: 'globex', source: 'tenants/globex.tokens.json' },
+/** Each tenant directory holds partial canonical overrides per mode: `light.tokens.json`, `dark.tokens.json`. */
+export const tenantSources: { id: string; dir: string }[] = [
+  { id: 'platform', dir: 'tenants/platform' },
+  { id: 'acme', dir: 'tenants/acme' },
+  { id: 'globex', dir: 'tenants/globex' },
 ];
 
 export { fluent2Adapter, identityAdapter, material3Adapter };

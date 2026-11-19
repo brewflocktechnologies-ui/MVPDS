@@ -1,19 +1,21 @@
 /**
- * Token pipeline:
- *   sources/<theme>.tokens.json (vendor vocabulary, DTCG)
- *     → adapter → build/canonical/<theme>.tokens.json (canonical DTCG, validated)
- *     → Style Dictionary → dist/css/<theme>.css + dist/json/themes/<theme>.json
- *   tenants/<tenant>.tokens.json (partial canonical DTCG)
- *     → Style Dictionary → dist/css/tenant-<tenant>.css + dist/json/tenants/<tenant>.json
+ * Token pipeline, run once per colour mode (light, dark):
+ *   sources/<theme>/base.tokens.json + <mode>.tokens.json (vendor vocabulary, DTCG)
+ *     → adapter → build/canonical/<theme>.<mode>.tokens.json (canonical DTCG, validated)
+ *     → Style Dictionary → dist/css/<theme>.<mode>.css + dist/json/themes/<theme>.<mode>.json
+ *   tenants/<tenant>/<mode>.tokens.json (partial canonical DTCG)
+ *     → Style Dictionary → dist/css/tenant-<tenant>.<mode>.css + dist/json/tenants/<tenant>.<mode>.json
  */
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import StyleDictionary from 'style-dictionary';
+import { colorModes } from '../src/canonical.ts';
 import {
   assertPartialCanonical,
   canonicalToDtcg,
   flattenDtcg,
+  mergeDtcg,
   tenantSources,
   themeSources,
   type DtcgTree,
@@ -73,30 +75,50 @@ async function main() {
   await rm(buildDir, { recursive: true, force: true });
   await rm(distDir, { recursive: true, force: true });
 
-  for (const { id, source, adapter } of themeSources) {
-    const canonical = adapter(await readJson(source));
-    const canonicalFile = join(buildDir, 'canonical', `${id}.tokens.json`);
-    await writeJson(canonicalFile, canonicalToDtcg(canonical));
-    const selector = id === 'default' ? `:root, [data-ds-theme="${id}"]` : `[data-ds-theme="${id}"]`;
-    await runStyleDictionary(canonicalFile, `${id}.css`, `themes/${id}.json`, selector);
-    console.log(`theme  ${id.padEnd(10)} ${Object.keys(canonical).length} canonical tokens`);
+  for (const { id, dir, adapter } of themeSources) {
+    const base = await readJson(`${dir}/base.tokens.json`);
+    for (const mode of colorModes) {
+      const canonical = adapter(mergeDtcg(base, await readJson(`${dir}/${mode}.tokens.json`)));
+      const canonicalFile = join(buildDir, 'canonical', `${id}.${mode}.tokens.json`);
+      await writeJson(canonicalFile, canonicalToDtcg(canonical));
+      const scoped = `[data-ds-theme="${id}"][data-ds-mode="${mode}"]`;
+      const selector = id === 'default' && mode === 'light' ? `:root, ${scoped}` : scoped;
+      await runStyleDictionary(canonicalFile, `${id}.${mode}.css`, `themes/${id}.${mode}.json`, selector);
+      console.log(`theme  ${`${id}.${mode}`.padEnd(16)} ${Object.keys(canonical).length} canonical tokens`);
+    }
   }
 
-  for (const { id, source } of tenantSources) {
-    const flat = Object.fromEntries(Object.entries(flattenDtcg(await readJson(source))).map(([k, v]) => [k, String(v)]));
-    assertPartialCanonical(flat, `tenant ${id}`);
-    const canonicalFile = join(buildDir, 'tenants', `${id}.tokens.json`);
-    await writeJson(canonicalFile, canonicalToDtcg(flat));
-    if (Object.keys(flat).length === 0) {
-      // Style Dictionary has nothing to emit for an empty tenant; write empty outputs directly.
-      await writeJson(join(distDir, 'json', 'tenants', `${id}.json`), {});
-      await mkdir(join(distDir, 'css'), { recursive: true });
-      await writeFile(join(distDir, 'css', `tenant-${id}.css`), `/* tenant ${id}: no overrides */\n`);
-    } else {
-      await runStyleDictionary(canonicalFile, `tenant-${id}.css`, `tenants/${id}.json`, `[data-ds-tenant="${id}"]`);
+  for (const { id, dir } of tenantSources) {
+    for (const mode of colorModes) {
+      const tree = await readJson(`${dir}/${mode}.tokens.json`);
+      const flat = Object.fromEntries(Object.entries(flattenDtcg(tree)).map(([k, v]) => [k, String(v)]));
+      assertPartialCanonical(flat, `tenant ${id}.${mode}`);
+      const canonicalFile = join(buildDir, 'tenants', `${id}.${mode}.tokens.json`);
+      await writeJson(canonicalFile, canonicalToDtcg(flat));
+      const name = `${id}.${mode}`;
+      if (Object.keys(flat).length === 0) {
+        // Style Dictionary has nothing to emit for an empty tenant; write empty outputs directly.
+        await writeJson(join(distDir, 'json', 'tenants', `${name}.json`), {});
+        await mkdir(join(distDir, 'css'), { recursive: true });
+        await writeFile(join(distDir, 'css', `tenant-${name}.css`), `/* tenant ${name}: no overrides */\n`);
+      } else {
+        const selector = `[data-ds-tenant="${id}"][data-ds-mode="${mode}"]`;
+        await runStyleDictionary(canonicalFile, `tenant-${name}.css`, `tenants/${name}.json`, selector);
+      }
+      console.log(`tenant ${name.padEnd(16)} ${Object.keys(flat).length} overrides`);
     }
-    console.log(`tenant ${id.padEnd(10)} ${Object.keys(flat).length} overrides`);
   }
+
+  // all.css: every theme × mode, then tenants (same selector specificity, so tenants
+  // win by source order). Lets an app paint the right tokens from data-ds-* attributes
+  // set by a pre-paint script, before the runtime engine boots.
+  const cssFiles = [
+    ...themeSources.flatMap(({ id }) => colorModes.map((m) => `${id}.${m}.css`)),
+    ...tenantSources.flatMap(({ id }) => colorModes.map((m) => `tenant-${id}.${m}.css`)),
+  ];
+  const parts = await Promise.all(cssFiles.map((f) => readFile(join(distDir, 'css', f), 'utf8')));
+  await writeFile(join(distDir, 'css', 'all.css'), parts.join('\n'));
+  console.log(`css    all.css          ${cssFiles.length} files bundled`);
 }
 
 main().catch((err) => {

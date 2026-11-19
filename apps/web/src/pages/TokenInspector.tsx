@@ -1,19 +1,38 @@
 import { useMemo, useState } from 'react';
 import { Card, Input } from '@ds/components';
 import { resolveTokensDetailed, useDesignSystem, type ResolvedToken } from '@ds/engine';
-import { canonicalDomains, canonicalTokens, type CanonicalDomain } from '@ds/tokens';
+import {
+  canonicalDomains,
+  canonicalTokens,
+  contrastPairs,
+  contrastRatio,
+  cssVar,
+  type CanonicalDomain,
+  type CanonicalTokenName,
+} from '@ds/tokens';
 
 const tokenMeta = new Map<string, { domain: CanonicalDomain; type: string; description: string }>(
   canonicalTokens.map((d) => [d.name, { domain: d.domain, type: d.type, description: d.description }]),
 );
 
 export function TokenInspectorPage() {
-  const { theme, tenant, themes, tenants } = useDesignSystem();
+  const { theme, tenant, mode, modePreference, themes, tenants, tokens } = useDesignSystem();
   const [filter, setFilter] = useState('');
 
   const themeMeta = themes.find((t) => t.id === theme);
   const tenantMeta = tenants.find((t) => t.id === tenant);
-  const resolved = useMemo(() => resolveTokensDetailed(theme, tenant), [theme, tenant]);
+  const resolved = useMemo(() => resolveTokensDetailed(theme, tenant, mode), [theme, tenant, mode]);
+  const contrast = useMemo(
+    () =>
+      contrastPairs.map((pair) => {
+        const fg = tokens[pair.fg as CanonicalTokenName];
+        const bg = tokens[pair.bg as CanonicalTokenName];
+        const ratio = contrastRatio(fg, bg);
+        return { ...pair, fgValue: fg, bgValue: bg, ratio, pass: ratio >= pair.min };
+      }),
+    [tokens],
+  );
+  const contrastFailures = contrast.filter((c) => !c.pass).length;
 
   const groups = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -40,7 +59,7 @@ export function TokenInspectorPage() {
         <div>
           <h1 className="page__title">Token Inspector</h1>
           <p className="page__subtitle">
-            Every canonical semantic token, resolved live for the current theme and tenant.
+            Every canonical semantic token, resolved live for the current theme, tenant and colour mode.
           </p>
         </div>
       </div>
@@ -61,6 +80,15 @@ export function TokenInspectorPage() {
           <div className="kpi__note">{tenantMeta?.tagline}</div>
         </Card>
         <Card className="summary">
+          <div className="kpi__label">Colour mode</div>
+          <div className="summary__value" data-testid="inspector-mode">
+            {mode === 'dark' ? 'Dark' : 'Light'}
+          </div>
+          <div className="kpi__note">
+            {modePreference === 'system' ? 'Following the system setting' : 'Chosen explicitly'}
+          </div>
+        </Card>
+        <Card className="summary">
           <div className="kpi__label">Tokens</div>
           <div className="summary__value">{resolved.length}</div>
           <div className="kpi__note">
@@ -68,6 +96,64 @@ export function TokenInspectorPage() {
           </div>
         </Card>
       </section>
+
+      <Card
+        title="Contrast"
+        subtitle={`WCAG AA checks for the pairs components render, resolved for this theme, tenant and ${mode} mode. ${
+          contrastFailures === 0 ? 'All pass.' : `${contrastFailures} below minimum.`
+        }`}
+        padding="none"
+        className="token-card"
+      >
+        <div className="table-scroll">
+          <table className="token-table" data-testid="contrast-table">
+            <thead>
+              <tr>
+                <th scope="col">Foreground</th>
+                <th scope="col">Background</th>
+                <th scope="col">Ratio</th>
+                <th scope="col">Minimum</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {contrast.map((c, i) => (
+                <tr key={`${c.fg}|${c.bg}`} data-testid={`contrast-row-${i}`} data-pass={c.pass}>
+                  <td>
+                    <div className="token-value">
+                      <span className="swatch" style={{ background: cssVar(c.fg) }} aria-hidden="true" />
+                      <div>
+                        <div className="token-name">{c.fg}</div>
+                        <code className="code">{c.fgValue}</code>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <div className="token-value">
+                      <span className="swatch" style={{ background: cssVar(c.bg) }} aria-hidden="true" />
+                      <div>
+                        <div className="token-name">{c.bg}</div>
+                        <code className="code">{c.bgValue}</code>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <span className="contrast-ratio" data-testid={`contrast-ratio-${i}`}>
+                      {c.ratio.toFixed(2)}:1
+                    </span>
+                  </td>
+                  <td>{c.min}:1</td>
+                  <td>
+                    <span className={`badge ${c.pass ? 'badge--success' : 'badge--danger'}`}>
+                      {c.pass ? 'Pass' : 'Fail'}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
 
       <div className="inspector-filter">
         <Input
