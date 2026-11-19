@@ -15,8 +15,8 @@ import { canonicalTokenNames, cssVarName, type CanonicalTokenMap } from '@ds/tok
 export const EMBED_ROOT_CLASS = 'ds-root';
 
 const KNOWN = new Set<string>(canonicalTokenNames);
-/** Characters and functions that could end a declaration, open a rule, or fetch a resource. */
-const UNSAFE_VALUE = /[;{}<>\\]|\/\*|url\(|image\(|image-set\(|@import|expression\(/i;
+/** Characters and functions that could end a declaration, open a rule, or fetch or read a resource. */
+const UNSAFE_VALUE = /[;{}<>\\]|\/\*|url\(|src\(|attr\(|image\(|image-set\(|@import|expression\(/i;
 
 /** Validated `--ds-*` declarations, in canonical order. Throws on anything unsafe. */
 export function embedDeclarations(tokens: Partial<CanonicalTokenMap>): [string, string][] {
@@ -27,30 +27,34 @@ export function embedDeclarations(tokens: Partial<CanonicalTokenMap>): [string, 
   });
 }
 
-/** Inherited properties a host page could leak into the embed, reset explicitly (`font` resets every sub-property). */
+/**
+ * `all: initial` first: it resets every inherited (and non-inherited) property
+ * a host page could leak in, including ones nobody thinks to list
+ * (`-webkit-text-fill-color`, `writing-mode`, `visibility`, `hyphens`…). It
+ * leaves custom properties, `direction` and `unicode-bidi` alone, so tokens
+ * and `dir` keep working. Then the properties the embed needs are re-declared.
+ */
+const RESET_ALL: [string, string] = ['all', 'initial'];
 const RESETS: [string, string][] = [
+  ['display', 'block'],
   ['font', 'normal var(--ds-font-weight-regular) var(--ds-font-size-300) / var(--ds-line-height-300) var(--ds-font-family-base)'],
   ['color', 'var(--ds-color-foreground-1)'],
-  ['letter-spacing', 'normal'],
-  ['word-spacing', 'normal'],
-  ['text-align', 'start'],
-  ['text-transform', 'none'],
-  ['text-indent', '0'],
-  ['text-shadow', 'none'],
-  ['white-space', 'normal'],
-  ['display', 'block'],
+  ['cursor', 'auto'],
+  ['visibility', 'visible'],
 ];
 
 export function embedStyleText(tokens: Partial<CanonicalTokenMap>, colorScheme: 'light' | 'dark'): string {
-  const declarations = [...embedDeclarations(tokens), ...RESETS, ['color-scheme', colorScheme]];
+  const declarations = [RESET_ALL, ...embedDeclarations(tokens), ...RESETS, ['color-scheme', colorScheme]];
   return `.${EMBED_ROOT_CLASS} { ${declarations.map(([k, v]) => `${k}: ${v}`).join('; ')}; }`;
 }
 
 const sheets = new WeakMap<ShadowRoot, CSSStyleSheet>();
 
 /**
- * Applies tokens to a shadow root. Uses a constructable stylesheet when available,
- * else a `<style data-ds-embed>` element (older browsers, strict-CSP hosts).
+ * Applies tokens to a shadow root. Uses a constructable stylesheet when available
+ * (also the only option on strict-CSP hosts: `style-src` blocks `<style>`
+ * elements but not constructed sheets), else a `<style data-ds-embed>` element
+ * for browsers without constructable stylesheets.
  * Calling it again replaces the token sheet (mode or system switch), and re-adopts
  * it if something else replaced `adoptedStyleSheets`.
  */

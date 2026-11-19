@@ -1,30 +1,33 @@
 /**
  * `<ds-chat-widget-v1>`: the in-page part of the chat embed.
  *
- * - Shadow DOM, with the design system's tokens and inherited-property resets
+ * - Shadow DOM, with the design system's tokens and an `all: initial` reset
  *   applied to an inner `.ds-root` (`@ds/engine/embed`), never to `:host`, so
  *   host rules on the tag can't restyle it. Its internals (the launcher and
- *   its icon button) live in scoped registries.
+ *   its icon button) are scoped elements.
  * - Mode: `light` / `dark`, or `system`, which follows `prefers-color-scheme`
  *   live; changes are re-applied here and sent to the panel.
  * - The conversation panel is an iframe on our origin, created on first open.
  *   Messages to and from it use the typed protocol (exact origin and window).
+ *   If it isn't ready within `PANEL_READY_TIMEOUT_MS`, the widget closes again.
  * - Keyboard: the launcher opens with Enter or Space and focus moves into the
  *   panel; Escape (in the page or the panel) closes it and focus returns to
  *   the launcher.
+ * - No inline styles: the panel's size is a `data-size` class styled here.
  */
 import { css, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
-import { styleMap } from 'lit/directives/style-map.js';
 import { html } from 'lit/static-html.js';
 import { getSystemMode, resolveMode, watchSystemMode } from '@ds/engine';
 import { applyEmbedTokens, EMBED_ROOT_CLASS } from '@ds/engine/embed';
 import { DsChatLauncher, ScopedElementsMixin, type OpenChangeDetail } from '@ds/lit';
 import type { CanonicalTokenMap, ColorMode } from '@ds/tokens';
 import { panelUrl, type EmbedConfig } from './config';
-import { envelope, isAuthToken, listen, parsePanelMessage, type LoaderMessage, type PanelMessage } from './protocol';
+import { envelope, isAuthToken, listen, parsePanelMessage, type LoaderMessage, type PanelMessage, type PanelSize } from './protocol';
 
 export const WIDGET_TAG = 'ds-chat-widget-v1';
+export const PANEL_READY_TIMEOUT_MS = 8000;
+const LABEL = 'Chat';
 
 export interface WidgetOptions extends EmbedConfig {
   /** Published design-system version (from `current.json`). */
@@ -34,8 +37,6 @@ export interface WidgetOptions extends EmbedConfig {
   base: string;
   /** Host-supplied session token (stub auth). */
   getToken?: () => string | undefined | Promise<string | undefined>;
-  /** Accessible name of the launcher and the panel. Default "Chat". */
-  label?: string;
 }
 
 export class DsChatWidget extends ScopedElementsMixin(LitElement) {
@@ -44,26 +45,38 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     :host {
       display: contents;
     }
+    /* Covers the viewport (inset by the margin) without catching pointer events,
+       so the panel can shrink to fit any viewport without viewport units. */
     .dock {
       position: fixed;
-      inset-block-end: var(--ds-spacing-xxl);
-      inset-inline-end: var(--ds-spacing-xxl);
+      inset: var(--ds-spacing-xxl);
       z-index: 2147483000;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
+      justify-content: flex-end;
       gap: var(--ds-spacing-m);
+      pointer-events: none;
     }
-    .panel {
+    .dock > * {
+      flex-shrink: 0;
+      pointer-events: auto;
+    }
+    .dock > .panel {
       display: block;
+      flex-shrink: 1;
       inline-size: calc(var(--ds-spacing-xxxl) * 12);
       block-size: calc(var(--ds-spacing-xxxl) * 18);
-      max-inline-size: calc(100vw - var(--ds-spacing-xxl) * 2);
-      max-block-size: calc(100dvh - var(--ds-spacing-xxl) * 3 - var(--ds-size-control-height) * 1.5);
+      min-block-size: 0;
+      max-inline-size: 100%;
       border: var(--ds-stroke-width-thin) solid var(--ds-color-stroke-2);
       border-radius: var(--ds-radius-surface);
       box-shadow: var(--ds-shadow-16);
       background-color: var(--ds-color-surface-canvas);
+    }
+    .dock > .panel[data-size='large'] {
+      inline-size: calc(var(--ds-spacing-xxxl) * 20);
+      block-size: 100%;
     }
     [hidden] {
       display: none !important;
@@ -77,16 +90,19 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   /** The panel iframe's URL, set on first open; the frame then stays (with its conversation). */
   @state() private accessor panelSrc: string | undefined = undefined;
   @state() private accessor panelReady = false;
-  @state() private accessor panelSize: { inlineSize: number; blockSize: number } | undefined = undefined;
+  @state() private accessor panelSize: PanelSize = 'regular';
 
   @query('iframe') private accessor frame!: HTMLIFrameElement | null;
-  @query('.launcher') private accessor launcher!: DsChatLauncher | null;
+  @query('.dock > .launcher') private accessor launcher!: DsChatLauncher | null;
 
+  #panelOrigin = '';
+  #readyTimer: ReturnType<typeof setTimeout> | undefined;
   #cleanup: (() => void)[] = [];
 
   override connectedCallback(): void {
     super.connectedCallback();
-    const { mode } = this.options;
+    const { mode, base } = this.options;
+    this.#panelOrigin = new URL(base).origin;
     this.mode = resolveMode(mode, getSystemMode());
     if (mode === 'system') this.#cleanup.push(watchSystemMode((systemMode) => (this.mode = systemMode)));
     this.#cleanup.push(
@@ -99,6 +115,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     super.disconnectedCallback();
     for (const stop of this.#cleanup.splice(0)) stop();
     this.removeEventListener('keydown', this.#onKeydown);
+    clearTimeout(this.#readyTimer);
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -113,26 +130,20 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   protected override render(): TemplateResult {
     const launcher = this.scopedTag('ds-chat-launcher');
-    const label = this.options.label ?? 'Chat';
-    const size = this.panelSize && { inlineSize: `${this.panelSize.inlineSize}px`, blockSize: `${this.panelSize.blockSize}px` };
     return html`<div class=${EMBED_ROOT_CLASS} dir=${this.options.dir ?? nothing}>
       <div class="dock">
         ${this.panelSrc
           ? html`<iframe
               class="panel"
-              title=${label}
+              title=${LABEL}
               src=${this.panelSrc}
-              style=${styleMap(size ?? {})}
+              data-size=${this.panelSize}
               ?hidden=${!(this.open && this.panelReady)}
             ></iframe>`
           : nothing}
-        <${launcher} class="launcher" .label=${label} .open=${this.open} @ds-open-change=${this.#onOpenChange}></${launcher}>
+        <${launcher} class="launcher" .label=${LABEL} .open=${this.open} @ds-open-change=${this.#onOpenChange}></${launcher}>
       </div>
     </div>`;
-  }
-
-  get #panelOrigin(): string {
-    return new URL(this.options.base).origin;
   }
 
   /** Later mode changes go over the protocol: changing `src` would reload the conversation. */
@@ -147,12 +158,12 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   #onOpenChange(event: CustomEvent<OpenChangeDetail>): void {
     event.stopPropagation();
-    if (event.detail.open) this.#open();
+    if (event.detail.open) void this.#open();
     else this.#close();
   }
 
   #onKeydown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && this.open) {
+    if (event.key === 'Escape' && !event.isComposing && this.open) {
       event.stopPropagation();
       this.#close();
     }
@@ -160,8 +171,12 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   async #open(): Promise<void> {
     this.open = true;
+    if (this.panelReady) {
+      await this.#focusPanel();
+      return;
+    }
     this.panelSrc ??= this.#createPanelSrc();
-    if (this.panelReady) await this.#focusPanel();
+    this.#readyTimer ??= setTimeout(() => this.#panelFailed(), PANEL_READY_TIMEOUT_MS);
   }
 
   #close(): void {
@@ -169,21 +184,33 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     this.launcher?.focus();
   }
 
+  /** The panel never became ready (blocked, offline, CSP): close, and drop the frame so the next open retries. */
+  #panelFailed(): void {
+    this.#readyTimer = undefined;
+    console.error(`[ds-chat] the conversation panel did not load within ${PANEL_READY_TIMEOUT_MS / 1000} s.`);
+    this.panelSrc = undefined;
+    if (this.open) this.#close();
+  }
+
   async #focusPanel(): Promise<void> {
     await this.updateComplete; // the iframe is visible
     this.frame?.focus();
+    // WebKit only moves focus into a cross-origin frame through its window.
+    this.frame?.contentWindow?.focus();
     this.#post({ type: 'open' });
   }
 
   async #onPanelMessage(message: PanelMessage): Promise<void> {
     switch (message.type) {
       case 'ready':
+        clearTimeout(this.#readyTimer);
+        this.#readyTimer = undefined;
         this.panelReady = true;
         this.#post({ type: 'mode', mode: this.mode }); // in case it changed while the panel loaded
         if (this.open) await this.#focusPanel();
         break;
       case 'resize':
-        this.panelSize = { inlineSize: message.inlineSize, blockSize: message.blockSize };
+        this.panelSize = message.size;
         break;
       case 'close':
         this.#close();

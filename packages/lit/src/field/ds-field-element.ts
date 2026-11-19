@@ -36,7 +36,7 @@ export abstract class DsFieldElement extends DsElement {
   @property() accessor hint = '';
   /** Error message: marks the field invalid and is announced. */
   @property() accessor error = '';
-  @property() accessor name = '';
+  @property({ reflect: true }) accessor name = '';
   @property() accessor placeholder = '';
   @property() accessor autocomplete: AutoFill | '' = '';
   @property({ type: Number }) accessor minlength: number | undefined = undefined;
@@ -62,6 +62,12 @@ export abstract class DsFieldElement extends DsElement {
   }
   set value(value: string) {
     this.dirtyValue = String(value);
+  }
+
+  /** Focuses the native control explicitly (nested `delegatesFocus` is not reliable in every engine). */
+  override focus(options?: FocusOptions): void {
+    if (this.control) this.control.focus(options);
+    else super.focus(options);
   }
 
   get form(): HTMLFormElement | null {

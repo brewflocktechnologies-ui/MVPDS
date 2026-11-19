@@ -51,7 +51,8 @@ export class DsMessageList extends DsElement {
   #autoScrollTop = 0;
   // Messages render (and grow) after they are slotted, so follow the content size, not slot changes.
   #resize = new ResizeObserver(() => {
-    if (this.#followEnd) this.scrollToEnd();
+    // Scroll after this observation round, so scrolling never re-enters the observer (WebKit reports a loop error).
+    if (this.#followEnd) requestAnimationFrame(() => this.scrollToEnd());
   });
 
   override connectedCallback(): void {
@@ -72,6 +73,11 @@ export class DsMessageList extends DsElement {
     return html`<div class="log" part="log" role="log" aria-live="polite" aria-label=${this.label} tabindex="0" @scroll=${this.#onScroll}>
       <div class="content"><slot></slot></div>
     </div>`;
+  }
+
+  /** Focuses the log itself, so keyboard users can scroll it. */
+  override focus(options?: FocusOptions): void {
+    this.log.focus(options);
   }
 
   /** Scrolls to the newest message. */

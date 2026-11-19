@@ -42,9 +42,19 @@ body {
   text-shadow: 2px 2px #00ffff;
   white-space: pre;
   cursor: crosshair;
+  -webkit-text-fill-color: #ff00ff;
+  font-feature-settings: 'smcp';
+  font-variation-settings: 'wght' 900;
+  -webkit-font-smoothing: none;
+  text-rendering: optimizeSpeed;
+  hyphens: auto;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  caret-color: #00ff00;
 }
 
-/* A rule targeting the widget tag directly (beats :host). */
+/* A rule targeting the widget tag directly (beats :host), including inherited
+   properties nobody thinks to reset. */
 ds-chat-widget-v1 {
   --ds-color-brand-background: red;
   --ds-radius-circular: 0;
@@ -52,6 +62,18 @@ ds-chat-widget-v1 {
   font-size: 40px;
   line-height: 5;
   direction: rtl;
+  -webkit-text-fill-color: lime;
+  font-feature-settings: 'smcp', 'liga' 0;
+  font-variation-settings: 'wght' 900;
+  -webkit-font-smoothing: none;
+  text-rendering: optimizeSpeed;
+  hyphens: auto;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  cursor: wait;
+  visibility: hidden;
+  writing-mode: vertical-rl;
+  caret-color: red;
 }
 
 /* Broad element rules; they must not reach into the widget's shadow root. */

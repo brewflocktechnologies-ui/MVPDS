@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { LitElement } from 'lit';
 import { html } from 'lit/static-html.js';
-import { DsChatLauncher, DsIconButton, ScopedElementsMixin, hasNativeScopedRegistries, isScopedRegistryPolyfilled } from '../src';
+import { DsChatLauncher, DsIconButton, ScopedElementsMixin, hasNativeScopedRegistries } from '../src';
 import { mount, settle } from './fixture';
 
 /** A page's own, unrelated `ds-icon-button`, defined globally first. */
@@ -42,9 +42,8 @@ customElements.define('x-widget-v1', WidgetV1);
 customElements.define('x-widget-v2', WidgetV2);
 
 describe('scoped registries (native)', () => {
-  it('runs on the native implementation, without the polyfill', () => {
+  it('runs on the native implementation', () => {
     expect(hasNativeScopedRegistries()).toBe(true);
-    expect(isScopedRegistryPolyfilled()).toBe(false);
   });
 
   it("a page's global ds-icon-button does not replace the launcher's internal one", async () => {

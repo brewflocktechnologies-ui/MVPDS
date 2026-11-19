@@ -251,11 +251,15 @@ describe('embed theming (@ds/engine/embed)', () => {
     expect(css).not.toContain(':host');
     expect(css).toContain('--ds-color-brand-background: #123456');
     expect(css).toContain('color-scheme: dark');
+    // `all: initial` comes first, so the declarations after it win.
+    expect(css.startsWith('.ds-root { all: initial; ')).toBe(true);
   });
 
   it('rejects values or names that could escape .ds-root (CSS injection)', () => {
     expect(() => embedStyleText({ 'color.brand.background': 'red} :host{display:none} .x{color:red' }, 'light')).toThrow(/unsafe/);
     expect(() => embedStyleText({ 'color.brand.background': 'url(//evil.example/x)' }, 'light')).toThrow(/unsafe/);
+    expect(() => embedStyleText({ 'font.family.base': 'src("//evil.example/f.woff2")' }, 'light')).toThrow(/unsafe/);
+    expect(() => embedStyleText({ 'font.family.base': 'attr(data-secret)' }, 'light')).toThrow(/unsafe/);
     expect(() => embedDeclarations({ 'not.a.token': '#000' } as never)).toThrow(/not a canonical token/);
     // Real token values (quoted font stacks, multi-layer shadows) pass.
     expect(() => embedDeclarations(system('fluent2').tokens.light)).not.toThrow();

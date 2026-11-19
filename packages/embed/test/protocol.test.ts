@@ -8,7 +8,7 @@ describe('protocol schema', () => {
     expect(parseLoaderMessage(envelope({ type: 'auth', token: 'eyJhbGciOi.payload.sig' }))).toEqual({ type: 'auth', token: 'eyJhbGciOi.payload.sig' });
     expect(parsePanelMessage(envelope({ type: 'ready' }))).toEqual({ type: 'ready' });
     expect(parsePanelMessage(envelope({ type: 'close' }))).toEqual({ type: 'close' });
-    expect(parsePanelMessage(envelope({ type: 'resize', inlineSize: 384, blockSize: 576 }))).toEqual({ type: 'resize', inlineSize: 384, blockSize: 576 });
+    expect(parsePanelMessage(envelope({ type: 'resize', size: 'large' }))).toEqual({ type: 'resize', size: 'large' });
     expect(parsePanelMessage(envelope({ type: 'token-request' }))).toEqual({ type: 'token-request' });
   });
 
@@ -38,13 +38,24 @@ describe('protocol schema', () => {
   });
 
   it.each([
-    ['a negative size', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: -1, blockSize: 10 }],
-    ['a huge size', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: 1e6, blockSize: 10 }],
-    ['NaN', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: Number.NaN, blockSize: 10 }],
-    ['a string size', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: '384', blockSize: 10 }],
+    ['an unknown size', { protocol: PROTOCOL, version: 1, type: 'resize', size: 'huge' }],
+    ['a pixel size', { protocol: PROTOCOL, version: 1, type: 'resize', size: 384 }],
+    ['pixel fields', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: 384, blockSize: 576 }],
     ['a loader-only type', { protocol: PROTOCOL, version: 1, type: 'auth', token: 'x' }],
   ])('the loader rejects %s', (_case, data) => {
     expect(parsePanelMessage(data)).toBeUndefined();
+  });
+
+  it('ignores a polluted Object.prototype: envelope fields must be own properties', () => {
+    const proto = Object.prototype as Record<string, unknown>;
+    Object.assign(proto, { protocol: PROTOCOL, version: PROTOCOL_VERSION, type: 'close' });
+    try {
+      expect(parsePanelMessage({})).toBeUndefined();
+      expect(parseLoaderMessage({ type: 'mode' })).toBeUndefined();
+      expect(parsePanelMessage(envelope({ type: 'ready' }))).toEqual({ type: 'ready' });
+    } finally {
+      for (const key of ['protocol', 'version', 'type']) delete proto[key];
+    }
   });
 
   it('accepts only bounded, printable tokens', () => {

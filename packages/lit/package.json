@@ -7,8 +7,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./define": "./src/define.ts",
-    "./scoped-registry": "./src/base/scoped-registry.ts",
-    "./polyfill": "./src/base/polyfill.ts",
     "./custom-elements.json": "./dist/custom-elements.json"
   },
   "customElements": "dist/custom-elements.json",
@@ -19,9 +17,6 @@
     "build": "cem analyze",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
-  },
-  "dependencies": {
-    "@webcomponents/scoped-custom-element-registry": "0.0.11"
   },
   "peerDependencies": {
     "lit": "^3.3.3"

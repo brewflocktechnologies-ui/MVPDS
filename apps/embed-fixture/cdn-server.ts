@@ -8,7 +8,8 @@
  *   /embed/v1/loader.js, panel.html   short TTL (stable URLs)
  * Everything is public and CORS-enabled (the loader fetches JSON and imports
  * modules cross-origin). panel.html may only be framed by the allowed host
- * origins (`frame-ancestors`; per-tenant allow-lists come with Phase 3 auth).
+ * origins (`frame-ancestors`; per-tenant allow-lists come with Phase 3 auth),
+ * under a strict CSP: no inline scripts or styles, nothing from other origins.
  */
 import { createReadStream, statSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -53,6 +54,18 @@ function resolveFile(path: string): string | undefined {
   }
 }
 
+/** The panel's policy: same-origin scripts, styles, images and connections only. */
+export function panelCsp(frameAncestors: string[]): string {
+  return [
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    `frame-ancestors ${frameAncestors.join(' ')}`,
+  ].join('; ');
+}
+
 export function createCdnServer({ frameAncestors }: { frameAncestors: string[] }): Server {
   return createServer((req, res) => {
     const path = new URL(req.url ?? '/', 'http://cdn.invalid').pathname;
@@ -65,7 +78,7 @@ export function createCdnServer({ frameAncestors }: { frameAncestors: string[] }
     }
     res.setHeader('Content-Type', TYPES[extname(file)] ?? 'application/octet-stream');
     res.setHeader('Cache-Control', cachePolicy(path));
-    if (path.endsWith('/panel.html')) res.setHeader('Content-Security-Policy', `frame-ancestors ${frameAncestors.join(' ')}`);
+    if (path.endsWith('/panel.html')) res.setHeader('Content-Security-Policy', panelCsp(frameAncestors));
     if (req.method === 'HEAD') {
       res.end();
       return;

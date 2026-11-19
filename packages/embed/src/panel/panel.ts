@@ -6,18 +6,20 @@
  * design-system version: `tokens.css` is linked and selected on <html> with
  * `data-ds-system` / `data-ds-mode`, so its tokens equal the launcher's.
  * It talks only to its parent window, on the origin named in its URL (checked
- * against `location.ancestorOrigins`), over the typed protocol.
+ * against `location.ancestorOrigins`, or the referrer in Firefox), over the
+ * typed protocol. Served with a strict CSP: no inline scripts or styles.
  *
  * The conversation is local until the chat backend lands (Phase 3); the
  * composer is enabled once the loader hands over a session token (stub auth).
  */
-import { defined } from '@ds/lit/define';
+import '@ds/lit/define';
 import type { DsChatComposer } from '@ds/lit';
+import { applySelection } from '@ds/engine';
 import { html, nothing, render } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { MODE_ATTRIBUTE, SYSTEM_ATTRIBUTE, type ColorMode } from '@ds/tokens';
 import { cdnBase, readPanelParams, tokensUrl, type PanelParams } from '../config';
 import { envelope, listen, parseLoaderMessage, type LoaderMessage, type PanelMessage } from '../protocol';
+import { acceptSessionToken } from './session';
 import './panel.css';
 
 interface ChatMessage {
@@ -39,15 +41,9 @@ function post(params: PanelParams, message: PanelMessage): void {
   window.parent.postMessage(envelope(message), params.origin);
 }
 
-function applyMode(mode: ColorMode): void {
-  document.documentElement.setAttribute(MODE_ATTRIBUTE, mode);
-  document.documentElement.style.colorScheme = mode;
-}
-
 function loadTokens(params: PanelParams): Promise<void> {
   const root = document.documentElement;
-  root.setAttribute(SYSTEM_ATTRIBUTE, params.system);
-  applyMode(params.mode);
+  applySelection(root, params.system, params.mode);
   if (params.dir) root.dir = params.dir;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
@@ -58,12 +54,6 @@ function loadTokens(params: PanelParams): Promise<void> {
   });
   document.head.append(link);
   return loaded;
-}
-
-/** Preferred panel size, from the design system's spacing scale (denser systems get a smaller panel). */
-function preferredSize(): { inlineSize: number; blockSize: number } {
-  const unit = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ds-spacing-xxxl'));
-  return { inlineSize: unit * 12, blockSize: unit * 18 };
 }
 
 function start(params: PanelParams): void {
@@ -100,6 +90,9 @@ function start(params: PanelParams): void {
 
   // Opening moves focus into the panel: to the composer, or (until the session
   // token arrives and enables it) to the conversation, then on to the composer.
+  // WebKit ignores programmatic focus inside a cross-origin frame without user
+  // activation in it: there the frame itself is focused (the loader focuses
+  // it) and Tab continues into the panel.
   let composerFocusPending = false;
   const moveFocusIn = async () => {
     const composer = document.querySelector<DsChatComposer>('ds-chat-composer')!;
@@ -114,9 +107,10 @@ function start(params: PanelParams): void {
         void moveFocusIn();
         break;
       case 'mode':
-        applyMode(message.mode);
+        applySelection(document.documentElement, params.system, message.mode);
         break;
       case 'auth':
+        if (!acceptSessionToken(message.token, params.origin)) break;
         state.token = message.token;
         update();
         if (composerFocusPending && document.hasFocus()) void moveFocusIn();
@@ -125,19 +119,19 @@ function start(params: PanelParams): void {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') post(params, { type: 'close' });
+    if (event.key === 'Escape' && !event.isComposing) post(params, { type: 'close' });
   });
 
   update();
   post(params, { type: 'ready' });
-  post(params, { type: 'resize', ...preferredSize() });
+  post(params, { type: 'resize', size: 'regular' });
   post(params, { type: 'token-request' });
 }
 
 async function main(): Promise<void> {
   if (window.parent === window) throw new Error('[ds-chat] the panel only runs inside the chat widget');
-  const params = readPanelParams(location);
-  await Promise.all([loadTokens(params), defined]);
+  const params = readPanelParams({ search: location.search, ancestorOrigins: location.ancestorOrigins, referrer: document.referrer });
+  await loadTokens(params);
   start(params);
 }
 
