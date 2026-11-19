@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react';
-import { Button } from './button';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Button } from './button.tsx';
 
 const PlusIcon = () => (
   <svg viewBox="0 0 20 20" aria-hidden="true">

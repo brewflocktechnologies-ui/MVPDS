@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Card } from './card';
+import { Card } from './card.tsx';
 
 describe('Card', () => {
   it('renders children in a card with normal padding by default', () => {

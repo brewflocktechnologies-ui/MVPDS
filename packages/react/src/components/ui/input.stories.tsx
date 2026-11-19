@@ -1,5 +1,5 @@
-import type { Meta, StoryObj } from '@storybook/react';
-import { Input } from './input';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Input } from './input.tsx';
 
 const meta = {
   title: 'Components/Input',

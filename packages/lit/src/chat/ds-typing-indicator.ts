@@ -1,6 +1,6 @@
 import { css, html, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
-import { DsElement } from '../base/ds-element';
+import { DsElement } from '../base/ds-element.ts';
 
 /**
  * "Someone is typing" indicator: three pulsing dots, plus a status message for

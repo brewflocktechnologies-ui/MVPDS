@@ -2,7 +2,7 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
 import { live } from 'lit/directives/live.js';
-import { DsFieldElement } from '../field/ds-field-element';
+import { DsFieldElement } from '../field/ds-field-element.ts';
 
 export type InputType = 'text' | 'email' | 'password' | 'search' | 'tel' | 'url';
 

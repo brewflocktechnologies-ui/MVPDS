@@ -1,0 +1,46 @@
+/* Story canvas: the selected design system's surface and type, plus layout helpers for stories. */
+.ds-story {
+  box-sizing: border-box;
+  min-block-size: 100vh;
+  padding: var(--ds-spacing-xxl);
+  background-color: var(--ds-color-surface-canvas);
+  color: var(--ds-color-foreground-1);
+  font-family: var(--ds-font-family-base);
+  font-size: var(--ds-font-size-300);
+  line-height: var(--ds-line-height-300);
+  color-scheme: light;
+}
+
+.ds-story[data-ds-mode='dark'] {
+  color-scheme: dark;
+}
+
+.story-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-spacing-m);
+}
+
+.story-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-spacing-l);
+  max-inline-size: 28rem;
+}
+
+.story-panel {
+  display: flex;
+  flex-direction: column;
+  block-size: 32rem;
+  max-inline-size: 24rem;
+  border: var(--ds-stroke-width-thin) solid var(--ds-color-stroke-2);
+  border-radius: var(--ds-radius-surface);
+  background-color: var(--ds-color-surface-card);
+  overflow: hidden;
+}
+
+.story-panel > ds-message-list {
+  flex: 1;
+  min-block-size: 0;
+}

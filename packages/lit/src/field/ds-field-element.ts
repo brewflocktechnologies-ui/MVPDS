@@ -1,8 +1,8 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { DsElement, emit, focusDelegatingShadowRoot } from '../base/ds-element';
-import { fieldStyles } from './field.styles';
+import { DsElement, emit, focusDelegatingShadowRoot } from '../base/ds-element.ts';
+import { fieldStyles } from './field.styles.ts';
 
 /** `detail` of the `ds-input` and `ds-change` events. */
 export interface FieldValueDetail {

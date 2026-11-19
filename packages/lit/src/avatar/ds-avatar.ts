@@ -1,6 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
-import { DsElement } from '../base/ds-element';
+import { DsElement } from '../base/ds-element.ts';
 
 /** Up to two initials, one per word, safe for any script (no split surrogate pairs). */
 export function initialsOf(name: string): string {

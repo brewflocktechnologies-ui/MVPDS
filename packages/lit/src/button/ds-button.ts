@@ -2,8 +2,8 @@ import { html, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
 import { ifDefined } from 'lit/directives/if-defined.js';
-import { DsElement, focusDelegatingShadowRoot, slotHasContent } from '../base/ds-element';
-import { buttonStyles } from './button.styles';
+import { DsElement, focusDelegatingShadowRoot, slotHasContent } from '../base/ds-element.ts';
+import { buttonStyles } from './button.styles.ts';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'subtle';
 export type ButtonSize = 'small' | 'medium';
