@@ -48,6 +48,10 @@ export const contrastPairs: readonly ContrastPair[] = [
   { fg: 'color.foreground.1', bg: 'color.surface.card', min: 4.5 },
   { fg: 'color.foreground.2', bg: 'color.surface.card', min: 4.5 },
   { fg: 'color.foreground.2', bg: 'color.surface.canvas', min: 4.5 },
+  // Hint, helper and placeholder text (Input hint/placeholder use foreground.3).
+  { fg: 'color.foreground.3', bg: 'color.surface.canvas', min: 4.5 },
+  { fg: 'color.foreground.3', bg: 'color.surface.card', min: 4.5 },
+  { fg: 'color.foreground.3', bg: 'color.background.1', min: 4.5 },
   { fg: 'color.foreground.1', bg: 'color.background.1', min: 4.5 },
   { fg: 'color.foreground.on-brand', bg: 'color.brand.background', min: 4.5 },
   { fg: 'color.foreground.on-brand', bg: 'color.brand.background-hover', min: 4.5 },

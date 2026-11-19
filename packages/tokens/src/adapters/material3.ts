@@ -30,7 +30,8 @@ export function material3Map(source: DtcgTree): Record<string, string> {
     // Foreground
     'color.foreground.1': c('on-surface'),
     'color.foreground.2': c('on-surface-variant'),
-    'color.foreground.3': c('outline'),
+    // M3 specifies on-surface-variant for supporting/helper text; outline is a stroke role.
+    'color.foreground.3': c('on-surface-variant'),
     'color.foreground.disabled': mixHex(c('surface'), c('on-surface'), disabledContent),
     'color.foreground.on-brand': c('on-primary'),
 

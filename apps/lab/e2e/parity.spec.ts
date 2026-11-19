@@ -99,15 +99,9 @@ const components: ComponentCase[] = [
  * accepted delta. Playwright fails a `test.fail` case that passes, so a fix
  * forces its entry to be removed.
  */
-const knownDefects: { cases: RegExp; reason: string }[] = [
-  {
-    cases: /^(?:\w+--)?(?:default|material3)\/light\/axe$/,
-    reason:
-      'Token contrast, both runtimes: the Input hint is color.foreground.3, under 4.5:1 on color.surface.canvas ' +
-      '(default light 4.34:1, material3 light 4.33:1; material3 light is 4.13:1 on surface.card too). ' +
-      'foreground.3 is missing from contrastPairs in packages/tokens/src/contrast.ts.',
-  },
-];
+// Empty: the foreground.3 hint-contrast defect this matrix found is fixed in the tokens
+// (and now gated by contrastPairs). Add entries here only with a precise reason.
+const knownDefects: { cases: RegExp; reason: string }[] = [];
 
 const knownDefect = (key: string) => knownDefects.find(({ cases }) => cases.test(key))?.reason;
 
