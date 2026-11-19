@@ -1,0 +1,79 @@
+import { createRef } from 'react';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { Input } from './Input';
+
+describe('Input', () => {
+  it('renders a labelled input inside a ds-field wrapper', () => {
+    const { container } = render(<Input label="Email" />);
+    const input = screen.getByLabelText('Email');
+    expect(input.tagName).toBe('INPUT');
+    expect(input).toHaveClass('ds-input');
+    expect(container.firstElementChild).toHaveClass('ds-field');
+    expect(input.id).toBeTruthy();
+    expect(container.querySelector('label')).toHaveAttribute('for', input.id);
+  });
+
+  it('generates unique ids for multiple inputs', () => {
+    render(
+      <>
+        <Input label="First" />
+        <Input label="Second" />
+      </>,
+    );
+    expect(screen.getByLabelText('First').id).not.toBe(screen.getByLabelText('Second').id);
+  });
+
+  it('respects a passed id', () => {
+    render(<Input label="Name" id="name-field" />);
+    expect(screen.getByLabelText('Name')).toHaveAttribute('id', 'name-field');
+  });
+
+  it('links the hint via aria-describedby', () => {
+    render(<Input label="Name" hint="As on your passport" />);
+    const input = screen.getByLabelText('Name');
+    expect(input).toHaveAccessibleDescription('As on your passport');
+    expect(input).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('marks the field invalid and describes it with the error', () => {
+    const { container } = render(<Input label="Email" hint="Work email" error="Enter a valid email" />);
+    const input = screen.getByLabelText('Email');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription('Enter a valid email');
+    expect(screen.getByText('Enter a valid email')).toHaveClass('ds-field__error');
+    expect(screen.queryByText('Work email')).not.toBeInTheDocument();
+    expect(container.firstElementChild).toHaveClass('ds-field--invalid');
+  });
+
+  it('keeps a caller-provided aria-describedby', () => {
+    render(<Input label="Code" hint="6 digits" aria-describedby="external" />);
+    const describedBy = screen.getByLabelText('Code').getAttribute('aria-describedby') ?? '';
+    expect(describedBy.split(' ')).toContain('external');
+    expect(describedBy.split(' ')).toHaveLength(2);
+  });
+
+  it('accepts typing and forwards onChange', async () => {
+    const onChange = vi.fn();
+    render(<Input label="City" onChange={onChange} />);
+    await userEvent.type(screen.getByLabelText('City'), 'Oslo');
+    expect(screen.getByLabelText('City')).toHaveValue('Oslo');
+    expect(onChange).toHaveBeenCalledTimes(4);
+  });
+
+  it('can be disabled', async () => {
+    const { container } = render(<Input label="Locked" disabled />);
+    const input = screen.getByLabelText('Locked');
+    expect(input).toBeDisabled();
+    expect(container.firstElementChild).toHaveClass('ds-field--disabled');
+    await userEvent.type(input, 'x');
+    expect(input).toHaveValue('');
+  });
+
+  it('forwards its ref', () => {
+    const ref = createRef<HTMLInputElement>();
+    render(<Input label="Ref" ref={ref} />);
+    expect(ref.current).toBeInstanceOf(HTMLInputElement);
+  });
+});

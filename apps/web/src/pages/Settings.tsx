@@ -1,0 +1,98 @@
+import { useState } from 'react';
+import { Button, Card, Input } from '@ds/components';
+import { useDesignSystem } from '@ds/engine';
+
+export function SettingsPage() {
+  const { theme, tenant, themes, tenants, setTheme, setTenant } = useDesignSystem();
+  const [saved, setSaved] = useState(false);
+
+  return (
+    <div className="page" data-testid="page-settings">
+      <div className="page__header">
+        <div>
+          <h1 className="page__title">Settings</h1>
+          <p className="page__subtitle">Manage your profile and how the workspace looks.</p>
+        </div>
+      </div>
+
+      <div className="settings-grid">
+        <Card
+          title="Profile"
+          subtitle="This information is visible to your teammates."
+          footer={
+            <div className="card-footer-row card-footer-row--end">
+              {saved ? <span className="muted">Changes saved</span> : null}
+              <Button variant="secondary" onClick={() => setSaved(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={() => setSaved(true)}>
+                Save changes
+              </Button>
+            </div>
+          }
+        >
+          <form className="form-grid" onSubmit={(e) => e.preventDefault()}>
+            <Input label="Full name" defaultValue="Alex Morgan" autoComplete="name" />
+            <Input label="Job title" defaultValue="Head of Operations" />
+            <Input
+              label="Work email"
+              type="email"
+              defaultValue="alex.morgan@"
+              error="Enter a complete email address, e.g. name@company.com"
+            />
+            <Input label="Phone" type="tel" placeholder="+1 555 0100" hint="Used only for account recovery." />
+            <div className="form-grid__full">
+              <Input label="Bio" placeholder="A short description" hint="Up to 160 characters." />
+            </div>
+            <Input label="Organisation ID" defaultValue="org_4821" disabled hint="Managed by your administrator." />
+          </form>
+        </Card>
+
+        <Card title="Appearance" subtitle="Applied instantly across the whole app, without a reload.">
+          <fieldset className="option-group">
+            <legend className="option-group__legend">Theme</legend>
+            <div className="option-list">
+              {themes.map((t) => (
+                <Button
+                  key={t.id}
+                  variant={t.id === theme ? 'primary' : 'secondary'}
+                  aria-pressed={t.id === theme}
+                  data-testid={`settings-theme-${t.id}`}
+                  className="option"
+                  fullWidth
+                  onClick={() => setTheme(t.id)}
+                >
+                  <span className="option__text">
+                    <span className="option__label">{t.label}</span>
+                    <span className="option__description">{t.description}</span>
+                  </span>
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="option-group">
+            <legend className="option-group__legend">Tenant</legend>
+            <div className="option-list">
+              {tenants.map((t) => (
+                <Button
+                  key={t.id}
+                  variant={t.id === tenant ? 'primary' : 'secondary'}
+                  aria-pressed={t.id === tenant}
+                  data-testid={`settings-tenant-${t.id}`}
+                  className="option"
+                  fullWidth
+                  onClick={() => setTenant(t.id)}
+                >
+                  <span className="option__text">
+                    <span className="option__label">{t.name}</span>
+                    <span className="option__description">{t.tagline}</span>
+                  </span>
+                </Button>
+              ))}
+            </div>
+          </fieldset>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+build/
+storybook-static/
+.turbo/
+test-results/
+playwright-report/
+*.log

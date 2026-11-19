@@ -1,0 +1,16 @@
+{
+  "$description": "Acme Corp tenant: partial canonical overrides layered over whichever theme is active.",
+  "color": {
+    "$type": "color",
+    "brand": {
+      "background": { "$value": "#C2410C" },
+      "background-hover": { "$value": "#9A3412" },
+      "background-pressed": { "$value": "#7C2D12" },
+      "foreground": { "$value": "#C2410C" },
+      "stroke": { "$value": "#C2410C" }
+    },
+    "focus": {
+      "stroke-outer": { "$value": "#EA580C" }
+    }
+  }
+}

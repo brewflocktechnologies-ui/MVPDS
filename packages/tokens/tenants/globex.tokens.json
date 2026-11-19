@@ -1,0 +1,16 @@
+{
+  "$description": "Globex tenant: partial canonical overrides layered over whichever theme is active.",
+  "color": {
+    "$type": "color",
+    "brand": {
+      "background": { "$value": "#A21CAF" },
+      "background-hover": { "$value": "#86198F" },
+      "background-pressed": { "$value": "#701A75" },
+      "foreground": { "$value": "#A21CAF" },
+      "stroke": { "$value": "#A21CAF" }
+    },
+    "focus": {
+      "stroke-outer": { "$value": "#C026D3" }
+    }
+  }
+}

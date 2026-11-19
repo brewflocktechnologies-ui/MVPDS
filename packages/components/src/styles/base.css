@@ -1,0 +1,61 @@
+/* Global base layer. Import once per app: `import '@ds/components/base.css'`. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--ds-font-family-base);
+  font-size: var(--ds-font-size-300);
+  line-height: var(--ds-line-height-300);
+  font-weight: var(--ds-font-weight-regular);
+  color: var(--ds-color-foreground-1);
+  background-color: var(--ds-color-surface-canvas);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Local provider scope (Storybook, side-by-side previews) gets the same base. */
+.ds-root {
+  font-family: var(--ds-font-family-base);
+  font-size: var(--ds-font-size-300);
+  line-height: var(--ds-line-height-300);
+  color: var(--ds-color-foreground-1);
+  background-color: var(--ds-color-surface-canvas);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--ds-color-foreground-1);
+  font-weight: var(--ds-font-weight-semibold);
+}
+
+h1 {
+  font-size: var(--ds-font-size-700);
+  line-height: 1.2;
+}
+
+h2 {
+  font-size: var(--ds-font-size-600);
+  line-height: var(--ds-line-height-600);
+}
+
+h3 {
+  font-size: var(--ds-font-size-500);
+  line-height: var(--ds-line-height-400);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}

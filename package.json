@@ -1,0 +1,23 @@
+{
+  "name": "mvpds",
+  "private": true,
+  "description": "Multi-tenant design system platform MVP: one canonical semantic layer rendering Default, Material 3 and Fluent 2 themes.",
+  "packageManager": "pnpm@10.16.0",
+  "scripts": {
+    "dev": "turbo run dev --filter=web",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "tokens": "pnpm --filter @ds/tokens build",
+    "playwright": "pnpm tokens && pnpm --filter web e2e",
+    "playwright:install": "pnpm --filter web exec playwright install chromium",
+    "storybook": "pnpm tokens && pnpm --filter @ds/components storybook"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}
