@@ -1,0 +1,233 @@
+/**
+ * Server-side validation of every Studio form. Each parser turns untrusted
+ * FormData into typed values or field errors; nothing from the request reaches
+ * the Studio, the compiler or a path unchecked. Values the compiler can judge
+ * (token values, documents) are still sanitized again by the compiler.
+ */
+import { assertValidVersion, canonicalTokenNames, colorModes, presetList, type ColorMode } from '@ds/tokens';
+import { inputLimits, sanitizeValue, type DtcgDocument, type ImportInput, type ResolverDocument, type Seed } from '@ds/token-compiler';
+import { normalizeHost, tenantProblems, type Tenant } from '../../tenants';
+import { cornerOptions, densityOptions, fontStacks, isOption, type FontStackId } from '../../studio/options';
+import { FONT_NAME_PATTERN, MAX_FONT_BYTES, woff2Problem } from './fonts';
+import { publishBumps, type PublishBump } from './versions';
+
+/** What a Studio form shows after submitting. */
+export interface ActionState {
+  status: 'idle' | 'success' | 'error';
+  message?: string;
+  /** Per form field, why it was rejected. */
+  fieldErrors?: Record<string, string>;
+}
+
+export type Parsed<T> = { ok: true; value: T } | { ok: false; state: ActionState };
+
+const ok = <T>(value: T): Parsed<T> => ({ ok: true, value });
+const invalid = (fieldErrors: Record<string, string>, message = 'Check the highlighted fields.'): Parsed<never> => ({
+  ok: false,
+  state: { status: 'error', message, fieldErrors },
+});
+
+/** At most this many extra files referenced by a Resolver document. */
+export const MAX_RESOLVER_FILES = 20;
+const MAX_FIELD = 200;
+
+const text = (form: FormData, name: string): string | undefined => {
+  const value = form.get(name);
+  return typeof value === 'string' ? value.trim() : undefined;
+};
+const checked = (form: FormData, name: string) => form.get(name) === 'on';
+const file = (form: FormData, name: string): File | undefined => {
+  const value = form.get(name);
+  // A file input with nothing chosen still submits an empty File (its name varies by
+  // encoder), so an empty file counts as no file.
+  return value instanceof File && value.size > 0 ? value : undefined;
+};
+
+const presetIds = presetList.map((p) => p.id);
+const canonicalNames = new Set<string>(canonicalTokenNames);
+
+function preset(form: FormData, name: string, errors: Record<string, string>): string {
+  const value = text(form, name) ?? '';
+  if (!presetIds.includes(value)) errors[name] = `Choose one of ${presetList.map((p) => p.label).join(', ')}.`;
+  return value;
+}
+
+/** An opaque colour the compiler accepts (normalised to `#RRGGBB`). */
+function color(form: FormData, name: string, errors: Record<string, string>): string {
+  const value = text(form, name) ?? '';
+  const sanitized = sanitizeValue('color', value);
+  if (!sanitized.ok) {
+    errors[name] = `Enter a colour such as a hex value (${sanitized.reason}).`;
+    return '';
+  }
+  return sanitized.value;
+}
+
+// ------------------------------------------------------------------ tenants
+
+export function parseCreateTenant(form: FormData): Parsed<Pick<Tenant, 'id' | 'name' | 'host'>> {
+  const fields = {
+    id: (text(form, 'id') ?? '').toLowerCase(),
+    name: text(form, 'name') ?? '',
+    host: normalizeHost(text(form, 'host')),
+  };
+  const { systemId: _, ...problems } = tenantProblems({ ...fields, systemId: 'default' });
+  return Object.keys(problems).length ? invalid(problems as Record<string, string>) : ok(fields);
+}
+
+// ------------------------------------------------------------------ draft sources
+
+export function parseTemplate(form: FormData): Parsed<{ preset: string; brand?: string }> {
+  const errors: Record<string, string> = {};
+  const presetId = preset(form, 'preset', errors);
+  const brand = checked(form, 'overrideBrand') ? color(form, 'brand', errors) : undefined;
+  return Object.keys(errors).length ? invalid(errors) : ok({ preset: presetId, ...(brand ? { brand } : {}) });
+}
+
+export function parseSeed(form: FormData): Parsed<Seed> {
+  const errors: Record<string, string> = {};
+  const primary = color(form, 'primary', errors);
+  const secondary = checked(form, 'useSecondary') ? color(form, 'secondary', errors) : undefined;
+  const neutral = checked(form, 'useNeutral') ? color(form, 'neutral', errors) : undefined;
+  const font = text(form, 'font');
+  const corner = text(form, 'corner');
+  const density = text(form, 'density');
+  if (!isOption(fontStacks, font)) errors.font = 'Choose a font family from the list.';
+  if (!isOption(cornerOptions, corner)) errors.corner = 'Choose a corner style.';
+  if (!isOption(densityOptions, density)) errors.density = 'Choose a density.';
+  if (Object.keys(errors).length) return invalid(errors);
+  return ok({
+    primary,
+    ...(secondary ? { secondary } : {}),
+    ...(neutral ? { neutral } : {}),
+    fontFamily: fontStacks[font as FontStackId].stack,
+    corner: corner as Seed['corner'],
+    density: density as Seed['density'],
+  });
+}
+
+/** Reads an uploaded JSON document: size-limited before it is read, parsed, and an object. */
+async function jsonDocument(upload: File, field: string, errors: Record<string, string>): Promise<DtcgDocument | undefined> {
+  if (upload.size > inputLimits.bytes) {
+    errors[field] = `${upload.name} is larger than ${inputLimits.bytes / 1024} KB.`;
+    return undefined;
+  }
+  try {
+    const doc: unknown = JSON.parse(await upload.text());
+    if (typeof doc === 'object' && doc !== null && !Array.isArray(doc)) return doc as DtcgDocument;
+    errors[field] = `${upload.name} must contain a JSON object.`;
+  } catch {
+    errors[field] = `${upload.name} is not valid JSON.`;
+  }
+  return undefined;
+}
+
+/** DTCG upload: one file per mode (light and/or dark), or a Resolver document plus the files it references. */
+export async function parseDtcgImport(form: FormData): Promise<Parsed<{ extends: string; source: ImportInput }>> {
+  const errors: Record<string, string> = {};
+  const base = preset(form, 'extends', errors);
+  const kind = text(form, 'kind');
+  if (kind === 'resolver') {
+    const upload = file(form, 'resolver');
+    const extra = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
+    if (!upload) errors.resolver = 'Choose the Resolver document.';
+    if (extra.length > MAX_RESOLVER_FILES) errors.files = `Upload at most ${MAX_RESOLVER_FILES} referenced files.`;
+    const resolver = upload && (await jsonDocument(upload, 'resolver', errors));
+    const files: Record<string, DtcgDocument> = {};
+    for (const f of extra.slice(0, MAX_RESOLVER_FILES)) {
+      const doc = await jsonDocument(f, 'files', errors);
+      if (doc) files[f.name] = doc;
+    }
+    if (Object.keys(errors).length || !resolver) return invalid(errors);
+    return ok({ extends: base, source: { format: 'dtcg-resolver', resolver: resolver as unknown as ResolverDocument, files } });
+  }
+  if (kind !== 'modes') return invalid({ kind: 'Choose per-mode files or a Resolver document.' });
+  const modes: Partial<Record<ColorMode, DtcgDocument>> = {};
+  for (const mode of colorModes) {
+    const upload = file(form, mode);
+    const doc = upload && (await jsonDocument(upload, mode, errors));
+    if (doc) modes[mode] = doc;
+  }
+  if (!file(form, 'light') && !file(form, 'dark')) errors.light = 'Choose a light file, a dark file, or both.';
+  return Object.keys(errors).length ? invalid(errors) : ok({ extends: base, source: { format: 'dtcg', modes } });
+}
+
+export function parseShadcnImport(form: FormData): Parsed<{ extends: string; source: ImportInput }> {
+  const errors: Record<string, string> = {};
+  const base = preset(form, 'extends', errors);
+  const css = text(form, 'css') ?? '';
+  if (css.length === 0) errors.css = 'Paste the theme CSS (the :root and .dark blocks).';
+  else if (css.length > inputLimits.bytes) errors.css = `The CSS is longer than ${inputLimits.bytes / 1024} KB.`;
+  return Object.keys(errors).length ? invalid(errors) : ok({ extends: base, source: { format: 'shadcn-css', css } });
+}
+
+// ------------------------------------------------------------------ mapping and fixes
+
+/** Mapping rows are `map:<source path>` → canonical name, or empty to leave the path unmapped. */
+export const MAPPING_FIELD_PREFIX = 'map:';
+
+export function parseMapping(form: FormData): Parsed<Record<string, string>> {
+  const choices: Record<string, string> = {};
+  const errors: Record<string, string> = {};
+  for (const [key, value] of form.entries()) {
+    if (!key.startsWith(MAPPING_FIELD_PREFIX)) continue;
+    const path = key.slice(MAPPING_FIELD_PREFIX.length);
+    if (typeof value !== 'string' || path.length === 0 || path.length > MAX_FIELD) {
+      errors[key] = 'Invalid mapping row.';
+    } else if (value !== '') {
+      if (canonicalNames.has(value)) choices[path] = value;
+      else errors[key] = `"${value}" is not a canonical token.`;
+    }
+  }
+  return Object.keys(errors).length ? invalid(errors) : ok(choices);
+}
+
+export function parseFix(form: FormData): Parsed<{ mode: ColorMode; fg: string; bg: string }> {
+  const mode = text(form, 'mode');
+  const fg = text(form, 'fg') ?? '';
+  const bg = text(form, 'bg') ?? '';
+  if (!(colorModes as readonly (string | undefined)[]).includes(mode) || !canonicalNames.has(fg) || !canonicalNames.has(bg)) {
+    return invalid({}, 'Unknown contrast pair.');
+  }
+  return ok({ mode: mode as ColorMode, fg, bg });
+}
+
+// ------------------------------------------------------------------ fonts
+
+export async function parseFontUpload(form: FormData): Promise<Parsed<{ name: string; fallback: FontStackId; bytes: Uint8Array }>> {
+  const errors: Record<string, string> = {};
+  const name = text(form, 'name') ?? '';
+  const fallback = text(form, 'fallback');
+  const upload = file(form, 'file');
+  if (!checked(form, 'attest')) errors.attest = 'Confirm that your licence allows embedding this font on the web.';
+  if (!FONT_NAME_PATTERN.test(name)) errors.name = 'Use letters, digits, spaces and dashes (max 40), starting with a letter.';
+  if (!isOption(fontStacks, fallback)) errors.fallback = 'Choose a fallback font stack.';
+  let bytes: Uint8Array | undefined;
+  if (!upload) errors.file = 'Choose a .woff2 file.';
+  else if (upload.size > MAX_FONT_BYTES) errors.file = `The file is larger than ${MAX_FONT_BYTES / 1024 / 1024} MB.`;
+  else {
+    // The content decides, not the file name or the browser-supplied MIME type.
+    bytes = new Uint8Array(await upload.arrayBuffer());
+    const problem = woff2Problem(bytes);
+    if (problem) errors.file = problem;
+  }
+  if (Object.keys(errors).length || !bytes) return invalid(errors);
+  return ok({ name, fallback: fallback as FontStackId, bytes });
+}
+
+// ------------------------------------------------------------------ publish and rollback
+
+export function parsePublish(form: FormData): Parsed<PublishBump> {
+  const bump = text(form, 'bump');
+  return (publishBumps as readonly (string | undefined)[]).includes(bump) ? ok(bump as PublishBump) : invalid({ bump: 'Choose a minor or major version.' });
+}
+
+export function parseRollback(form: FormData): Parsed<string> {
+  const version = text(form, 'version') ?? '';
+  try {
+    assertValidVersion(version);
+    return ok(version);
+  } catch {
+    return invalid({}, 'Unknown version.');
+  }
+}

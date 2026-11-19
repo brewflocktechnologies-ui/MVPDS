@@ -1,0 +1,109 @@
+'use client';
+
+/**
+ * Side-by-side preview of a draft design system: light and dark, each with the
+ * React (@ds/react) and Lit (@ds/lit) specimens of the contract components plus
+ * a chat exchange.
+ *
+ * Each mode is a local DesignSystemProvider that writes the draft's tokens inline
+ * on its own `.ds-root` wrapper; Lit components inherit them through their shadow
+ * roots. The draft's tokens.css is never added to the page, so its selectors
+ * cannot collide with the published system that styles the Studio itself.
+ */
+import { useMemo, type DetailedHTMLProps, type HTMLAttributes, type ReactNode } from 'react';
+import { DesignSystemProvider } from '@ds/engine/react';
+import { Button, Card, Input } from '@ds/react';
+import { colorModes, type ColorMode, type DesignSystem } from '@ds/tokens';
+
+type LitElementProps<T = object> = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & T;
+
+// The Lit tags this preview renders (registered by /vendor/ds-lit.js, client-side only).
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'ds-button': LitElementProps<{ variant?: 'primary' | 'secondary' | 'subtle' }>;
+      'ds-input': LitElementProps<{ label: string; hint?: string; placeholder?: string }>;
+      'ds-card': LitElementProps<{ heading?: string; subheading?: string }>;
+      'ds-message-bubble': LitElementProps<{ sender: 'own' | 'other'; author?: string }>;
+    }
+  }
+}
+
+const modeLabels: Record<ColorMode, string> = { light: 'Light', dark: 'Dark' };
+
+function Specimen({ runtime, children }: { runtime: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-m" data-runtime={runtime.toLowerCase()}>
+      <p className="text-200 font-semibold text-foreground-2">{runtime}</p>
+      {children}
+    </div>
+  );
+}
+
+function ReactSpecimen() {
+  return (
+    <Specimen runtime="React">
+      <div className="flex flex-wrap gap-s">
+        <Button variant="primary" data-testid="preview-react-primary">
+          Continue
+        </Button>
+        <Button>Cancel</Button>
+      </div>
+      <Input label="Email" placeholder="you@example.com" hint="We reply within a day." />
+      <Card title="Order summary" subtitle="Surface, stroke and radius" headingLevel={4}>
+        <p className="text-300 text-foreground-2">Two items, ready to ship.</p>
+      </Card>
+      <div className="flex flex-col gap-xs" aria-label="Chat (React)" role="group">
+        <p className="max-w-80 self-start rounded-surface border-thin border-stroke-2 bg-surface-card px-m py-s">Hi! How can we help?</p>
+        <p className="max-w-80 self-end rounded-surface bg-brand px-m py-s text-on-brand">Where is my order?</p>
+      </div>
+    </Specimen>
+  );
+}
+
+function LitSpecimen() {
+  return (
+    <Specimen runtime="Lit">
+      <div className="flex flex-wrap gap-s">
+        <ds-button variant="primary" data-testid="preview-lit-primary">
+          Continue
+        </ds-button>
+        <ds-button>Cancel</ds-button>
+      </div>
+      <ds-input label="Email" placeholder="you@example.com" hint="We reply within a day." />
+      <ds-card heading="Order summary" subheading="Surface, stroke and radius">
+        <p>Two items, ready to ship.</p>
+      </ds-card>
+      <div className="flex flex-col gap-xs" aria-label="Chat (Lit)" role="group">
+        <ds-message-bubble sender="other" author="Support">
+          Hi! How can we help?
+        </ds-message-bubble>
+        <ds-message-bubble sender="own" author="You">
+          Where is my order?
+        </ds-message-bubble>
+      </div>
+    </Specimen>
+  );
+}
+
+/** `label` names the preview region (e.g. "Draft preview"). */
+export function DesignSystemPreview({ system, label }: { system: DesignSystem; label: string }) {
+  const systems = useMemo(() => [system], [system]);
+  return (
+    <section aria-label={label} className="grid gap-l md:grid-cols-2">
+      {colorModes.map((mode) => (
+        <div key={mode} className="flex min-w-0 flex-col gap-s" data-testid={`preview-${mode}`}>
+          <p className="text-300 font-semibold">{modeLabels[mode]}</p>
+          <div className="overflow-hidden rounded-surface border-thin border-stroke-2">
+            <DesignSystemProvider scope="local" systems={systems} system={system.manifest.id} mode={mode}>
+              <div className="flex flex-col gap-xl p-l">
+                <ReactSpecimen />
+                <LitSpecimen />
+              </div>
+            </DesignSystemProvider>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}

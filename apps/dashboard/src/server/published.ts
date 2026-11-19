@@ -17,6 +17,12 @@ export interface PublishedResolverOptions {
   log?: (message: string, error?: unknown) => void;
 }
 
+export interface PublishedResolver {
+  (systemId: string): Promise<PublishedSystem>;
+  /** Forget the cached pointer of `systemId` (after this process published or rolled back), so the next request reads it. */
+  invalidate(systemId: string): void;
+}
+
 /**
  * Resolves which version of a design system to render, from the store's
  * `current.json` pointer, without ever taking the page down:
@@ -29,23 +35,29 @@ export interface PublishedResolverOptions {
 export function createPublishedResolver(
   store: Pick<DesignSystemStore, 'getCurrent'>,
   { fallbackId, ttlMs, missTtlMs, now = Date.now, log = console.error }: PublishedResolverOptions,
-): (systemId: string) => Promise<PublishedSystem> {
+): PublishedResolver {
   const fresh = new Map<string, { version: string; expires: number }>();
   const lastGood = new Map<string, string>();
   const missUntil = new Map<string, number>();
   const inFlight = new Map<string, Promise<string | undefined>>();
+  /** Bumped by `invalidate`: a lookup that started before it must not cache its (stale) answer. */
+  const generations = new Map<string, number>();
 
   async function load(id: string): Promise<string | undefined> {
+    const generation = generations.get(id) ?? 0;
+    const current = () => (generations.get(id) ?? 0) === generation;
     try {
       const version = await store.getCurrent(id);
       if (!version) throw new Error('current.json is missing');
       assertValidVersion(version);
-      fresh.set(id, { version, expires: now() + ttlMs });
-      lastGood.set(id, version);
-      missUntil.delete(id);
+      if (current()) {
+        fresh.set(id, { version, expires: now() + ttlMs });
+        lastGood.set(id, version);
+        missUntil.delete(id);
+      }
       return version;
     } catch (error) {
-      missUntil.set(id, now() + missTtlMs);
+      if (current()) missUntil.set(id, now() + missTtlMs);
       const good = lastGood.get(id);
       log(`[ds] cannot read the current version of "${id}"; ${good ? `serving last-known-good ${good}` : 'no last-known-good version'}`, error);
       return good;
@@ -64,7 +76,7 @@ export function createPublishedResolver(
     return pending;
   }
 
-  return async (systemId) => {
+  const resolve = async (systemId: string): Promise<PublishedSystem> => {
     const own = await version(systemId);
     if (own) return { systemId, version: own };
     if (systemId !== fallbackId) {
@@ -76,4 +88,13 @@ export function createPublishedResolver(
     }
     throw new Error(`No published version of "${systemId}" or the fallback "${fallbackId}"`);
   };
+
+  return Object.assign(resolve, {
+    invalidate(systemId: string) {
+      generations.set(systemId, (generations.get(systemId) ?? 0) + 1);
+      fresh.delete(systemId);
+      missUntil.delete(systemId);
+      inFlight.delete(systemId);
+    },
+  });
 }
