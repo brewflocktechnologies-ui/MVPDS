@@ -341,4 +341,52 @@ describe('publish', () => {
     expect(await store.getCurrent('tenant')).toBe('1.0.0');
     expect(await store.getVersion('tenant', '1.0.0')).toEqual(result.artifacts);
   });
+
+  it('beforeCurrent runs after the version is written and before current moves; if it throws, current stays', async () => {
+    const input: CompileInput = { ...meta, version: '1.1.0', extends: 'default', source: { format: 'dtcg', modes: { light: dtcg({}) } } };
+    const seen: string[] = [];
+    const failing = publish(store, input, {
+      presets,
+      beforeCurrent: async ({ system }) => {
+        seen.push(`${system.manifest.version} written: ${(await store.listVersions('tenant')).includes('1.1.0')}`);
+        throw new Error('record write failed');
+      },
+    });
+    await expect(failing).rejects.toThrow('record write failed');
+    expect(seen).toEqual(['1.1.0 written: true']);
+    expect(await store.getCurrent('tenant')).toBe('1.0.0');
+  });
+});
+
+describe('web fonts in the manifest', () => {
+  const sha = 'a'.repeat(64);
+  const font = { family: 'ds-tenant-brand-sans', src: `/fonts/tenant/${sha}.woff2`, display: 'swap' as const };
+  const input = (fonts: unknown): CompileInput => ({ ...meta, extends: 'default', source: { format: 'dtcg', modes: {} }, fonts: fonts as never });
+
+  it('records valid fonts; omits the field when there are none (preset output stays byte-identical)', async () => {
+    const result = await compile(input([{ ...font, weight: '100 900', style: 'italic' }]));
+    expect(result.report.passed).toBe(true);
+    expect(result.system!.manifest.fonts).toEqual([{ ...font, weight: '100 900', style: 'italic' }]);
+    expect(JSON.parse(result.artifacts!['manifest.json']).fonts).toHaveLength(1);
+    expect((await compile(input(undefined))).system!.manifest).not.toHaveProperty('fonts');
+  });
+
+  it('rejects fonts that are not this system’s, or that could inject CSS', async () => {
+    for (const bad of [
+      { ...font, family: 'ds-other-brand' },
+      { ...font, family: 'ds-tenant-x";}body{color:red' },
+      { ...font, src: `/fonts/other/${sha}.woff2` },
+      { ...font, src: `https://evil.example/fonts/tenant/${sha}.woff2` },
+      { ...font, src: '/fonts/tenant/../default/x.woff2' },
+      { ...font, weight: '400;x' },
+      { ...font, style: 'oblique' },
+      { ...font, display: 'swap}' },
+      { ...font, unicodeRange: 'U+0-10FFFF' },
+    ]) {
+      const result = await compile(input([bad]));
+      expect(result.system, JSON.stringify(bad)).toBeUndefined();
+      expect(result.report.errors[0].token).toBe('fonts[0]');
+    }
+    expect((await compile(input(Array(9).fill(font)))).report.errors[0].reason).toMatch(/at most 8/);
+  });
 });

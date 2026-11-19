@@ -1,9 +1,11 @@
 /**
- * Runtime configuration from the environment (shared by the app and the CLI scripts):
- *   DS_STORE_ROOT     the design-system store (also holds `fonts/`). Default: the
- *                     built-in systems compiled by @ds/tokens, read-only.
- *   STUDIO_DATA_ROOT  the Studio repository. Default: `studio/` beside the store root.
- *   STUDIO_ENABLED=1  turns the Studio on (dev and e2e set it; production is off by default).
+ * Runtime configuration from the environment (shared by the app, proxy.ts and the CLI scripts):
+ *   DS_STORE_ROOT      the design-system store (also holds `fonts/`). Default: the
+ *                      built-in systems compiled by @ds/tokens, read-only.
+ *   STUDIO_DATA_ROOT   the Studio repository. Default: `studio/` beside the store root.
+ *   STUDIO_ENABLED=1   turns the Studio on (dev and e2e set it; production is off by default).
+ *   STUDIO_ADMIN_HOST  the one `host:port` allowed to manage tenants (e.g. `localhost:3000`).
+ *                      Unset: nobody can. Never inferred from a request.
  */
 import { dirname, join, resolve } from 'node:path';
 
@@ -17,6 +19,12 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 export function studioEnabled(env: Env = process.env): boolean {
   return env.STUDIO_ENABLED === '1';
+}
+
+/** True only when `host` (the raw `Host` header, with port) is exactly the configured admin host. */
+export function isStudioAdminHost(host: string | null | undefined, env: Env = process.env): boolean {
+  const admin = env.STUDIO_ADMIN_HOST?.trim().toLowerCase();
+  return Boolean(admin) && (host ?? '').trim().toLowerCase() === admin;
 }
 
 /** `builtInRoot` is the read-only store of built-in systems, used when DS_STORE_ROOT is unset. */

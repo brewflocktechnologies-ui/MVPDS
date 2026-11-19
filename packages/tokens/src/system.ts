@@ -53,6 +53,72 @@ export interface DesignSystemManifest {
   generators?: Partial<Record<ColorMode, Partial<Record<CanonicalTokenName, GeneratorProvenance>>>>;
   /** Per mode, the WCAG contrast report at compile time (proposal 001 §2.3). */
   contrast?: Record<ColorMode, ContrastSummary>;
+  /** Web fonts the system's font families use, for runtimes to load (`@font-face`). Absent when there are none. */
+  fonts?: DesignSystemFont[];
+}
+
+/**
+ * A web font of a design system (proposal 001 §3.4). Runtimes turn it into an
+ * `@font-face` rule with `fontFaceRule`: the dashboard in its document, embeds
+ * once in the host page's light DOM (`@font-face` does not apply inside shadow roots).
+ */
+export interface DesignSystemFont {
+  /** Namespaced CSS family, `ds-<system id>-<name>`, so it never collides with a host page's fonts. */
+  family: string;
+  /** The WOFF2 file, relative to the CDN root: `/fonts/<system id>/<sha256>.woff2` (content-addressed, immutable). */
+  src: string;
+  /** `font-weight` descriptor: one weight (`400`) or a variable range (`100 900`). CSS default when absent. */
+  weight?: string;
+  /** `font-style` descriptor. CSS default (`normal`) when absent. */
+  style?: 'normal' | 'italic';
+  display: 'auto' | 'block' | 'swap' | 'fallback' | 'optional';
+}
+
+const FONT_DISPLAYS: readonly string[] = ['auto', 'block', 'swap', 'fallback', 'optional'];
+const FONT_WEIGHT = /^(\d{1,4})(?: (\d{1,4}))?$/;
+const FONT_KEYS = new Set(['family', 'src', 'weight', 'style', 'display']);
+
+/**
+ * Why `font` is not a valid web font of system `systemId`, or undefined. The family
+ * and the file must belong to that system, so one system cannot load another's fonts.
+ */
+export function designSystemFontProblem(systemId: string, font: unknown): string | undefined {
+  if (typeof font !== 'object' || font === null || Array.isArray(font)) return 'a font must be an object';
+  const f = font as Record<string, unknown>;
+  const extra = Object.keys(f).find((k) => !FONT_KEYS.has(k));
+  if (extra) return `unknown font field "${extra}"`;
+  const name = typeof f.family === 'string' && f.family.startsWith(`ds-${systemId}-`) ? f.family.slice(systemId.length + 4) : undefined;
+  if (!name || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) return `family must be "ds-${systemId}-<name>" (lowercase letters, digits and dashes)`;
+  if (typeof f.src !== 'string' || f.src !== `/fonts/${systemId}/${/^\/fonts\/[^/]+\/([0-9a-f]{64})\.woff2$/.exec(f.src)?.[1]}.woff2`) {
+    return `src must be "/fonts/${systemId}/<sha256>.woff2"`;
+  }
+  if (f.weight !== undefined) {
+    const m = typeof f.weight === 'string' ? FONT_WEIGHT.exec(f.weight) : null;
+    if (!m || [m[1], m[2]].some((w) => w !== undefined && (Number(w) < 1 || Number(w) > 1000))) return 'weight must be 1–1000, or a range "100 900"';
+  }
+  if (f.style !== undefined && f.style !== 'normal' && f.style !== 'italic') return 'style must be "normal" or "italic"';
+  if (typeof f.display !== 'string' || !FONT_DISPLAYS.includes(f.display)) return `display must be one of ${FONT_DISPLAYS.join(', ')}`;
+  return undefined;
+}
+
+/**
+ * The `@font-face` rule for a font of system `systemId`. `cdnBase` is the CDN origin
+ * (and optional path) the `src` is relative to, e.g. `https://cdn.example`; empty
+ * for same-origin. Validates first, so a manifest from the network cannot inject CSS.
+ */
+export function fontFaceRule(systemId: string, font: DesignSystemFont, cdnBase = ''): string {
+  assertValidSystemId(systemId);
+  const problem = designSystemFontProblem(systemId, font);
+  if (problem) throw new Error(`Invalid font: ${problem}`);
+  if (!/^(?:https?:\/\/[^\s"'()\\;{}<>]+)?$/.test(cdnBase)) throw new Error(`Invalid CDN base "${cdnBase}"`);
+  const descriptors = [
+    `font-family:"${font.family}"`,
+    `src:url("${cdnBase.replace(/\/$/, '')}${font.src}") format("woff2")`,
+    ...(font.weight ? [`font-weight:${font.weight}`] : []),
+    ...(font.style ? [`font-style:${font.style}`] : []),
+    `font-display:${font.display}`,
+  ];
+  return `@font-face{${descriptors.join(';')}}`;
 }
 
 export interface DesignSystem {

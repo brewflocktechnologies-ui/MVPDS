@@ -19,6 +19,8 @@ export function FormStatus({ state }: { state: ActionState }) {
   return (
     <p
       role="status"
+      // Focus target after a rejected submission with no invalid field.
+      tabIndex={-1}
       className={cn('text-300', state.status === 'error' ? 'text-danger-foreground' : 'text-success-foreground')}
       data-testid="form-status"
     >

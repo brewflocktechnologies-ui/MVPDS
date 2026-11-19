@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { documentAttributes, systemModeScript, tokensStylesheetHref } from '@ds/engine/next';
-import { studioEnabled } from '../server/config';
 import { resolvePublished } from '../server/design-systems';
-import { publishedFontFace } from '../server/published-font';
+import { publishedFontFaces } from '../server/published-font';
 import { requestModePreference, requestTenant } from '../server/request';
+import { findStudioTenant } from '../server/studio-access';
 import { ColorModeProvider } from './color-mode';
 import { NavLink } from './nav-link';
 import './globals.css';
@@ -18,20 +18,20 @@ export const metadata: Metadata = {
  * First paint is already themed: the server renders the tenant's design system
  * and the cookie's mode on <html>, links that version's tokens.css (both modes),
  * and for `system` an inline script resolves the OS scheme before paint. A
- * version with an uploaded web font also gets its namespaced `@font-face`.
+ * version whose manifest lists web fonts also gets their `@font-face` rules.
  * Reading headers and cookies makes every route dynamic (Cache Components off).
  */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [tenant, preference] = await Promise.all([requestTenant(), requestModePreference()]);
   const published = await resolvePublished(tenant.systemId);
   const { systemId, version } = published;
-  const fontFace = await publishedFontFace(tenant, published);
+  const [fontFaces, studioTenant] = await Promise.all([publishedFontFaces(published), findStudioTenant()]);
 
   return (
     <html lang="en" {...documentAttributes(systemId, preference)} suppressHydrationWarning>
       <head>
         <link rel="stylesheet" href={tokensStylesheetHref('/ds', systemId, version)} />
-        {fontFace ? <style data-testid="tenant-font-face">{fontFace}</style> : null}
+        {fontFaces ? <style data-testid="tenant-font-face">{fontFaces}</style> : null}
         <script dangerouslySetInnerHTML={{ __html: systemModeScript() }} />
       </head>
       <body>
@@ -46,7 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
             <nav aria-label="Main" className="flex items-center gap-xs">
               <NavLink href="/">Overview</NavLink>
               <NavLink href="/settings">Settings</NavLink>
-              {studioEnabled() ? <NavLink href="/studio">Studio</NavLink> : null}
+              {studioTenant ? <NavLink href="/studio">Studio</NavLink> : null}
             </nav>
           </header>
           <main className="mx-auto flex max-w-300 flex-col gap-xxl px-xxl py-xxxl">{children}</main>

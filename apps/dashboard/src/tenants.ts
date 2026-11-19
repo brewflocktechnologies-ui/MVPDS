@@ -1,16 +1,22 @@
 /**
  * Tenant registry: which design system a request host renders.
  *
- * The registry is data. The tenants below are the seed; tenants the Studio
- * creates (and seed tenants whose design system the Studio has published) are
- * records in the Studio repository, which override the seed by id. Code owns
- * only what ships with the platform, so onboarding a tenant needs no deploy.
+ * The registry is data. The tenants below are the seed; the Studio repository
+ * stores the tenants the Studio creates, and, for seed tenants, only the fields
+ * the Studio changed (an override, merged over the seed by id). Onboarding a
+ * tenant needs no deploy.
+ *
+ * System ids: a tenant's own design system has the tenant's id. Seed tenants
+ * render a built-in fixture (`acme--fluent2`) until their first Studio publish;
+ * from then on they render their own id (`acme`), which never changes again, so
+ * an embed snippet (`data-system`) stays valid.
  *
  * The host is the only input. Deployments must make `Host` trustworthy: behind
  * a reverse proxy or CDN, forward only allow-listed host names (and never
  * derive the tenant from a client-suppliable header such as `X-Forwarded-Host`
- * unless the proxy overwrites it). An unknown host falls back to the default
- * tenant, never to another tenant.
+ * unless the proxy overwrites it). For rendering, an unknown host falls back to
+ * the default tenant, never to another tenant; the Studio never falls back
+ * (see `findTenantByHost`).
  */
 import { assertValidSystemId, presetList } from '@ds/tokens';
 
@@ -24,6 +30,9 @@ export interface Tenant {
   /** Display name. */
   name: string;
 }
+
+/** What the repository stores: a whole tenant, or for a seed tenant only the fields that differ. */
+export type TenantRecord = Pick<Tenant, 'id'> & Partial<Omit<Tenant, 'id'>>;
 
 export const DEFAULT_TENANT: Tenant = { id: 'platform', host: 'localhost', systemId: 'default', name: 'Platform' };
 
@@ -45,8 +54,8 @@ const MAX_NAME = 80;
 /** Path segments under the store root that are not design systems. */
 const RESERVED_TENANT_IDS = new Set(['fonts']);
 
-/** Why `tenant` is not a valid record (the first problem per field), or an empty object. */
-export function tenantProblems(tenant: Tenant): Partial<Record<keyof Tenant, string>> {
+/** Why the given fields are invalid (the first problem per field); only the fields present are checked, `id` always. */
+export function tenantProblems(tenant: TenantRecord): Partial<Record<keyof Tenant, string>> {
   const problems: Partial<Record<keyof Tenant, string>> = {};
   try {
     assertValidSystemId(tenant.id);
@@ -56,34 +65,69 @@ export function tenantProblems(tenant: Tenant): Partial<Record<keyof Tenant, str
   } catch {
     problems.id = 'Use lowercase letters, digits and single dashes (max 64).';
   }
-  if (tenant.host.length > 253 || !HOST_PATTERN.test(tenant.host)) problems.host = 'Use a lowercase host name such as initech.localhost.';
-  try {
-    assertValidSystemId(tenant.systemId);
-  } catch {
-    problems.systemId = 'Not a valid design-system id.';
+  if (tenant.host !== undefined && (tenant.host.length > 253 || !HOST_PATTERN.test(tenant.host))) {
+    problems.host = 'Use a lowercase host name such as initech.localhost.';
   }
-  if (tenant.name.trim().length === 0 || tenant.name.length > MAX_NAME || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(tenant.name)) {
+  if (tenant.systemId !== undefined) {
+    try {
+      assertValidSystemId(tenant.systemId);
+    } catch {
+      problems.systemId = 'Not a valid design-system id.';
+    }
+  }
+  if (tenant.name !== undefined && (tenant.name.trim().length === 0 || tenant.name.length > MAX_NAME || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(tenant.name))) {
     problems.name = `Use 1–${MAX_NAME} characters without control characters.`;
   }
   return problems;
 }
 
-/** Seed tenants overridden by stored records (by id), then the stored-only tenants. */
-export function mergeTenants(seed: readonly Tenant[], stored: readonly Tenant[]): Tenant[] {
-  const byId = new Map(stored.map((t) => [t.id, t]));
-  return [...seed.map((t) => byId.get(t.id) ?? t), ...stored.filter((t) => !seed.some((s) => s.id === t.id))];
+const isComplete = (t: TenantRecord): t is Tenant => [t.host, t.systemId, t.name].every((v) => typeof v === 'string');
+
+/**
+ * Seed tenants with their stored overrides, then the stored tenants. An invalid
+ * override leaves its seed tenant as shipped; incomplete or invalid records (and a
+ * stored record claiming a host already taken) are skipped. Each is reported, so one
+ * bad record never changes another tenant.
+ */
+export function mergeTenants(seed: readonly Tenant[], stored: readonly TenantRecord[], log: (message: string) => void = console.error): Tenant[] {
+  const byId = new Map(stored.map((r) => [r.id, r]));
+  const merged = seed.map((t) => {
+    const withOverride = { ...t, ...byId.get(t.id), id: t.id };
+    if (Object.keys(tenantProblems(withOverride)).length === 0) return withOverride;
+    log(`[studio] ignoring the invalid override of seed tenant "${t.id}"`);
+    return t;
+  });
+  for (const record of stored) {
+    if (!seed.some((s) => s.id === record.id)) merged.push(record as Tenant);
+  }
+  const hosts = new Set<string>();
+  return merged.filter((t) => {
+    const problems = Object.values(tenantProblems(t));
+    const ok = isComplete(t) && problems.length === 0 && !hosts.has(t.host);
+    if (ok) hosts.add(t.host);
+    else log(`[studio] ignoring tenant record "${t.id}": ${isComplete(t) ? (problems[0] ?? 'host already taken') : 'incomplete'}`);
+    return ok;
+  });
 }
 
-/** Tenant for a `Host` header value (`acme.localhost:3000`); unknown hosts get the default tenant. */
-export function tenantForHost(tenants: readonly Tenant[], host: string | null | undefined): Tenant {
+/** The tenant registered for exactly this host (port ignored), or undefined. The Studio uses only this. */
+export function findTenantByHost(tenants: readonly Tenant[], host: string | null | undefined): Tenant | undefined {
   const name = normalizeHost(host);
-  return tenants.find((t) => t.host === name) ?? tenants.find((t) => t.id === DEFAULT_TENANT.id) ?? DEFAULT_TENANT;
+  return name ? tenants.find((t) => t.host === name) : undefined;
+}
+
+/** Tenant to render for a `Host` header value; unknown hosts get the default tenant (rendering only). */
+export function tenantForHost(tenants: readonly Tenant[], host: string | null | undefined): Tenant {
+  return findTenantByHost(tenants, host) ?? tenants.find((t) => t.id === DEFAULT_TENANT.id) ?? DEFAULT_TENANT;
 }
 
 export interface TenantRegistry {
   /** Every tenant: the seed, overridden and extended by stored records. */
   all(): Promise<Tenant[]>;
+  /** For rendering: unknown hosts get the default tenant. */
   forHost(host: string | null | undefined): Promise<Tenant>;
+  /** For the Studio: only a registered host, never a fallback. */
+  find(host: string | null | undefined): Promise<Tenant | undefined>;
   /** Forget the cached list (after this process changed a record). */
   invalidate(): void;
 }
@@ -91,42 +135,50 @@ export interface TenantRegistry {
 export interface TenantRegistryOptions {
   seed: readonly Tenant[];
   /** Stored tenant records. */
-  load: () => Promise<Tenant[]>;
-  /** How long a loaded list is trusted (other processes may change records). */
+  load: () => Promise<TenantRecord[]>;
+  /**
+   * A cheap fingerprint of the stored records (e.g. the file's inode, mtime and size),
+   * checked on every read so a change by another worker or process is seen at once.
+   */
+  stamp?: () => Promise<string | undefined>;
+  /** Upper bound on how long a loaded list is trusted. */
   ttlMs: number;
   now?: () => number;
   log?: (message: string, error?: unknown) => void;
 }
 
 /**
- * The registry with a short-lived cache. A failed load is logged and the last
- * good list (or the seed alone) is served, so a corrupt record file never takes
- * every tenant down.
+ * The registry with a cache, revalidated by `stamp` on each read and bounded by
+ * `ttlMs`. A failed load is logged and the last good list (or the seed alone) is
+ * served, so a corrupt record file never takes every tenant down.
  */
-export function createTenantRegistry({ seed, load, ttlMs, now = Date.now, log = console.error }: TenantRegistryOptions): TenantRegistry {
-  let cached: { tenants: Tenant[]; expires: number } | undefined;
+export function createTenantRegistry({ seed, load, stamp, ttlMs, now = Date.now, log = console.error }: TenantRegistryOptions): TenantRegistry {
+  let cached: { tenants: Tenant[]; expires: number; stamp?: string } | undefined;
   let lastGood: Tenant[] = [...seed];
   let generation = 0;
+  const readStamp = async () => (stamp ? stamp().catch(() => undefined) : undefined);
 
   async function all(): Promise<Tenant[]> {
-    if (cached && cached.expires > now()) return cached.tenants;
+    const current = await readStamp();
+    if (cached && cached.expires > now() && cached.stamp === current) return cached.tenants;
     const started = generation;
     let tenants: Tenant[];
     try {
-      tenants = mergeTenants(seed, await load());
+      tenants = mergeTenants(seed, await load(), log);
       lastGood = tenants;
     } catch (error) {
       log('[studio] cannot read tenant records; serving the last good registry', error);
       tenants = lastGood;
     }
     // A write that invalidated the cache while this load ran wins: don't cache a stale list.
-    if (started === generation) cached = { tenants, expires: now() + ttlMs };
+    if (started === generation) cached = { tenants, expires: now() + ttlMs, ...(current === undefined ? {} : { stamp: current }) };
     return tenants;
   }
 
   return {
     all,
     forHost: async (host) => tenantForHost(await all(), host),
+    find: async (host) => findTenantByHost(await all(), host),
     invalidate: () => {
       cached = undefined;
       generation++;

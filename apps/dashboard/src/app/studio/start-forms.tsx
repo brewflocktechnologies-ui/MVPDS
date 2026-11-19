@@ -31,7 +31,7 @@ export interface ColorDefaults {
 const optionList = (options: Record<string, string>) => Object.entries(options).map(([value, label]) => ({ value, label }));
 const fontOptions = Object.entries(fontStacks).map(([value, { label }]) => ({ value, label }));
 
-function ColorField({ label, name, defaultValue, error }: { label: string; name: string; defaultValue: string; error?: string }) {
+function ColorField({ label, name, defaultValue, error, disabled }: { label: string; name: string; defaultValue: string; error?: string; disabled?: boolean }) {
   return (
     <Field label={label} error={error}>
       {(control) => (
@@ -40,20 +40,31 @@ function ColorField({ label, name, defaultValue, error }: { label: string; name:
           type="color"
           name={name}
           defaultValue={defaultValue}
-          className="h-control w-24 cursor-pointer rounded-control border-thin border-stroke-1 bg-background-1 focus-visible:focus-ring"
+          disabled={disabled}
+          className="h-control w-24 cursor-pointer rounded-control border-thin border-stroke-1 bg-background-1 focus-visible:focus-ring disabled:cursor-not-allowed"
         />
       )}
     </Field>
   );
 }
 
-export function TemplateForm({ presets, colors }: { presets: PresetOption[]; colors: ColorDefaults }) {
-  const { state, pending, onSubmit, errors } = useFormAction(startFromTemplateAction);
+/** An optional colour: its picker is enabled (and submitted) only while its checkbox is on. */
+function OptionalColorField({ label, toggleLabel, name, toggle, defaultValue, error }: { label: string; toggleLabel: string; name: string; toggle: string; defaultValue: string; error?: string }) {
+  const [on, setOn] = useState(false);
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Start from a template">
+    <div className="flex flex-col gap-xs">
+      <CheckboxField label={toggleLabel} name={toggle} checked={on} onChange={(e) => setOn(e.currentTarget.checked)} />
+      <ColorField label={label} name={name} defaultValue={defaultValue} error={error} disabled={!on} />
+    </div>
+  );
+}
+
+export function TemplateForm({ presets, colors }: { presets: PresetOption[]; colors: ColorDefaults }) {
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(startFromTemplateAction);
+  return (
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Start from a template">
       <SelectField label="Template" name="preset" options={presets} error={errors.preset} />
-      <CheckboxField label="Replace the brand colour" name="overrideBrand" />
-      <ColorField label="Brand colour" name="brand" defaultValue={colors.primary} error={errors.brand} />
+      <OptionalColorField label="Brand colour" toggleLabel="Replace the brand colour" name="brand" toggle="overrideBrand" defaultValue={colors.primary} error={errors.brand} />
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Use template
@@ -66,10 +77,9 @@ export function TemplateForm({ presets, colors }: { presets: PresetOption[]; col
 
 /** Brand basics with a live preview: every change recompiles (debounced) without saving. */
 export function SeedWizard({ colors }: { colors: ColorDefaults }) {
-  const { state, pending, onSubmit, errors } = useFormAction(startFromSeedAction);
+  const { state, pending, action, onSubmit, formRef: form, errors } = useFormAction(startFromSeedAction);
   const [preview, setPreview] = useState<SeedPreview>();
   const [, startTransition] = useTransition();
-  const form = useRef<HTMLFormElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const latest = useRef(0);
 
@@ -95,17 +105,11 @@ export function SeedWizard({ colors }: { colors: ColorDefaults }) {
 
   return (
     <div className="flex flex-col gap-l">
-      <form ref={form} onSubmit={onSubmit} onChange={refresh} className="flex flex-col gap-m" aria-label="Brand basics">
+      <form ref={form} action={action} onSubmit={onSubmit} onChange={refresh} className="flex flex-col gap-m" aria-label="Brand basics">
         <div className="flex flex-wrap gap-l">
           <ColorField label="Brand colour" name="primary" defaultValue={colors.primary} error={errors.primary} />
-          <div className="flex flex-col gap-xs">
-            <ColorField label="Secondary colour" name="secondary" defaultValue={colors.secondary} error={errors.secondary} />
-            <CheckboxField label="Use a secondary colour" name="useSecondary" />
-          </div>
-          <div className="flex flex-col gap-xs">
-            <ColorField label="Neutral colour" name="neutral" defaultValue={colors.neutral} error={errors.neutral} />
-            <CheckboxField label="Use a neutral colour" name="useNeutral" />
-          </div>
+          <OptionalColorField label="Secondary colour" toggleLabel="Use a secondary colour" name="secondary" toggle="useSecondary" defaultValue={colors.secondary} error={errors.secondary} />
+          <OptionalColorField label="Neutral colour" toggleLabel="Use a neutral colour" name="neutral" toggle="useNeutral" defaultValue={colors.neutral} error={errors.neutral} />
         </div>
         <div className="grid gap-m md:grid-cols-3">
           <SelectField label="Font family" name="font" options={fontOptions} error={errors.font} />
@@ -119,13 +123,16 @@ export function SeedWizard({ colors }: { colors: ColorDefaults }) {
         </div>
         <FormStatus state={state} />
       </form>
-      {preview?.errors.length ? (
-        <ul className="text-300 text-danger-foreground">
-          {preview.errors.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      ) : null}
+      {/* Always in the tree, so problems that appear while typing are announced. */}
+      <div role="status" className="text-300 text-danger-foreground" data-testid="seed-preview-status">
+        {preview?.errors.length ? (
+          <ul>
+            {preview.errors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
       {preview?.system ? (
         <div data-testid="seed-preview">
           <DesignSystemPreview system={preview.system} label="Brand basics preview" />
@@ -144,10 +151,10 @@ function FileField({ label, name, error, multiple, hint }: { label: string; name
 }
 
 export function DtcgImportForm({ presets }: { presets: PresetOption[] }) {
-  const { state, pending, onSubmit, errors } = useFormAction(importDtcgAction);
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(importDtcgAction);
   const [kind, setKind] = useState<'modes' | 'resolver'>('modes');
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import DTCG tokens">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import DTCG tokens">
       <fieldset className="flex flex-col gap-xs">
         <legend className="text-300 font-semibold">Files</legend>
         {(['modes', 'resolver'] as const).map((value) => (
@@ -180,9 +187,9 @@ export function DtcgImportForm({ presets }: { presets: PresetOption[] }) {
 }
 
 export function ShadcnImportForm({ presets }: { presets: PresetOption[] }) {
-  const { state, pending, onSubmit, errors } = useFormAction(importShadcnAction);
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(importShadcnAction);
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import a shadcn theme">
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import a shadcn theme">
       <Field label="Theme CSS" error={errors.css} hint="Paste the :root and .dark blocks from your globals.css. It is parsed, never passed through.">
         {(control) => <textarea {...control} name="css" rows={10} spellCheck={false} className={cn(controlClass, 'py-s font-monospace')} />}
       </Field>

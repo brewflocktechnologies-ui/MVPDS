@@ -9,7 +9,7 @@
  * `StudioRepository`; `FsStudioRepository` (fs-repository.ts) is the first implementation.
  */
 import type { CompileInput, ImportInput, ModeValues, TokenMapping } from '@ds/token-compiler';
-import type { Tenant } from '../../tenants';
+import type { TenantRecord } from '../../tenants';
 import type { FontStackId } from '../../studio/options';
 
 /** How the draft was started (UI provenance; the compiler only sees `source`). */
@@ -54,14 +54,33 @@ export interface VersionRecord {
   input: StudioInput;
 }
 
+/** Thrown by `withLock` when another holder keeps the tenant's lock past the wait limit. */
+export class LockTimeoutError extends Error {
+  constructor(tenantId: string) {
+    super(`Timed out waiting for the Studio lock of "${tenantId}"`);
+    this.name = 'LockTimeoutError';
+  }
+}
+
 export interface StudioRepository {
   /** Stored tenant records (the registry merges them over the seed). */
-  listTenants(): Promise<Tenant[]>;
-  /** Creates or replaces the record with this id. */
-  saveTenant(tenant: Tenant): Promise<void>;
+  listTenants(): Promise<TenantRecord[]>;
+  /** A cheap fingerprint of the tenant records, which changes whenever they do (undefined: none stored). */
+  tenantsStamp(): Promise<string | undefined>;
+  /**
+   * Creates the record with this id, or updates the fields given (so a seed tenant's
+   * record holds only its overrides, e.g. `{ id, systemId }`).
+   */
+  saveTenant(record: TenantRecord): Promise<void>;
   getDraft(tenantId: string): Promise<StudioDraft | undefined>;
   saveDraft(tenantId: string, draft: StudioDraft): Promise<void>;
   getVersion(tenantId: string, version: string): Promise<VersionRecord | undefined>;
   /** Immutable: throws if this version already has a record. */
   saveVersion(tenantId: string, record: VersionRecord): Promise<void>;
+  /**
+   * Runs `work` while holding the tenant's exclusive lock, across requests, workers and
+   * processes (publish, rollback and recompile take it). Throws `LockTimeoutError` if it
+   * cannot be acquired in time.
+   */
+  withLock<T>(tenantId: string, work: () => Promise<T>): Promise<T>;
 }

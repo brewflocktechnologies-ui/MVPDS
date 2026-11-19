@@ -2,16 +2,22 @@ import { defineConfig, devices } from '@playwright/test';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** Dedicated port: the suite never attaches to a dev server (`pnpm dashboard` uses 3000). */
-export const E2E_PORT = 3100;
+/**
+ * Dedicated port: the suite never attaches to a dev server (`pnpm dashboard` uses 3000).
+ * DASHBOARD_E2E_PORT overrides it, e.g. to run beside another checkout's suite.
+ */
+export const E2E_PORT = Number(process.env.DASHBOARD_E2E_PORT ?? 3100);
 const baseURL = `http://localhost:${E2E_PORT}`;
+
+/** The only host that may manage tenants in this run. */
+export const E2E_ADMIN_HOST = `localhost:${E2E_PORT}`;
 
 /**
  * The server's writable store: a fresh copy of the built-in systems (`pnpm tokens`
  * output) per run, so the Studio tests never mutate packages/tokens/dist. The Studio
- * repository is created beside it (`studio/`).
+ * repository is created beside it (`studio/`). One per port, so parallel runs don't collide.
  */
-export const E2E_STORE_ROOT = join(tmpdir(), 'mvpds-dashboard-e2e', 'ds');
+export const E2E_STORE_ROOT = join(tmpdir(), `mvpds-dashboard-e2e-${E2E_PORT}`, 'ds');
 
 export default defineConfig({
   testDir: './e2e',
@@ -26,11 +32,11 @@ export default defineConfig({
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } }],
   webServer: {
-    // Production server: the first-paint assertions are about what `next start` sends.
-    command: `node scripts/seed-store.mjs "${E2E_STORE_ROOT}" --clean && pnpm run build && pnpm exec next start -p ${E2E_PORT}`,
-    url: baseURL,
+    // Production server on loopback only: the first-paint assertions are about what `next start` sends.
+    command: `node scripts/seed-store.mjs "${E2E_STORE_ROOT}" --clean && pnpm run build && pnpm exec next start -H 127.0.0.1 -p ${E2E_PORT}`,
+    url: `http://127.0.0.1:${E2E_PORT}`,
     reuseExistingServer: false,
     timeout: 300_000,
-    env: { STUDIO_ENABLED: '1', DS_STORE_ROOT: E2E_STORE_ROOT },
+    env: { STUDIO_ENABLED: '1', DS_STORE_ROOT: E2E_STORE_ROOT, STUDIO_ADMIN_HOST: E2E_ADMIN_HOST },
   },
 });

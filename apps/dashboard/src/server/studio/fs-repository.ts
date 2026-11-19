@@ -1,19 +1,25 @@
 /**
  * Filesystem StudioRepository (Node only), beside the design-system store:
- *   <root>/tenants.json                      { "tenants": Tenant[] }
+ *   <root>/tenants.json                      { "tenants": TenantRecord[] }
  *   <root>/drafts/<tenant>.json              StudioDraft      (mutable)
  *   <root>/versions/<tenant>/<version>.json  VersionRecord    (immutable)
+ *   <root>/locks/<name>.lock                 exclusive locks  (`wx`, removed on release)
  * Ids and versions are checked with the store's rules before any path is built.
  * Files are written to a temporary sibling and renamed into place, so a crash
- * never leaves a half-written record. Read-modify-write of tenants.json is
- * serialised within the process; one writer process is assumed (as for the fs store).
+ * never leaves a half-written record.
+ *
+ * Locks: an in-process queue per name, plus a lock file created with `wx` so other
+ * workers and processes (the recompile CLI) wait too. A lock file older than
+ * `staleMs` is taken over (its holder crashed). Read-modify-write of tenants.json
+ * holds the `registry` lock.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { assertValidSystemId, assertValidVersion } from '@ds/tokens';
-import { tenantProblems, type Tenant } from '../../tenants';
-import type { StudioDraft, StudioRepository, VersionRecord } from './repository';
+import { tenantProblems, type TenantRecord } from '../../tenants';
+import { LockTimeoutError, type StudioDraft, type StudioRepository, type VersionRecord } from './repository';
 
 async function readJson<T>(file: string): Promise<T | undefined> {
   try {
@@ -41,10 +47,31 @@ async function writeJson(file: string, value: unknown, { exclusive = false } = {
   }
 }
 
-export class FsStudioRepository implements StudioRepository {
-  #tenantWrites: Promise<unknown> = Promise.resolve();
+/** Inode, mtime and size: changes whenever the file is replaced or rewritten. */
+export async function fileStamp(file: string): Promise<string | undefined> {
+  const s = await stat(file).catch(() => undefined);
+  return s && `${s.ino}:${s.mtimeMs}:${s.size}`;
+}
 
-  constructor(private readonly root: string) {}
+export interface FsStudioRepositoryOptions {
+  /** How long to wait for a lock before giving up. */
+  lockTimeoutMs?: number;
+  /** A lock file older than this is considered abandoned by a crashed holder. */
+  staleLockMs?: number;
+}
+
+export class FsStudioRepository implements StudioRepository {
+  readonly #queues = new Map<string, Promise<unknown>>();
+  readonly #lockTimeoutMs: number;
+  readonly #staleLockMs: number;
+
+  constructor(
+    private readonly root: string,
+    { lockTimeoutMs = 15_000, staleLockMs = 60_000 }: FsStudioRepositoryOptions = {},
+  ) {
+    this.#lockTimeoutMs = lockTimeoutMs;
+    this.#staleLockMs = staleLockMs;
+  }
 
   #draftFile(tenantId: string) {
     assertValidSystemId(tenantId);
@@ -57,19 +84,27 @@ export class FsStudioRepository implements StudioRepository {
     return join(this.root, 'versions', tenantId, `${version}.json`);
   }
 
-  async listTenants(): Promise<Tenant[]> {
-    return (await readJson<{ tenants: Tenant[] }>(join(this.root, 'tenants.json')))?.tenants ?? [];
+  get #tenantsFile() {
+    return join(this.root, 'tenants.json');
   }
 
-  saveTenant(tenant: Tenant): Promise<void> {
-    const problems = Object.values(tenantProblems(tenant));
-    if (problems.length) return Promise.reject(new Error(`Invalid tenant record: ${problems.join(' ')}`));
-    const write = this.#tenantWrites.then(async () => {
-      const tenants = (await this.listTenants()).filter((t) => t.id !== tenant.id);
-      await writeJson(join(this.root, 'tenants.json'), { tenants: [...tenants, tenant] });
+  async listTenants(): Promise<TenantRecord[]> {
+    return (await readJson<{ tenants: TenantRecord[] }>(this.#tenantsFile))?.tenants ?? [];
+  }
+
+  tenantsStamp() {
+    return fileStamp(this.#tenantsFile);
+  }
+
+  async saveTenant(record: TenantRecord): Promise<void> {
+    const problems = Object.values(tenantProblems(record));
+    if (problems.length) throw new Error(`Invalid tenant record: ${problems.join(' ')}`);
+    await this.#locked('registry', async () => {
+      const tenants = await this.listTenants();
+      const existing = tenants.find((t) => t.id === record.id);
+      const others = tenants.filter((t) => t !== existing);
+      await writeJson(this.#tenantsFile, { tenants: [...others, { ...existing, ...record }] });
     });
-    this.#tenantWrites = write.catch(() => undefined);
-    return write;
   }
 
   async getDraft(tenantId: string) {
@@ -92,6 +127,55 @@ export class FsStudioRepository implements StudioRepository {
         throw new Error(`${tenantId}@${record.version} already has a version record (versions are immutable)`);
       }
       throw err;
+    }
+  }
+
+  async withLock<T>(tenantId: string, work: () => Promise<T>): Promise<T> {
+    assertValidSystemId(tenantId);
+    return this.#locked(`tenant-${tenantId}`, work);
+  }
+
+  /** In-process FIFO per name, then the cross-process lock file. */
+  async #locked<T>(name: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.#queues.get(name) ?? Promise.resolve();
+    const run = previous.then(() => this.#withLockFile(name, work));
+    const tail = run.catch(() => undefined);
+    this.#queues.set(name, tail);
+    try {
+      return await run;
+    } finally {
+      if (this.#queues.get(name) === tail) this.#queues.delete(name);
+    }
+  }
+
+  async #withLockFile<T>(name: string, work: () => Promise<T>): Promise<T> {
+    const file = join(this.root, 'locks', `${name}.lock`);
+    await mkdir(dirname(file), { recursive: true });
+    const deadline = Date.now() + this.#lockTimeoutMs;
+    for (;;) {
+      try {
+        await writeFile(file, `${JSON.stringify({ pid: process.pid, at: new Date().toISOString() })}\n`, { flag: 'wx' });
+        break;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+        const held = await stat(file).catch(() => undefined);
+        if (held && Date.now() - held.mtimeMs > this.#staleLockMs) {
+          // Abandoned by a crashed holder: move it aside atomically (only one waiter wins), then retry.
+          const aside = `${file}.stale-${randomUUID()}`;
+          await rename(file, aside).then(
+            () => rm(aside, { force: true }),
+            () => undefined,
+          );
+          continue;
+        }
+        if (Date.now() > deadline) throw new LockTimeoutError(name);
+        await sleep(25);
+      }
+    }
+    try {
+      return await work();
+    } finally {
+      await rm(file, { force: true });
     }
   }
 }

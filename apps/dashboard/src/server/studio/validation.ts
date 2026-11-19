@@ -4,10 +4,11 @@
  * the Studio, the compiler or a path unchecked. Values the compiler can judge
  * (token values, documents) are still sanitized again by the compiler.
  */
-import { assertValidVersion, canonicalTokenNames, colorModes, presetList, type ColorMode } from '@ds/tokens';
+import { assertValidVersion, colorModes, presetList, type ColorMode } from '@ds/tokens';
 import { inputLimits, sanitizeValue, type DtcgDocument, type ImportInput, type ResolverDocument, type Seed } from '@ds/token-compiler';
 import { normalizeHost, tenantProblems, type Tenant } from '../../tenants';
 import { cornerOptions, densityOptions, fontStacks, isOption, type FontStackId } from '../../studio/options';
+import { canonicalNames } from '../catalog';
 import { FONT_NAME_PATTERN, MAX_FONT_BYTES, woff2Problem } from './fonts';
 import { publishBumps, type PublishBump } from './versions';
 
@@ -30,6 +31,7 @@ const invalid = (fieldErrors: Record<string, string>, message = 'Check the highl
 /** At most this many extra files referenced by a Resolver document. */
 export const MAX_RESOLVER_FILES = 20;
 const MAX_FIELD = 200;
+const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 const text = (form: FormData, name: string): string | undefined => {
   const value = form.get(name);
@@ -44,7 +46,6 @@ const file = (form: FormData, name: string): File | undefined => {
 };
 
 const presetIds = presetList.map((p) => p.id);
-const canonicalNames = new Set<string>(canonicalTokenNames);
 
 function preset(form: FormData, name: string, errors: Record<string, string>): string {
   const value = text(form, name) ?? '';
@@ -133,8 +134,13 @@ export async function parseDtcgImport(form: FormData): Promise<Parsed<{ extends:
     if (!upload) errors.resolver = 'Choose the Resolver document.';
     if (extra.length > MAX_RESOLVER_FILES) errors.files = `Upload at most ${MAX_RESOLVER_FILES} referenced files.`;
     const resolver = upload && (await jsonDocument(upload, 'resolver', errors));
-    const files: Record<string, DtcgDocument> = {};
+    // Keyed by file name for $ref lookups: no prototype, no prototype-like names, no duplicates.
+    const files: Record<string, DtcgDocument> = Object.create(null);
     for (const f of extra.slice(0, MAX_RESOLVER_FILES)) {
+      if (PROTOTYPE_KEYS.has(f.name) || Object.hasOwn(files, f.name)) {
+        errors.files = PROTOTYPE_KEYS.has(f.name) ? `"${f.name}" is not an allowed file name.` : `Two referenced files are named ${f.name}.`;
+        continue;
+      }
       const doc = await jsonDocument(f, 'files', errors);
       if (doc) files[f.name] = doc;
     }
