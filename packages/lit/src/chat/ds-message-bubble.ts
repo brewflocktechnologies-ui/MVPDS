@@ -1,7 +1,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { DsElement } from '../base/ds-element';
+import { DsElement } from '../base/ds-element.ts';
 
 export type MessageSender = 'own' | 'other';
 

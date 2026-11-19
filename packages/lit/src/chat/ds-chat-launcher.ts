@@ -1,10 +1,10 @@
 import { css, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
-import { DsElement, emit, focusDelegatingShadowRoot } from '../base/ds-element';
-import { chatIcon, closeIcon } from '../base/icons';
-import { ScopedElementsMixin } from '../base/scoped-elements';
-import { DsIconButton } from '../icon-button/ds-icon-button';
+import { DsElement, emit, focusDelegatingShadowRoot } from '../base/ds-element.ts';
+import { chatIcon, closeIcon } from '../base/icons.ts';
+import { ScopedElementsMixin } from '../base/scoped-elements.ts';
+import { DsIconButton } from '../icon-button/ds-icon-button.ts';
 
 /** `detail` of `ds-open-change`. */
 export interface OpenChangeDetail {

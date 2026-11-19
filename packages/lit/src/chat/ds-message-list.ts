@@ -1,6 +1,6 @@
 import { css, html, type TemplateResult } from 'lit';
 import { property, query } from 'lit/decorators.js';
-import { DsElement, focusDelegatingShadowRoot } from '../base/ds-element';
+import { DsElement, focusDelegatingShadowRoot } from '../base/ds-element.ts';
 
 /**
  * Scrollable conversation log (`role="log"`, `aria-live="polite"`): screen

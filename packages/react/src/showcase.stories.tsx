@@ -1,4 +1,4 @@
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { DesignSystemProvider } from '@ds/engine/react';
 import { builtInSystems } from '@ds/tokens/catalog';
 import {
@@ -9,7 +9,7 @@ import {
   type ColorModePreference,
   type PresetMeta,
 } from '@ds/tokens';
-import { Button, Card, Input } from './index';
+import { Button, Card, Input } from './index.ts';
 
 function Specimen({ theme, mode }: { theme: PresetMeta; mode?: ColorMode }) {
   return (

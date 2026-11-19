@@ -1,7 +1,7 @@
-import type { Meta, StoryObj } from '@storybook/react';
-import { Button } from './button';
-import { Input } from './input';
-import { Card } from './card';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Button } from './button.tsx';
+import { Input } from './input.tsx';
+import { Card } from './card.tsx';
 
 const meta = {
   title: 'Components/Card',

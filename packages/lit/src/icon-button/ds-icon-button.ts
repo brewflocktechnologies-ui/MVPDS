@@ -1,6 +1,6 @@
 import { html, type PropertyValues, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
-import { DsButton } from '../button/ds-button';
+import { DsButton } from '../button/ds-button.ts';
 
 /**
  * Icon-only button (`<ds-icon-button label="Close">`). The `label` is required:

@@ -1,7 +1,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { classMap } from 'lit/directives/class-map.js';
-import { DsElement, slotHasContent } from '../base/ds-element';
+import { DsElement, slotHasContent } from '../base/ds-element.ts';
 
 /**
  * The one Lit card (`<ds-card heading="Usage" subheading="This month">`),

@@ -11,10 +11,13 @@
  * value resolves on the element that uses it: nested design systems and local
  * previews restyle correctly. `--*: initial` drops Tailwind's default palette and
  * scales, so only these names exist.
+ *
+ * The two statements below are package-only: Tailwind scans the library's own
+ * sources, and apps add `@source` for their own utility classes. The shadcn
+ * registry ships the rest of this file as `ds-theme.css`, imported after the
+ * consumer's own `@import "tailwindcss"` (scripts/build-registry.mjs).
  */
 @import "tailwindcss" source(none);
-
-/* The library's own sources. Apps add `@source` for their own utility classes. */
 @source "./components";
 
 /* `dark:` follows the selected design-system mode, not the OS. */

@@ -3,7 +3,7 @@
 import { Button as ButtonPrimitive } from '@base-ui/react/button';
 import { cva } from 'class-variance-authority';
 import { useEffect, type ComponentProps, type ReactNode } from 'react';
-import { cn } from '../../lib/utils';
+import { cn } from '../../lib/utils.ts';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'subtle';
 export type ButtonSize = 'small' | 'medium';

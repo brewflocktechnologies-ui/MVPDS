@@ -5,5 +5,5 @@
     "experimentalDecorators": false,
     "useDefineForClassFields": true
   },
-  "include": ["src", "test", "vitest.config.ts"]
+  "include": ["src", "test", ".storybook", "vitest.config.ts"]
 }

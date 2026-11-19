@@ -25,10 +25,11 @@
  */
 import { adoptStyles, type LitElement } from 'lit';
 import { unsafeStatic, type StaticValue } from 'lit/static-html.js';
-import { hasNativeScopedRegistries } from './scoped-registry';
+import { hasNativeScopedRegistries } from './scoped-registry.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mixin constructors must accept any arguments
-type LitConstructor = abstract new (...args: any[]) => LitElement;
+type Constructor<T> = abstract new (...args: any[]) => T;
+type LitConstructor = Constructor<LitElement>;
 
 interface Scope {
   /** Native: the component's own registry. Fallback: undefined (aliases live in the global registry). */
@@ -77,10 +78,24 @@ function scopeOf(ctor: { scopedElements: Readonly<Record<string, CustomElementCo
   return scope;
 }
 
-export function ScopedElementsMixin<T extends LitConstructor>(Base: T) {
+/**
+ * What the mixin adds, declared separately so `.d.ts` emit can name it (the
+ * mixin's own class is anonymous and has protected members, which a declaration
+ * file cannot describe).
+ */
+export declare abstract class ScopedElementsHostInterface {
+  /** The tag to render for an internal element (use with `html` from `lit/static-html.js`). */
+  protected scopedTag(name: string): StaticValue;
+}
+
+/** Internal elements by tag name, never defined globally under that name. */
+type ScopedElements = Readonly<Record<string, CustomElementConstructor>>;
+
+export function ScopedElementsMixin<T extends LitConstructor>(
+  Base: T,
+): T & Constructor<ScopedElementsHostInterface> & { scopedElements: ScopedElements } {
   abstract class ScopedElementsHost extends Base {
-    /** Internal elements by tag name, never defined globally under that name. */
-    static scopedElements: Readonly<Record<string, CustomElementConstructor>> = {};
+    static scopedElements: ScopedElements = {};
 
     /** The tag to render for an internal element (use with `html` from `lit/static-html.js`). */
     protected scopedTag(name: string): StaticValue {
@@ -104,5 +119,5 @@ export function ScopedElementsMixin<T extends LitConstructor>(Base: T) {
       return root;
     }
   }
-  return ScopedElementsHost;
+  return ScopedElementsHost as unknown as T & Constructor<ScopedElementsHostInterface> & { scopedElements: ScopedElements };
 }

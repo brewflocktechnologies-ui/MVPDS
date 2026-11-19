@@ -1,6 +1,6 @@
 import { cva } from 'class-variance-authority';
 import type { ComponentProps, ReactNode } from 'react';
-import { cn } from '../../lib/utils';
+import { cn } from '../../lib/utils.ts';
 
 const cardHeaderVariants = cva('flex items-start justify-between gap-m px-l pt-l', {
   variants: { padding: { normal: '', none: 'pb-m' } },

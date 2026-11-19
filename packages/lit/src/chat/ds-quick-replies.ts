@@ -2,9 +2,9 @@ import { css, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { html } from 'lit/static-html.js';
-import { DsElement, emit } from '../base/ds-element';
-import { ScopedElementsMixin } from '../base/scoped-elements';
-import { DsButton } from '../button/ds-button';
+import { DsElement, emit } from '../base/ds-element.ts';
+import { ScopedElementsMixin } from '../base/scoped-elements.ts';
+import { DsButton } from '../button/ds-button.ts';
 
 /** `detail` of `ds-quick-reply`. */
 export interface QuickReplyDetail {

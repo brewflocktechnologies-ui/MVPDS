@@ -1,12 +1,12 @@
 import { css, type LitElement, type TemplateResult } from 'lit';
 import { property, queryAll, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
-import { DsElement, emit, focusDelegatingShadowRoot } from '../base/ds-element';
-import type { FieldValueDetail } from '../field/ds-field-element';
-import { sendIcon } from '../base/icons';
-import { ScopedElementsMixin } from '../base/scoped-elements';
-import { DsIconButton } from '../icon-button/ds-icon-button';
-import { DsTextarea } from '../textarea/ds-textarea';
+import { DsElement, emit, focusDelegatingShadowRoot } from '../base/ds-element.ts';
+import type { FieldValueDetail } from '../field/ds-field-element.ts';
+import { sendIcon } from '../base/icons.ts';
+import { ScopedElementsMixin } from '../base/scoped-elements.ts';
+import { DsIconButton } from '../icon-button/ds-icon-button.ts';
+import { DsTextarea } from '../textarea/ds-textarea.ts';
 
 /** `detail` of `ds-send`. */
 export interface SendDetail {

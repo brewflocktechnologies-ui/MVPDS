@@ -1,11 +1,11 @@
 import { css, nothing, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
-import { DsAvatar } from '../avatar/ds-avatar';
-import { DsElement, emit } from '../base/ds-element';
-import { closeIcon } from '../base/icons';
-import { ScopedElementsMixin } from '../base/scoped-elements';
-import { DsIconButton } from '../icon-button/ds-icon-button';
+import { DsAvatar } from '../avatar/ds-avatar.ts';
+import { DsElement, emit } from '../base/ds-element.ts';
+import { closeIcon } from '../base/icons.ts';
+import { ScopedElementsMixin } from '../base/scoped-elements.ts';
+import { DsIconButton } from '../icon-button/ds-icon-button.ts';
 
 /**
  * Conversation header: avatar, heading, an optional status line and a close

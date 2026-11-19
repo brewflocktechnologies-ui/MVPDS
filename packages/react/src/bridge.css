@@ -1,9 +1,10 @@
 /*
  * shadcn compatibility bridge, for adopted shadcn / registry blocks.
  *
- * Import after styles.css, from the same Tailwind CSS entry:
+ * Import after the token theme, from the same Tailwind CSS entry:
  *   @import "@ds/react/styles.css";
  *   @import "@ds/react/bridge.css";
+ * (installed from the shadcn registry: ./styles/ds-theme.css, then ./styles/ds-bridge.css).
  *
  * Two views of one mapping, every value a canonical `--ds-*` token:
  *  - shadcn's variables (`--primary`, `--radius`, …) for code that reads them;
