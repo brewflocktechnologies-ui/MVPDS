@@ -27,6 +27,16 @@ export const MODE_ATTRIBUTE = 'data-ds-mode';
 /** Where a resolved value came from, in precedence order (highest first). */
 export type TokenOrigin = 'authored' | 'generated' | 'derived' | 'base';
 
+/** How a `generated` token was produced, so regeneration is reproducible. */
+export interface GeneratorProvenance {
+  /** Generator rule id, e.g. `seed-role` or `dark-from-light`. */
+  rule: string;
+  /** The inputs the rule read (seed colours, source token, palette hue/chroma, tone). */
+  inputs: Record<string, string | number>;
+  /** `@material/material-color-utilities` spec version the HCT maths followed. */
+  mcuSpecVersion: string;
+}
+
 export interface DesignSystemManifest {
   /** Lowercase, digits and dashes: safe as a path segment and an attribute value. */
   id: string;
@@ -38,6 +48,8 @@ export interface DesignSystemManifest {
   modes: ColorMode[];
   /** Per mode, per token: where the value came from. */
   origins: Record<ColorMode, Record<CanonicalTokenName, TokenOrigin>>;
+  /** Per mode, provenance of every `generated` token. Absent when nothing was generated. */
+  generators?: Partial<Record<ColorMode, Partial<Record<CanonicalTokenName, GeneratorProvenance>>>>;
 }
 
 export interface DesignSystem {

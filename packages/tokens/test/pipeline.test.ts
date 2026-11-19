@@ -14,7 +14,10 @@ import {
   cssVarName,
   deriveMissing,
   deriveRules,
+  evaluateContrast,
   fixtureSystemId,
+  luminance,
+  parseOpaqueHex,
   parseArtifacts,
   parseFixtureSystemId,
   presetList,
@@ -22,6 +25,7 @@ import {
   systemSelector,
   systemWithoutModeSelector,
   tenantList,
+  vendorContrastExceptions,
 } from '../src/index';
 import { builtInSystems, findSystem, presetTokens } from '../src/catalog';
 import {
@@ -32,6 +36,7 @@ import {
   mixHex,
   type DtcgTree,
 } from '../src/adapters';
+import { artifactsFor, assembleSystem, compileMode, missingTokens } from '../src/compile';
 import { FsDesignSystemStore } from '../src/store-fs';
 
 const root = resolve(__dirname, '..');
@@ -266,33 +271,99 @@ describe('DesignSystemStore (filesystem)', () => {
   });
 });
 
-/**
- * Known contrast shortfalls inherited verbatim from a vendor's official palette.
- * We keep vendor fidelity rather than silently altering values; each entry is
- * a documented, reviewable exception with its measured ratio, and it only
- * applies while the value still comes from the unmodified preset.
- */
-const vendorExceptions: Record<string, { ratio: number; reason: string }> = {
-  // Fluent 2 webDarkTheme: colorStatusDangerForeground1 (cranberry tint30 #DC626D)
-  // on colorNeutralBackground1 (#292929) measures 4.16:1 in Fluent itself.
-  'fluent2/dark/color.status.danger.foreground/color.surface.card': { ratio: 4.16, reason: 'Fluent 2 official dark palette' },
-};
+describe('shared compile module (@ds/tokens/compile)', () => {
+  const base = presetTokens.fluent2.light;
+
+  it('layers authored > generated > base > derived and records each origin', () => {
+    const { tokens, origins } = compileMode(
+      { authored: { 'radius.medium': '6px' }, generated: { 'radius.medium': '9px', 'color.brand.background': '#123456' }, base },
+      't',
+    );
+    expect(tokens['radius.medium']).toBe('6px');
+    expect(origins['radius.medium']).toBe('authored');
+    expect(tokens['color.brand.background']).toBe('#123456');
+    expect(origins['color.brand.background']).toBe('generated');
+    expect(origins['font.family.base']).toBe('base');
+    expect(Object.keys(tokens)).toEqual(canonicalTokenNames);
+    // Without a base, derive rules fill derivable gaps.
+    const { 'radius.input': _dropped, ...withoutInputRadius } = base;
+    expect(compileMode({ authored: withoutInputRadius }, 't').origins['radius.input']).toBe('derived');
+  });
+
+  it('lists what no layer or derive rule can fill, and refuses to compile it', () => {
+    expect(missingTokens({ authored: { 'radius.medium': '6px' }, base })).toEqual([]);
+    const missing = missingTokens({ authored: { 'radius.medium': '6px' } });
+    expect(missing).toContain('font.size.300');
+    expect(missing).not.toContain('radius.control'); // derivable from radius.medium
+    expect(() => compileMode({ authored: {} }, 'empty')).toThrow(/\[empty\] canonical contract violated/);
+    expect(() => compileMode({ authored: { 'not.a.token': '1px' }, base }, 'x')).toThrow(/unknown canonical tokens: not.a.token/);
+  });
+
+  it('assembles a manifest with generator provenance only when something was generated', async () => {
+    const layers = { light: { authored: {}, base }, dark: { authored: {}, base: presetTokens.fluent2.dark } };
+    const plain = assembleSystem({ id: 'x', label: 'X', version: '1.0.0', extends: 'fluent2', generators: { light: {}, dark: {} } }, layers);
+    expect(plain.manifest).not.toHaveProperty('generators');
+    const provenance = { rule: 'seed-role', inputs: { tone: 40 }, mcuSpecVersion: '2025' };
+    const generated = assembleSystem(
+      { id: 'x', label: 'X', version: '1.0.0', generators: { light: { 'color.brand.background': provenance } } },
+      { ...layers, light: { ...layers.light, generated: { 'color.brand.background': '#123456' } } },
+    );
+    expect(generated.manifest.generators?.light?.['color.brand.background']).toEqual(provenance);
+    const artifacts = await artifactsFor(generated);
+    expect(parseArtifacts(artifacts)).toEqual(generated);
+    expect(artifacts['tokens.css']).toContain('--ds-color-brand-background: #123456;');
+  });
+});
 
 describe('WCAG AA contrast for every design system × mode', () => {
   it.each(systemModes)('%s / %s', (id, mode) => {
-    const system = findSystem(id)!;
-    const preset = system.manifest.extends ?? id;
-    const tokens = system.tokens[mode] as Record<string, string>;
-    const failures = contrastPairs
-      .map((p) => ({ ...p, ratio: contrastRatio(tokens[p.fg], tokens[p.bg]) }))
-      .filter((p) => {
-        const exception = vendorExceptions[`${preset}/${mode}/${p.fg}/${p.bg}`];
-        // Presets own their values; a tenant system only inherits the exception for values still taken from the base.
-        const unmodified = !system.manifest.extends || [p.fg, p.bg].every((n) => system.manifest.origins[mode][n as never] === 'base');
-        // An exception only covers the exact documented ratio on preset values; any regression still fails.
-        return p.ratio < p.min && !(exception && unmodified && p.ratio >= exception.ratio - 0.01);
-      })
-      .map((p) => `${p.fg} on ${p.bg}: ${p.ratio.toFixed(2)} < ${p.min}`);
+    const failures = evaluateContrast(findSystem(id)!, mode)
+      .filter((r) => !r.pass)
+      .map((r) => `${r.fg} on ${r.bg}: ${r.ratio.toFixed(2)} < ${r.min}`);
     expect(failures).toEqual([]);
+  });
+
+  it('gates the pairs components render, including state fills, status text and accessible strokes', () => {
+    const pairs = contrastPairs.map((p) => `${p.fg}/${p.bg}/${p.min}`);
+    expect(pairs).toEqual(
+      expect.arrayContaining([
+        'color.foreground.on-brand/color.brand.background-hover/4.5',
+        'color.foreground.on-brand/color.brand.background-pressed/4.5',
+        'color.status.success.foreground/color.surface.card/4.5',
+        'color.status.warning.foreground/color.surface.card/4.5',
+        'color.foreground.2/color.surface.canvas/4.5',
+        'color.stroke.accessible/color.surface.card/3',
+      ]),
+    );
+  });
+
+  it('vendor exceptions are documented with their measured ratio and cover only unmodified preset values', () => {
+    expect(vendorContrastExceptions.length).toBeGreaterThan(0);
+    for (const e of vendorContrastExceptions) {
+      const find = (results: ReturnType<typeof evaluateContrast>) => results.find((r) => r.fg === e.fg && r.bg === e.bg)!;
+      const preset = findSystem(e.preset)!;
+      expect(contrastRatio(preset.tokens[e.mode][e.fg], preset.tokens[e.mode][e.bg])).toBeCloseTo(e.ratio, 2);
+      expect(e.reason).not.toBe('');
+      expect(find(evaluateContrast(preset, e.mode))).toMatchObject({ pass: true, exception: e });
+      // A tenant over the preset inherits the exception while both values come from the base…
+      const tenant = findSystem(fixtureSystemId('acme', e.preset))!;
+      expect(find(evaluateContrast(tenant, e.mode)).pass).toBe(true);
+      // …but not once it authors either value, even an identical one.
+      const authored = structuredClone(tenant);
+      authored.manifest.origins[e.mode][e.fg] = 'authored';
+      expect(find(evaluateContrast(authored, e.mode)).pass).toBe(false);
+      // A regression below the documented ratio fails even on the preset.
+      const regressed = structuredClone(preset);
+      regressed.tokens[e.mode][e.fg] = regressed.tokens[e.mode][e.bg];
+      expect(find(evaluateContrast(regressed, e.mode)).pass).toBe(false);
+    }
+  });
+
+  it('contrast fails clearly on anything but an opaque hex colour', () => {
+    expect(parseOpaqueHex('#0f6')).toEqual([0, 255, 102]);
+    expect(luminance('#FFFFFF')).toBeCloseTo(1);
+    expect(() => luminance('oklch(0.5 0.1 120)')).toThrow(/opaque sRGB hex.*oklch\(0\.5 0\.1 120\).*not a hex colour/);
+    expect(() => luminance('#00000080')).toThrow(/alpha channel/);
+    expect(() => contrastRatio('red', '#FFFFFF')).toThrow(/got "red"/);
   });
 });

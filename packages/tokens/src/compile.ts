@@ -1,0 +1,131 @@
+/**
+ * `@ds/tokens/compile` (Node only): the one implementation that turns per-mode
+ * token layers into a design system and emits its frozen-format artifacts.
+ * Used by the static build (`scripts/build.ts`) and by `@ds/token-compiler`, so
+ * presets compiled either way are byte-identical.
+ */
+import StyleDictionary from 'style-dictionary';
+import type { DesignTokens } from 'style-dictionary/types';
+import { canonicalTokenNames, canonicalVersion, colorModes, type CanonicalTokenMap, type CanonicalTokenName, type ColorMode } from './canonical';
+import { deriveMissing } from './derive';
+import {
+  systemSelector,
+  systemWithoutModeSelector,
+  type DesignSystem,
+  type DesignSystemArtifacts,
+  type DesignSystemManifest,
+  type GeneratorProvenance,
+  type TokenOrigin,
+} from './system';
+import { assertCompleteCanonical, assertPartialCanonical, canonicalToDtcg, orderCanonical } from './adapters/dtcg';
+
+/** The value sources of one mode, highest precedence first: authored > generated > base > derived. */
+export interface ModeLayers {
+  authored: Record<string, string>;
+  generated?: Record<string, string>;
+  /** The complete `extends` preset for this mode. Presets have no base. */
+  base?: CanonicalTokenMap;
+}
+
+export interface CompiledMode {
+  tokens: CanonicalTokenMap;
+  origins: Record<CanonicalTokenName, TokenOrigin>;
+}
+
+/** Canonical tokens no layer or derive rule can fill. */
+export function missingTokens(layers: ModeLayers): CanonicalTokenName[] {
+  const { tokens } = deriveMissing({ ...layers.base, ...layers.generated, ...layers.authored });
+  return canonicalTokenNames.filter((n) => tokens[n] === undefined || tokens[n] === '');
+}
+
+/**
+ * Resolves one mode. Derive rules only fill tokens that no layer provides, so
+ * authoring one token never silently rewrites a value the base set deliberately
+ * (e.g. Fluent's radius.surface). Throws if the result is not the complete contract.
+ */
+export function compileMode(layers: ModeLayers, label: string): CompiledMode {
+  const { authored, generated = {}, base } = layers;
+  assertPartialCanonical(authored, label);
+  assertPartialCanonical(generated, label);
+  const { tokens: merged, derived } = deriveMissing({ ...base, ...generated, ...authored });
+  const tokens = orderCanonical(merged as Record<string, string>);
+  assertCompleteCanonical(tokens, label);
+  const derivedSet = new Set<string>(derived);
+  const origin = (n: string): TokenOrigin =>
+    n in authored ? 'authored' : n in generated ? 'generated' : derivedSet.has(n) ? 'derived' : 'base';
+  const origins = Object.fromEntries(canonicalTokenNames.map((n) => [n, origin(n)])) as Record<CanonicalTokenName, TokenOrigin>;
+  return { tokens, origins };
+}
+
+export interface SystemMeta {
+  id: string;
+  label: string;
+  version: string;
+  extends?: string;
+  /** Provenance of generated tokens, per mode (omitted from the manifest when empty). */
+  generators?: Partial<Record<ColorMode, Partial<Record<CanonicalTokenName, GeneratorProvenance>>>>;
+}
+
+export const modeRecord = <T>(make: (mode: ColorMode) => T) =>
+  Object.fromEntries(colorModes.map((m) => [m, make(m)])) as Record<ColorMode, T>;
+
+/** Compiles every colour mode into a complete design system (manifest + tokens). */
+export function assembleSystem(meta: SystemMeta, layers: Record<ColorMode, ModeLayers>): DesignSystem {
+  const byMode = modeRecord((m) => compileMode(layers[m], `${meta.id}.${m}`));
+  const generators = meta.generators && Object.values(meta.generators).some((g) => g && Object.keys(g).length) ? meta.generators : undefined;
+  const manifest: DesignSystemManifest = {
+    id: meta.id,
+    label: meta.label,
+    version: meta.version,
+    canonicalVersion,
+    ...(meta.extends ? { extends: meta.extends } : {}),
+    modes: [...colorModes],
+    origins: modeRecord((m) => byMode[m].origins),
+    ...(generators ? { generators } : {}),
+  };
+  return { manifest, tokens: modeRecord((m) => byMode[m].tokens) };
+}
+
+// Canonical names map 1:1 to CSS vars: color.brand.background → --ds-color-brand-background
+StyleDictionary.registerTransform({
+  name: 'name/ds-canonical',
+  type: 'name',
+  transform: (token) => `ds-${token.path.join('-')}`,
+});
+
+/** Formats one mode as a CSS rule, in memory (Style Dictionary 5 `formatPlatform`, no temp files). */
+async function formatCss(tokens: CanonicalTokenMap, selector: string): Promise<string> {
+  const sd = new StyleDictionary({
+    tokens: canonicalToDtcg(tokens, { descriptions: false }) as DesignTokens,
+    usesDtcg: true,
+    log: { verbosity: 'silent', warnings: 'disabled' },
+    platforms: {
+      css: {
+        transforms: ['name/ds-canonical'],
+        files: [{ destination: 'tokens.css', format: 'css/variables', options: { selector, outputReferences: false, showFileHeader: false } }],
+      },
+    },
+  });
+  const [file] = await sd.formatPlatform('css');
+  return String(file.output);
+}
+
+/** The frozen-format files of one design-system version (see system.ts). */
+export async function artifactsFor(system: DesignSystem): Promise<DesignSystemArtifacts> {
+  const { id } = system.manifest;
+  const noMode = systemWithoutModeSelector(id);
+  const { light, dark } = system.tokens;
+  // Light also covers an element with no data-ds-mode (OS light, or no JS); the platform
+  // default also paints :root so an unattributed page is still themed.
+  const lightSelector = [...(id === 'default' ? [':root'] : []), systemSelector(id, 'light'), noMode].join(', ');
+  const css = [
+    await formatCss(light, lightSelector),
+    await formatCss(dark, systemSelector(id, 'dark')),
+    `@media (prefers-color-scheme: dark) {\n${await formatCss(dark, noMode)}}\n`,
+  ];
+  return {
+    'tokens.css': css.join('\n'),
+    'tokens.json': `${JSON.stringify(system.tokens, null, 2)}\n`,
+    'manifest.json': `${JSON.stringify(system.manifest, null, 2)}\n`,
+  };
+}
