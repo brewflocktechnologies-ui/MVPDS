@@ -4,6 +4,8 @@ import { importDtcg, type DtcgDocument, type DtcgModeSource, type TokenMapping }
 import { importPreset } from './preset';
 import { resolveModes, type ResolverDocument } from './resolver';
 import { importShadcnCss } from './shadcn';
+import { checkDocuments, checkStylesheet } from '../limits';
+import { errorMessage } from '../util';
 import { emptyImport, type ImportResult } from './types';
 
 /** Everything a tenant can bring. */
@@ -15,14 +17,23 @@ export type ImportInput =
   /** Brand basics only: nothing is imported, the generator makes every value. */
   | { format: 'seed'; seed: Seed };
 
-/** Runs the importer for `source`. `mapping` applies to DTCG sources only. */
+/**
+ * Runs the importer for `source`. `mapping` applies to DTCG sources only.
+ * Input limits (size, token count, nesting) are checked first, without recursion;
+ * anything an importer throws becomes an Issue, never an exception.
+ */
 export function importSource(source: ImportInput, mapping?: TokenMapping): ImportResult {
-  if (mapping && source.format !== 'dtcg' && source.format !== 'dtcg-resolver') {
-    const result = runImporter(source);
-    result.warnings.push({ token: 'mapping', reason: `mapping is ignored for ${source.format} sources` });
+  const limit = source?.format === 'shadcn-css' ? checkStylesheet(source.css) : checkDocuments([source, mapping]);
+  if (limit) return { ...emptyImport(), errors: [limit] };
+  try {
+    const result = runImporter(source, mapping);
+    if (mapping && source.format !== 'dtcg' && source.format !== 'dtcg-resolver') {
+      result.warnings.push({ token: 'mapping', reason: `mapping is ignored for ${source.format} sources` });
+    }
     return result;
+  } catch (err) {
+    return { ...emptyImport(), errors: [{ token: 'source', reason: `import failed: ${errorMessage(err)}` }] };
   }
-  return runImporter(source, mapping);
 }
 
 function runImporter(source: ImportInput, mapping?: TokenMapping): ImportResult {
@@ -33,7 +44,7 @@ function runImporter(source: ImportInput, mapping?: TokenMapping): ImportResult 
       try {
         return importDtcg(resolveModes(source.resolver, source.files), mapping);
       } catch (err) {
-        return { ...emptyImport(), errors: [{ token: 'resolver', reason: (err as Error).message }] };
+        return { ...emptyImport(), errors: [{ token: 'resolver', reason: errorMessage(err) }] };
       }
     case 'shadcn-css':
       return importShadcnCss(source.css);

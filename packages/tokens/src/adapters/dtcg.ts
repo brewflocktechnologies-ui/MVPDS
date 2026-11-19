@@ -7,13 +7,21 @@ export interface DtcgTree {
   [key: string]: DtcgTree | DtcgValue | undefined;
 }
 
-/** Flattens a DTCG tree into `{ 'a.b.c': $value }`, skipping `$`-prefixed metadata. */
+/** Keys that would reach an object's prototype if assigned; never valid token or group names. */
+const PROTOTYPE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+export const isPrototypeKey = (key: string) => PROTOTYPE_KEYS.has(key);
+
+/** True for a DTCG token node (an object with its own `$value`). */
+export const isTokenNode = (node: unknown): boolean =>
+  typeof node === 'object' && node !== null && Object.hasOwn(node, '$value');
+
+/** Flattens a DTCG tree into `{ 'a.b.c': $value }`, skipping `$`-prefixed metadata and prototype keys. */
 export function flattenDtcg(tree: DtcgTree, prefix: string[] = []): Record<string, DtcgValue> {
   const out: Record<string, DtcgValue> = {};
   for (const [key, node] of Object.entries(tree)) {
-    if (key.startsWith('$') || node === undefined || typeof node !== 'object') continue;
+    if (key.startsWith('$') || isPrototypeKey(key) || node === undefined || typeof node !== 'object') continue;
     const path = [...prefix, key];
-    if ('$value' in node) {
+    if (isTokenNode(node)) {
       out[path.join('.')] = node.$value as DtcgValue;
     } else {
       Object.assign(out, flattenDtcg(node, path));
@@ -25,13 +33,15 @@ export function flattenDtcg(tree: DtcgTree, prefix: string[] = []): Record<strin
 /**
  * Deep-merges DTCG trees (later wins). Used to layer a mode file (light/dark)
  * over a theme's mode-independent base file before running its adapter.
+ * Prototype keys (`__proto__`, `constructor`, `prototype`) are dropped.
  */
 export function mergeDtcg(...trees: DtcgTree[]): DtcgTree {
   const out: DtcgTree = {};
+  const isGroup = (n: unknown): n is DtcgTree => typeof n === 'object' && n !== null && !Array.isArray(n) && !isTokenNode(n);
   for (const tree of trees) {
     for (const [key, node] of Object.entries(tree)) {
-      const prev = out[key];
-      const isGroup = (n: unknown): n is DtcgTree => typeof n === 'object' && n !== null && !('$value' in n);
+      if (isPrototypeKey(key)) continue;
+      const prev = Object.hasOwn(out, key) ? out[key] : undefined;
       out[key] = isGroup(prev) && isGroup(node) ? mergeDtcg(prev, node) : node;
     }
   }

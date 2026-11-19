@@ -20,6 +20,7 @@
  * Browser-safe: no Node imports here (the filesystem store is `@ds/tokens/store`).
  */
 import type { CanonicalTokenMap, CanonicalTokenName, ColorMode } from './canonical';
+import type { ContrastSummary } from './contrast';
 
 export const SYSTEM_ATTRIBUTE = 'data-ds-system';
 export const MODE_ATTRIBUTE = 'data-ds-mode';
@@ -50,6 +51,8 @@ export interface DesignSystemManifest {
   origins: Record<ColorMode, Record<CanonicalTokenName, TokenOrigin>>;
   /** Per mode, provenance of every `generated` token. Absent when nothing was generated. */
   generators?: Partial<Record<ColorMode, Partial<Record<CanonicalTokenName, GeneratorProvenance>>>>;
+  /** Per mode, the WCAG contrast report at compile time (proposal 001 §2.3). */
+  contrast?: Record<ColorMode, ContrastSummary>;
 }
 
 export interface DesignSystem {

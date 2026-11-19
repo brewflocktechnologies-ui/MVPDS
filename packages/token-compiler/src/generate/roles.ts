@@ -4,7 +4,11 @@
  *   light: a strong brand fill (tone 40) on near-white neutral surfaces;
  *   dark:  lighter brand tones (80) for brand text and strokes, a fill that still
  *          holds white on-brand text (tone 40 ≈ 6.5:1), and dark neutral surfaces.
- * Every gated pair is ≥ 30 tones apart in both modes, which clears 4.5:1.
+ * Tone gaps of gated pairs: text pairs are ≥ 55 tones apart (worst case danger text 40 on
+ * its tint 95 ≈ 5.7:1) and stroke pairs ≥ 50 (stroke.accessible 50 on card 100 ≈ 4.5:1),
+ * in both modes. HCT tone is CIE L*, so contrast depends only on tone (up to sRGB rounding
+ * and gamut clipping) and these hold for any seed;
+ * the 200-seed corpus test verifies it rather than this comment.
  */
 import type { CanonicalTokenName, ColorMode } from '@ds/tokens';
 

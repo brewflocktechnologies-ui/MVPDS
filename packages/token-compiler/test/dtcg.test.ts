@@ -97,7 +97,7 @@ describe('DTCG 2025.10 importer', () => {
       },
     });
     expect(result.errors.map((e) => `${e.token}: ${e.reason}`)).toEqual([
-      'bad.name: DTCG names must not contain "{", "}" or "."',
+      'bad.name: DTCG names must not contain "{", "}" or "." or be a prototype key',
       'color.brand.stroke: expected a group or a token object',
       'color.brand.background: colour space "display-p3" is not supported (use srgb, hsl, oklch or oklab)',
     ]);

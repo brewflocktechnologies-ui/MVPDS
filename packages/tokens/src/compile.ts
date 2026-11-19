@@ -7,6 +7,7 @@
 import StyleDictionary from 'style-dictionary';
 import type { DesignTokens } from 'style-dictionary/types';
 import { canonicalTokenNames, canonicalVersion, colorModes, type CanonicalTokenMap, type CanonicalTokenName, type ColorMode } from './canonical';
+import { evaluateContrast, summarizeContrast, type VendorTrust } from './contrast';
 import { deriveMissing } from './derive';
 import {
   systemSelector,
@@ -66,11 +67,32 @@ export interface SystemMeta {
   generators?: Partial<Record<ColorMode, Partial<Record<CanonicalTokenName, GeneratorProvenance>>>>;
 }
 
+/**
+ * Privileges only repo-owned built-ins get. Tenant code paths never construct these:
+ * `trust` lets vendor contrast exceptions apply, and `paintsRoot` makes the system's
+ * light block also match `:root` (only the platform `default` does that).
+ */
+export interface TrustedEmit {
+  trust?: VendorTrust;
+  paintsRoot?: boolean;
+}
+
+/** The privileges of a built-in compiled from this repository's own sources (static build and its parity tests). */
+export function builtInPrivileges(id: string, extendsPreset?: string): TrustedEmit {
+  return extendsPreset
+    ? { trust: { kind: 'extends', preset: extendsPreset } }
+    : { trust: { kind: 'preset', preset: id }, paintsRoot: id === 'default' };
+}
+
 export const modeRecord = <T>(make: (mode: ColorMode) => T) =>
   Object.fromEntries(colorModes.map((m) => [m, make(m)])) as Record<ColorMode, T>;
 
-/** Compiles every colour mode into a complete design system (manifest + tokens). */
-export function assembleSystem(meta: SystemMeta, layers: Record<ColorMode, ModeLayers>): DesignSystem {
+/**
+ * Compiles every colour mode into a complete design system. The manifest records
+ * origins, generator provenance (when any) and the contrast report per mode,
+ * evaluated with `trust` (tenant systems pass `extends` trust or none).
+ */
+export function assembleSystem(meta: SystemMeta, layers: Record<ColorMode, ModeLayers>, trust?: VendorTrust): DesignSystem {
   const byMode = modeRecord((m) => compileMode(layers[m], `${meta.id}.${m}`));
   const generators = meta.generators && Object.values(meta.generators).some((g) => g && Object.keys(g).length) ? meta.generators : undefined;
   const manifest: DesignSystemManifest = {
@@ -83,7 +105,9 @@ export function assembleSystem(meta: SystemMeta, layers: Record<ColorMode, ModeL
     origins: modeRecord((m) => byMode[m].origins),
     ...(generators ? { generators } : {}),
   };
-  return { manifest, tokens: modeRecord((m) => byMode[m].tokens) };
+  const system: DesignSystem = { manifest, tokens: modeRecord((m) => byMode[m].tokens) };
+  manifest.contrast = modeRecord((m) => summarizeContrast(evaluateContrast(system, m, trust)));
+  return system;
 }
 
 // Canonical names map 1:1 to CSS vars: color.brand.background → --ds-color-brand-background
@@ -111,13 +135,13 @@ async function formatCss(tokens: CanonicalTokenMap, selector: string): Promise<s
 }
 
 /** The frozen-format files of one design-system version (see system.ts). */
-export async function artifactsFor(system: DesignSystem): Promise<DesignSystemArtifacts> {
+export async function artifactsFor(system: DesignSystem, { paintsRoot = false }: Pick<TrustedEmit, 'paintsRoot'> = {}): Promise<DesignSystemArtifacts> {
   const { id } = system.manifest;
   const noMode = systemWithoutModeSelector(id);
   const { light, dark } = system.tokens;
   // Light also covers an element with no data-ds-mode (OS light, or no JS); the platform
-  // default also paints :root so an unattributed page is still themed.
-  const lightSelector = [...(id === 'default' ? [':root'] : []), systemSelector(id, 'light'), noMode].join(', ');
+  // default (trusted build only) also paints :root so an unattributed page is still themed.
+  const lightSelector = [...(paintsRoot ? [':root'] : []), systemSelector(id, 'light'), noMode].join(', ');
   const css = [
     await formatCss(light, lightSelector),
     await formatCss(dark, systemSelector(id, 'dark')),

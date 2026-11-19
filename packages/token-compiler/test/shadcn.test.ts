@@ -133,7 +133,8 @@ describe('shadcn theme CSS importer', () => {
     const result = importShadcnCss(':root { --primary: var(--ring); --ring: var(--primary); --card: var(--nope); --border: var(--x, red); }');
     expect(result.errors.map((e) => `${e.token}: ${e.reason}`)).toEqual([
       '--primary: var() cycle: --primary → --ring → --primary',
-      '--ring: var() cycle: --ring → --primary → --ring',
+      // --ring is cached as part of the cycle found from --primary (each variable resolves once).
+      '--ring: var() cycle: --primary → --ring → --primary',
       '--card: var(--nope) does not resolve to a declared variable or a mapped canonical token',
       '--border: unsupported var() "var(--x, red)" (fallbacks are not supported)',
     ]);
