@@ -16,7 +16,7 @@
     "registry": "pnpm --filter @ds/react registry",
     "pack:check": "node scripts/pack-check.mjs",
     "dashboard": "pnpm tokens && pnpm --filter dashboard dev",
-    "dashboard:e2e": "pnpm tokens && pnpm --filter dashboard e2e",
+    "dashboard:e2e": "pnpm tokens && pnpm --filter @ds/embed build && pnpm --filter dashboard e2e",
     "studio:recompile": "pnpm tokens && pnpm --filter dashboard recompile",
     "embed:fixture": "pnpm tokens && pnpm --filter @ds/embed build && pnpm --filter embed-fixture dev",
     "embed:e2e": "pnpm tokens && pnpm --filter @ds/embed build && pnpm --filter embed-fixture e2e"

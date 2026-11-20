@@ -3,6 +3,7 @@
  *   <root>/tenants.json                      { "tenants": TenantRecord[] }
  *   <root>/drafts/<tenant>.json              StudioDraft      (mutable)
  *   <root>/versions/<tenant>/<version>.json  VersionRecord    (immutable)
+ *   <root>/embed/<tenant>.json               EmbedSettings    (mutable, written under a lock)
  *   <root>/locks/<name>.lock                 exclusive locks  (`wx`, removed on release)
  * Ids and versions are checked with the store's rules before any path is built.
  * Files are written to a temporary sibling and renamed into place, so a crash
@@ -19,7 +20,7 @@ import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assertValidSystemId, assertValidVersion } from '@ds/tokens';
 import { tenantProblems, type TenantRecord } from '../../tenants';
-import { LockTimeoutError, type StudioDraft, type StudioRepository, type VersionRecord } from './repository';
+import { emptyEmbedSettings, LockTimeoutError, type EmbedSettings, type StudioDraft, type StudioRepository, type VersionRecord } from './repository';
 
 async function readJson<T>(file: string): Promise<T | undefined> {
   try {
@@ -128,6 +129,28 @@ export class FsStudioRepository implements StudioRepository {
       }
       throw err;
     }
+  }
+
+  #embedFile(tenantId: string) {
+    assertValidSystemId(tenantId);
+    return join(this.root, 'embed', `${tenantId}.json`);
+  }
+
+  async getEmbedSettings(tenantId: string): Promise<EmbedSettings> {
+    return (await readJson<EmbedSettings>(this.#embedFile(tenantId))) ?? emptyEmbedSettings();
+  }
+
+  embedSettingsStamp(tenantId: string) {
+    return fileStamp(this.#embedFile(tenantId));
+  }
+
+  async updateEmbedSettings(tenantId: string, update: (current: EmbedSettings) => EmbedSettings): Promise<EmbedSettings> {
+    const file = this.#embedFile(tenantId);
+    return this.#locked(`embed-${tenantId}`, async () => {
+      const next = update(await this.getEmbedSettings(tenantId));
+      await writeJson(file, next);
+      return next;
+    });
   }
 
   async withLock<T>(tenantId: string, work: () => Promise<T>): Promise<T> {

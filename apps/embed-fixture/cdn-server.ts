@@ -25,61 +25,23 @@
  * other spelling (`%70anel.html`, `Panel.html` on a case-insensitive disk) can
  * serve the panel without its headers.
  */
-import { createReadStream, realpathSync, statSync } from 'node:fs';
+import { createReadStream } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { createCanonicalResolver, IMMUTABLE, panelCsp, PANEL_PATH, SHORT_TTL, STATIC_CONTENT_TYPES } from '@ds/embed/server';
 import { EMBED_API_PATHS, type EmbedAuthApi } from '@ds/embed-auth';
+
 
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-const TYPES: Record<string, string> = {
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.html': 'text/html; charset=utf-8',
-  '.woff2': 'font/woff2',
-};
-
-const IMMUTABLE = 'public, max-age=31536000, immutable';
-const SHORT = 'public, max-age=300';
 const POINTER = 'public, max-age=60, stale-while-revalidate=300';
 
 function cachePolicy(path: string): string {
   if (/^\/ds\/[^/]+\/current\.json$/.test(path)) return POINTER;
   if (path.startsWith('/ds/') || path.startsWith('/fonts/') || path.startsWith('/embed/v1/assets/')) return IMMUTABLE;
-  return SHORT;
-}
-
-/** Plain URL paths only: letters, digits, `.`, `_`, `-` and single slashes. Anything percent-encoded is refused. */
-const CANONICAL_PATH = /^(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$/;
-
-interface Root {
-  prefix: string;
-  /** The directory's real path (true case, no symlinks). */
-  dir: string;
-}
-
-const realDir = (path: string): string => {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return path; // not built yet: nothing under it resolves
-  }
-};
-
-/** The panel's policy: same-origin scripts, styles, images, fonts and connections only; framed only by `frameAncestors`. */
-export function panelCsp(frameAncestors: string): string {
-  return [
-    "default-src 'none'",
-    "script-src 'self'",
-    "style-src 'self'",
-    "img-src 'self' data:",
-    "font-src 'self'",
-    "connect-src 'self'",
-    `frame-ancestors ${frameAncestors}`,
-  ].join('; ');
+  return SHORT_TTL;
 }
 
 /**
@@ -115,28 +77,13 @@ export interface CdnServerOptions {
 }
 
 export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions): Server {
-  const roots: Root[] = [
-    { prefix: '/embed/', dir: realDir(fromHere('../../packages/embed/dist/embed')) },
-    { prefix: '/ds/', dir: realDir(fromHere('../../packages/tokens/dist/ds')) },
-    { prefix: '/ds/', dir: realDir(join(generatedRoot, 'ds')) },
-    { prefix: '/fonts/', dir: realDir(join(generatedRoot, 'fonts')) },
-  ];
-  const panelFile = join(roots[0].dir, 'v1', 'panel.html');
-
-  /** The file a canonical URL path names, exactly as it is on disk; undefined for anything else. */
-  function resolveFile(path: string): string | undefined {
-    if (!CANONICAL_PATH.test(path)) return undefined;
-    for (const { prefix, dir } of roots.filter((r) => path.startsWith(r.prefix))) {
-      const file = join(dir, ...path.slice(prefix.length).split('/'));
-      try {
-        // On a case-insensitive disk `Panel.html` exists too; only the exact spelling is served.
-        if (statSync(file).isFile() && realpathSync.native(file) === file) return file;
-      } catch {
-        // not under this root; try the next
-      }
-    }
-    return undefined;
-  }
+  const embedRoot = fromHere('../../packages/embed/dist/embed');
+  const resolveFile = createCanonicalResolver([
+    { prefix: '/embed/', dir: embedRoot },
+    { prefix: '/ds/', dir: fromHere('../../packages/tokens/dist/ds') },
+    { prefix: '/ds/', dir: join(generatedRoot, 'ds') },
+    { prefix: '/fonts/', dir: join(generatedRoot, 'fonts') },
+  ]);
 
   function serveFile(req: IncomingMessage, res: ServerResponse, path: string, frameAncestors: () => Promise<string>): Promise<void> | void {
     const file = req.method === 'GET' || req.method === 'HEAD' ? resolveFile(path) : undefined;
@@ -146,7 +93,7 @@ export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions
     }
     const headers: Record<string, string> = {
       'Access-Control-Allow-Origin': '*',
-      'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream',
+      'Content-Type': STATIC_CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
       'Cache-Control': cachePolicy(path),
     };
     const respond = () => {
@@ -154,7 +101,8 @@ export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions
       if (req.method === 'HEAD') res.end();
       else createReadStream(file).pipe(res);
     };
-    if (file !== panelFile) return respond();
+    // Canonical resolution: the panel file is reached only through PANEL_PATH.
+    if (path !== PANEL_PATH) return respond();
     return frameAncestors().then((ancestors) => {
       headers['Content-Security-Policy'] = panelCsp(ancestors);
       headers['Cache-Control'] = 'no-cache';

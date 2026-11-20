@@ -33,7 +33,8 @@ function valid(check: (value: string) => void, value: string | undefined): value
 
 function respond(body: string, contentType: string, cacheControl: string): Response {
   return new Response(body, {
-    headers: { 'Content-Type': contentType, 'Cache-Control': cacheControl, 'X-Content-Type-Options': 'nosniff' },
+    // Public, credential-free data: the chat embed on tenant sites reads it cross-origin.
+    headers: { 'Content-Type': contentType, 'Cache-Control': cacheControl, 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' },
   });
 }
 

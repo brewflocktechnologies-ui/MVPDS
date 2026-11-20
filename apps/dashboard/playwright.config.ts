@@ -9,6 +9,13 @@ import { join } from 'node:path';
 export const E2E_PORT = Number(process.env.DASHBOARD_E2E_PORT ?? 3100);
 const baseURL = `http://localhost:${E2E_PORT}`;
 
+/**
+ * The platform origin (embed build, panel, embed auth API). A second port serves the
+ * test host pages that embed the chat: DASHBOARD_E2E_HOST_PORT, default the next port.
+ */
+export const E2E_PLATFORM_ORIGIN = `http://127.0.0.1:${E2E_PORT}`;
+export const E2E_EMBED_HOST_PORT = Number(process.env.DASHBOARD_E2E_HOST_PORT ?? E2E_PORT + 1);
+
 /** The only host that may manage tenants in this run. */
 export const E2E_ADMIN_HOST = `localhost:${E2E_PORT}`;
 
@@ -37,6 +44,14 @@ export default defineConfig({
     url: `http://127.0.0.1:${E2E_PORT}`,
     reuseExistingServer: false,
     timeout: 300_000,
-    env: { STUDIO_ENABLED: '1', DS_STORE_ROOT: E2E_STORE_ROOT, STUDIO_ADMIN_HOST: E2E_ADMIN_HOST },
+    env: {
+      STUDIO_ENABLED: '1',
+      DS_STORE_ROOT: E2E_STORE_ROOT,
+      STUDIO_ADMIN_HOST: E2E_ADMIN_HOST,
+      PLATFORM_ORIGIN: E2E_PLATFORM_ORIGIN,
+      // Test only: the production build accepts http://localhost host pages and a throwaway signing key.
+      EMBED_ALLOW_LOCALHOST: '1',
+      EMBED_EPHEMERAL_SIGNING_KEY: '1',
+    },
   },
 });

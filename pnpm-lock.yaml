@@ -17,6 +17,12 @@ importers:
 
   apps/dashboard:
     dependencies:
+      '@ds/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
+      '@ds/embed-auth':
+        specifier: workspace:*
+        version: link:../../packages/embed-auth
       '@ds/engine':
         specifier: workspace:*
         version: link:../../packages/engine
