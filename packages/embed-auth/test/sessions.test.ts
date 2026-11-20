@@ -28,7 +28,7 @@ describe('InMemoryEmbedSessionStore', () => {
   it('creates opaque random ids and returns live sessions only', async () => {
     let now = 1000;
     const store = new InMemoryEmbedSessionStore({ now: () => now });
-    const record = { tenant: 'acme', sub: 'u1', origin: 'https://shop.test', exp: 1900 };
+    const record = { tenant: 'acme', tenantKeyId: 'acme-1', sub: 'u1', origin: 'https://shop.test', exp: 1900 };
     const id = await store.create(record);
     expect(id).toMatch(/^[\w-]{43}$/);
     expect(await store.create(record)).not.toBe(id);
@@ -39,7 +39,7 @@ describe('InMemoryEmbedSessionStore', () => {
 
   it('stays bounded', async () => {
     const store = new InMemoryEmbedSessionStore({ maxEntries: 2, now: () => 0 });
-    const record = { tenant: 'acme', sub: 'u1', origin: 'https://shop.test', exp: 100 };
+    const record = { tenant: 'acme', tenantKeyId: 'acme-1', sub: 'u1', origin: 'https://shop.test', exp: 100 };
     const first = await store.create(record);
     await store.create(record);
     const third = await store.create(record);

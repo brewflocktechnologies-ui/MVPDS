@@ -4,7 +4,7 @@
  * tenant's site on a second local origin embeds it. That site's "backend" (a tiny
  * Node server in this test) mints tokens with the secret the Studio issued.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { E2E_EMBED_HOST_PORT, E2E_PLATFORM_ORIGIN } from '../playwright.config';
 import { host, onboard, publish, submit, tokensOf } from './studio-helpers';
@@ -77,6 +77,11 @@ test('a Studio admin allows the site and issues a secret; the site embeds the ch
   await expect(allow.getByRole('status')).toHaveText(`${HOST_ORIGIN} can now embed the chat.`);
   await expect(studio.getByTestId('embed-origins')).toContainText(HOST_ORIGIN);
 
+  // Every Studio response from here on, to check where the secret appears.
+  const responses: Promise<string>[] = [];
+  studio.on('response', (r) => {
+    if (new URL(r.url()).pathname === '/studio') responses.push(r.text().catch(() => ''));
+  });
   await studio.getByTestId('embed-issue-key').click();
   const secret = await studio.getByTestId('embed-secret').inputValue();
   expect(secret).toMatch(/^[\w-]{43}$/);
@@ -85,6 +90,11 @@ test('a Studio admin allows the site and issues a secret; the site embeds the ch
   await studio.reload();
   await expect(studio.getByTestId('embed-secret')).toHaveCount(0);
   expect(await studio.content()).not.toContain(secret);
+  // Exactly one response ever carried it: the issuing action's own (not the page, not a refresh).
+  const bodies = await Promise.all(responses);
+  expect(bodies.filter((body) => body.includes(secret))).toHaveLength(1);
+  // Studio responses are never stored by caches.
+  expect((await studio.request.get('/studio')).headers()['cache-control']).toContain('no-store');
   await expect(studio.getByTestId('embed-keys')).toContainText('key-');
   await expect(studio.getByTestId('embed-snippet')).toContainText(`${E2E_PLATFORM_ORIGIN}/embed/v1/loader.js" data-system="${TENANT}"`);
 
@@ -114,10 +124,27 @@ test('the token endpoint: a wrong secret is 401, a non-allow-listed origin is 40
   expect((await mint(site.secret)).status).toBe(200);
 });
 
-test('panel.html carries the tenant’s frame-ancestors and no-cache; a non-allow-listed site gets no panel and no session', async ({ page: shop, request }) => {
+/** The panel's session exchange, called directly (as only the panel, on our origin, may). */
+const exchange = (request: APIRequestContext, token: string, { origin = HOST_ORIGIN, from = E2E_PLATFORM_ORIGIN } = {}) =>
+  request.post(`${E2E_PLATFORM_ORIGIN}/api/embed/session`, {
+    headers: { Origin: from, Authorization: `Bearer ${token}` },
+    data: { origin, system: TENANT },
+  });
+
+const mintedToken = async () => ((await (await mint(site.secret)).json()) as { token: string }).token;
+
+test('the session endpoint: a token for another origin, a replayed token and a call from another origin are refused', async ({ request }) => {
+  expect((await exchange(request, await mintedToken(), { origin: FOREIGN_ORIGIN })).status()).toBe(401);
+  const token = await mintedToken();
+  expect((await exchange(request, token)).status()).toBe(200);
+  expect((await exchange(request, token)).status()).toBe(401); // the jti is spent
+  expect((await exchange(request, await mintedToken(), { from: HOST_ORIGIN })).status()).toBe(403);
+});
+
+test('panel.html carries the tenant’s frame-ancestors and no-store; a non-allow-listed site gets no panel and no session', async ({ page: shop, request }) => {
   const panel = await request.get(`${E2E_PLATFORM_ORIGIN}/embed/v1/panel.html?system=${TENANT}`);
   expect(panel.status()).toBe(200);
-  expect(panel.headers()['cache-control']).toBe('no-cache');
+  expect(panel.headers()['cache-control']).toBe('private, no-store');
   expect(panel.headers()['content-security-policy']).toContain(`frame-ancestors ${HOST_ORIGIN}`);
   expect(panel.headers()['content-security-policy']).toContain("connect-src 'self'");
   for (const system of ['default', 'nobody', "wonka 'self'"]) {
@@ -146,7 +173,8 @@ test('panel.html carries the tenant’s frame-ancestors and no-cache; a non-allo
   expect(sessions).toEqual([]);
 });
 
-test('a revoked key gets 401; the JWKS exposes public keys only', async ({ page: studio, request }) => {
+test('revoking a key: it mints nothing more, and a token it minted before is refused; the JWKS is public keys only', async ({ page: studio, request }) => {
+  const mintedBefore = await mintedToken();
   await studio.goto(`${host(TENANT)}/studio`);
   const keyId = ((await studio.getByTestId('embed-keys').textContent()) ?? '').match(/key-\d{8}-[0-9a-f]{8}/)![0];
   await studio.getByTestId(`embed-revoke-${keyId}`).click();
@@ -154,6 +182,8 @@ test('a revoked key gets 401; the JWKS exposes public keys only', async ({ page:
   // The revoked key's row (and its form) is gone: focus moves to the embed settings, not the page body.
   await expect(studio.locator('#embed-settings')).toBeFocused();
   expect((await mint(site.secret)).status).toBe(401);
+  // The token carries the id of the key that minted it (`tkid`): revoked with it.
+  expect((await exchange(request, mintedBefore)).status()).toBe(401);
 
   const jwks = await request.get(`${E2E_PLATFORM_ORIGIN}/.well-known/embed-jwks.json`);
   expect(jwks.status()).toBe(200);

@@ -49,9 +49,12 @@ export default defineConfig({
       DS_STORE_ROOT: E2E_STORE_ROOT,
       STUDIO_ADMIN_HOST: E2E_ADMIN_HOST,
       PLATFORM_ORIGIN: E2E_PLATFORM_ORIGIN,
-      // Test only: the production build accepts http://localhost host pages and a throwaway signing key.
+      TRUSTED_PROXY_HOPS: '0',
+      // Test only, and accepted by a production build only because PLATFORM_ORIGIN is loopback:
+      // http://localhost host pages, a throwaway signing key, the unauthenticated Studio.
       EMBED_ALLOW_LOCALHOST: '1',
       EMBED_EPHEMERAL_SIGNING_KEY: '1',
+      STUDIO_E2E_UNAUTHENTICATED: '1',
     },
   },
 });

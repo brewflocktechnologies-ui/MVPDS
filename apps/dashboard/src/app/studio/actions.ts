@@ -14,6 +14,7 @@ import type { DesignSystem } from '@ds/tokens';
 import { PublishBlockedError } from '@ds/token-compiler';
 import type { Tenant } from '../../tenants';
 import { embedSettings, studio } from '../../server/design-systems';
+import { studioMutationsAllowed } from '../../server/embed/config';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { createRateLimiter } from '../../server/studio/rate-limit';
 import { importInput, seedInput, templateInput } from '../../server/studio/inputs';
@@ -55,6 +56,8 @@ function failure(error: unknown): ActionState {
 /** Validates, runs `work` for the request's tenant and refreshes every page (the published system may have changed). */
 async function run<T>(parse: () => Parsed<T> | Promise<Parsed<T>>, work: (tenant: Tenant, value: T) => Promise<string>): Promise<ActionState> {
   const tenant = await studioTenant();
+  // Defence in depth (production refuses to start with the Studio on): no mutation without admin auth.
+  if (!studioMutationsAllowed(process.env)) return { status: 'error', message: 'The Studio cannot change anything in production until admin authentication exists.' };
   const input = await parse();
   if (!input.ok) return input.state;
   try {

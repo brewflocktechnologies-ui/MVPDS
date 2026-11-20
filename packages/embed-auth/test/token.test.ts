@@ -19,7 +19,7 @@ const T0 = 1_800_000_000;
 const at = (seconds: number) => () => seconds;
 
 const mint = (keys: EmbedKeySet, input: Partial<{ sub: string; origin: string; name: string }> = {}, now = T0) =>
-  mintEmbedToken(acme, { sub: 'user-1', origin: HOST, ...input }, { issuer: ISSUER, keys, now: at(now) });
+  mintEmbedToken(acme, { sub: 'user-1', origin: HOST, keyId: 'acme-1', ...input }, { issuer: ISSUER, keys, now: at(now) });
 
 const verify = (token: string, keys: Pick<EmbedKeySet, 'publicKeys'>, { origin = HOST, tenant = acme, now = T0 + 1 } = {}) =>
   verifyEmbedToken(token, { expectedOrigin: origin, tenant }, { issuer: ISSUER, publicKeys: keys.publicKeys, now: at(now) });
@@ -43,6 +43,7 @@ const validClaims = (): JWTPayload => ({
   aud: EMBED_AUDIENCE,
   sub: 'user-1',
   tenant: 'acme',
+  tkid: 'acme-1',
   origin: HOST,
   iat: T0,
   exp: T0 + EMBED_TOKEN_TTL_SECONDS,
@@ -60,6 +61,7 @@ describe('mintEmbedToken', () => {
       aud: 'embed-panel',
       sub: 'user-1',
       tenant: 'acme',
+      tkid: 'acme-1',
       origin: HOST,
       name: 'Ada Lovelace',
       iat: T0,
@@ -68,6 +70,15 @@ describe('mintEmbedToken', () => {
     });
     expect(exp).toBe(claims.exp);
     expect(decodeJwt((await mint(keys)).token).jti).not.toBe(claims.jti);
+  });
+
+  it('records the minting tenant key; a key the tenant does not have cannot mint; revoking it revokes the token', async () => {
+    const { keys } = await keySet('k1');
+    const { token } = await mint(keys);
+    expect(decodeJwt(token).tkid).toBe('acme-1');
+    expect(await rejection(mint(keys, { keyId: 'globex-1' } as never))).toBe('invalid_request');
+    const rotated = { ...acme, keys: [{ id: 'acme-2', sha256: acme.keys[0].sha256 }] };
+    expect(await rejection(verify(token, keys, { tenant: rotated }))).toBe('invalid_token');
   });
 
   it.each([
@@ -176,6 +187,9 @@ describe('verifyEmbedToken', () => {
     ['a lifetime longer than we mint', { exp: T0 + EMBED_TOKEN_TTL_SECONDS + 60 }, {}],
     ['no jti', { jti: undefined }, {}],
     ['no origin claim', { origin: undefined }, {}],
+    ['no tenant key claim', { tkid: undefined }, {}],
+    ['a malformed tenant key claim', { tkid: 'acme 1' }, {}],
+    ['a tenant key the tenant does not have (revoked)', { tkid: 'acme-0' }, {}],
     ['a non-string tenant', { tenant: ['acme'] }, {}],
   ])('rejects %s', async (_case, claims, header) => {
     const { keys } = await keySet('k1');

@@ -3,9 +3,8 @@ import { canonicalTokens, colorModes, parseArtifacts, presetList, type ColorMode
 import type { CompileReport, Issue } from '@ds/token-compiler';
 import type { Tenant } from '../../tenants';
 import { presets } from '../../server/catalog';
-import { embedSettings, resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
+import { embedRegistry, embedSettings, resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
 import { platformOrigin } from '../../server/embed/config';
-import { embedOwner } from '../../server/embed/registry';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { draftFontFaceCss, fontFamilyName } from '../../server/studio/fonts';
 import { mappingChoices, sourcePaths } from '../../server/studio/inputs';
@@ -314,8 +313,8 @@ async function VersionsSection({ tenant }: { tenant: Tenant }) {
 
 async function EmbedSection({ tenant }: { tenant: Tenant }) {
   const origin = platformOrigin(process.env);
-  const [settings, tenants] = await Promise.all([embedSettings.get(tenant), tenantRegistry.all()]);
-  const embeddable = embedOwner(tenants, tenant.systemId)?.id === tenant.id;
+  // The embed auth API's own registry decides, so the card never disagrees with the token endpoint.
+  const [settings, embeddable] = await Promise.all([embedSettings.get(tenant), embedRegistry.byId(tenant.id).then(Boolean)]);
   const own = tenant.systemId === tenant.id;
   const tokenExample = [
     `curl -X POST ${origin}/api/embed/token \\`,
@@ -338,7 +337,8 @@ async function EmbedSection({ tenant }: { tenant: Tenant }) {
       <div id="embed-settings" tabIndex={-1} className="flex flex-col gap-l focus:outline-hidden">
         {embeddable ? null : (
           <p className="rounded-control border-thin border-warning-border bg-warning-background px-m py-s text-300 text-warning-foreground" data-testid="embed-not-ready">
-            Publish this tenant&apos;s design system first. Until then {tenant.host} renders {tenant.systemId}, which other tenants share, so its chat cannot be embedded.
+            The chat can be embedded only with this tenant&apos;s own design system. Publish it first: until then {tenant.host} renders the built-in{' '}
+            {tenant.systemId}, which belongs to no tenant. (The platform tenant renders default and cannot embed the chat.)
           </p>
         )}
 

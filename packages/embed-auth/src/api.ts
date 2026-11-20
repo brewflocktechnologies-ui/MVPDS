@@ -46,7 +46,7 @@ import { assertValidSystemId } from '@ds/tokens';
 import { embedJwks, type EmbedKeySet } from './keys';
 import { TokenBucketLimiter, type RateLimiter } from './rate-limit';
 import { matchTenantSecret } from './secrets';
-import { InMemoryEmbedSessionStore, InMemoryReplayGuard, ReplayGuardFullError, type EmbedSessionStore, type ReplayGuard } from './sessions';
+import { InMemoryEmbedSessionStore, InMemoryReplayGuard, ReplayGuardFullError, type EmbedSessionRecord, type EmbedSessionStore, type ReplayGuard } from './sessions';
 import { frameAncestorsFor, isAllowedOriginFormat, type DevOptions, type EmbedTenantRegistry } from './tenants';
 import { EmbedAuthError, mintEmbedToken, verifyEmbedToken } from './token';
 
@@ -227,7 +227,11 @@ export function createEmbedAuthApi(options: EmbedAuthApiOptions) {
         throw new HttpError(429, 'quota_exceeded', { 'Retry-After': '1' });
       }
       try {
-        const { token, exp } = await mintEmbedToken(tenant, { sub: body.sub as string, origin: body.origin as string, name: body.name as string | undefined }, signer);
+        const { token, exp } = await mintEmbedToken(
+          tenant,
+          { sub: body.sub as string, origin: body.origin as string, name: body.name as string | undefined, keyId: key.id },
+          signer,
+        );
         log('token.minted', { tenant: tenant.tenantId, key: key.id });
         return json(200, { token, exp });
       } catch (error) {
@@ -269,7 +273,7 @@ export function createEmbedAuthApi(options: EmbedAuthApiOptions) {
         throw invalid;
       }
       const name = claims.name === undefined ? {} : { name: claims.name };
-      const sessionId = await sessions.create({ tenant: claims.tenant, sub: claims.sub, ...name, origin: claims.origin, exp: claims.exp });
+      const sessionId = await sessions.create({ tenant: claims.tenant, tenantKeyId: claims.tkid, sub: claims.sub, ...name, origin: claims.origin, exp: claims.exp });
       const response: EmbedSessionResponse = { sessionId, tenant: claims.tenant, sub: claims.sub, ...name, expiresIn: Math.max(0, claims.exp - clock()) };
       return json(200, response);
     }),
@@ -285,8 +289,23 @@ export function createEmbedAuthApi(options: EmbedAuthApiOptions) {
       return frameAncestorsFor(isValidSystemId(system) ? await registry.bySystem(system) : undefined, dev);
     },
 
-    /** The live panel session for an id from the session exchange (for the chat API). */
-    sessionFor: (sessionId: string) => sessions.get(sessionId),
+    /**
+     * The live panel session for an id from the session exchange (for the chat API).
+     * Re-checked against the registry on every use: a session ends as soon as its
+     * tenant key is revoked or its origin is no longer allowed.
+     */
+    async sessionFor(sessionId: string): Promise<EmbedSessionRecord | undefined> {
+      const record = await sessions.get(sessionId);
+      if (!record) return undefined;
+      const tenant = await registry.byId(record.tenant);
+      const live =
+        tenant !== undefined &&
+        tenant.keys.some((key) => key.id === record.tenantKeyId) &&
+        tenant.allowedOrigins.includes(record.origin) &&
+        isAllowedOriginFormat(record.origin, dev);
+      if (!live) log('session.revoked', { tenant: record.tenant });
+      return live ? record : undefined;
+    },
   };
 }
 

@@ -11,7 +11,7 @@
  *   /ds/<id>/current.json  60 s, stale-while-revalidate (the pointer moves on publish / rollback)
  *   /embed/v1/assets/*     immutable (content-hashed)
  *   /embed/v1/loader.js    short TTL (stable URL)
- *   /embed/v1/panel.html   no-cache: its frame-ancestors depends on the query
+ *   /embed/v1/panel.html   private, no-store: its frame-ancestors depends on the query
  * Static files are public and CORS-enabled (the loader fetches JSON and
  * imports modules cross-origin; fonts load cross-origin); the API sets its own,
  * strict, CORS. The panel may only be framed by the allowed origins of the
@@ -30,7 +30,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { createCanonicalResolver, IMMUTABLE, panelCsp, PANEL_PATH, SHORT_TTL, STATIC_CONTENT_TYPES } from '@ds/embed/server';
+import { createCanonicalResolver, embedFileHeaders, IMMUTABLE, panelCsp, PANEL_PATH, STATIC_CONTENT_TYPES } from '@ds/embed/server';
 import { EMBED_API_PATHS, type EmbedAuthApi } from '@ds/embed-auth';
 
 
@@ -40,8 +40,7 @@ const POINTER = 'public, max-age=60, stale-while-revalidate=300';
 
 function cachePolicy(path: string): string {
   if (/^\/ds\/[^/]+\/current\.json$/.test(path)) return POINTER;
-  if (path.startsWith('/ds/') || path.startsWith('/fonts/') || path.startsWith('/embed/v1/assets/')) return IMMUTABLE;
-  return SHORT_TTL;
+  return IMMUTABLE;
 }
 
 /**
@@ -91,11 +90,10 @@ export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Not found');
       return;
     }
-    const headers: Record<string, string> = {
-      'Access-Control-Allow-Origin': '*',
-      'Content-Type': STATIC_CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
-      'Cache-Control': cachePolicy(path),
-    };
+    // The embed build's policy is shared with the dashboard (@ds/embed/server); /ds and /fonts are this fixture's CDN.
+    const headers: Record<string, string> = path.startsWith('/embed/')
+      ? embedFileHeaders(path, file)
+      : { 'Access-Control-Allow-Origin': '*', 'Content-Type': STATIC_CONTENT_TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': cachePolicy(path) };
     const respond = () => {
       res.writeHead(200, headers);
       if (req.method === 'HEAD') res.end();
@@ -105,7 +103,6 @@ export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions
     if (path !== PANEL_PATH) return respond();
     return frameAncestors().then((ancestors) => {
       headers['Content-Security-Policy'] = panelCsp(ancestors);
-      headers['Cache-Control'] = 'no-cache';
       respond();
     });
   }

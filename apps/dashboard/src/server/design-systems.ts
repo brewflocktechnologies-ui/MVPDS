@@ -2,12 +2,12 @@ import 'server-only';
 import { DEFAULT_TENANT } from '../tenants';
 import { presets } from './catalog';
 import { createPublishedResolver } from './published';
-import { CURRENT_TTL_SECONDS, fonts, pointerStamp, repository, store, tenantRegistry } from './storage';
+import { CURRENT_TTL_SECONDS, embedRegistry, fonts, pointerStamp, repository, store, tenantRegistry } from './storage';
 import { embedAllowsLocalhost } from './embed/config';
 import { createEmbedSettingsService } from './studio/embed-settings';
 import { createStudio } from './studio/studio';
 
-export { CURRENT_TTL_SECONDS, fonts, repository, store, tenantRegistry };
+export { CURRENT_TTL_SECONDS, embedRegistry, fonts, repository, store, tenantRegistry };
 
 /** The version to render for a design system, falling back rather than failing the page. */
 export const resolvePublished = createPublishedResolver(store, {

@@ -108,6 +108,22 @@ describe('access', () => {
     expect((await ctx.tenants.find('squat.localhost'))).toBeUndefined();
   });
 
+  it('in production no Studio action mutates anything, unless the loopback-bound e2e opt-in is on', async () => {
+    const refused = { status: 'error', message: 'The Studio cannot change anything in production until admin authentication exists.' };
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('PLATFORM_ORIGIN', 'https://app.example.com');
+    vi.stubEnv('STUDIO_E2E_UNAUTHENTICATED', '1');
+    expect(await actions.issueEmbedKeyAction()).toEqual(refused);
+    expect(await actions.addEmbedOriginAction(idle, form({ origin: 'https://shop.example.com' }))).toEqual(refused);
+    expect(await actions.startFromSeedAction(idle, form(seedFields))).toEqual(refused);
+    expect(await actions.publishAction(idle, form({ bump: 'minor' }))).toEqual(refused);
+    expect(await ctx.repository.getEmbedSettings('initech')).toEqual({ allowedOrigins: [], keys: [] });
+    expect(await draft()).toBeUndefined();
+
+    vi.stubEnv('PLATFORM_ORIGIN', 'http://127.0.0.1:3170');
+    expect(await actions.startFromSeedAction(idle, form(seedFields))).toMatchObject({ status: 'success' });
+  });
+
   it('tenants are created only from the configured admin host (exact host and port)', async () => {
     const fields = form({ id: 'hooli', name: 'Hooli', host: 'hooli.localhost' });
     const refused = { status: 'error', message: 'Tenants are managed from the platform admin host only.' };

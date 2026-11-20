@@ -163,8 +163,30 @@ describe('POST /api/embed/session', () => {
     const body = (await response.json()) as { sessionId: string };
     expect(body).toEqual({ sessionId: expect.stringMatching(/^[\w-]{43}$/), tenant: 'acme', sub: 'user-1', name: 'Ada', expiresIn: 900 });
     expect(body.sessionId).not.toContain(token.slice(0, 20));
-    expect(await api.sessionFor(body.sessionId)).toEqual({ tenant: 'acme', sub: 'user-1', name: 'Ada', origin: HOST, exp: T0 + 900 });
+    expect(await api.sessionFor(body.sessionId)).toEqual({ tenant: 'acme', tenantKeyId: 'acme-1', sub: 'user-1', name: 'Ada', origin: HOST, exp: T0 + 900 });
     expect(await api.sessionFor('not-a-session')).toBeUndefined();
+  });
+
+  it('revocation: a token minted before its key was revoked gets no session; a live session ends when its key or origin goes', async () => {
+    const tenants = { acme: { ...acme }, globex };
+    const registry = {
+      byId: async (id: string) => (id === 'acme' ? tenants.acme : undefined),
+      bySystem: async (system: string) => (system === acme.systemId ? tenants.acme : undefined),
+    };
+    const { api, logged } = await setup({ registry });
+    const before = await minted(api);
+    const live = (await (await api.session(sessionRequest(await minted(api), onHost))).json()) as { sessionId: string };
+    expect(await api.sessionFor(live.sessionId)).toBeDefined();
+
+    tenants.acme = { ...acme, keys: [{ id: 'acme-2', sha256: acme.keys[0].sha256 }] };
+    expect((await api.session(sessionRequest(before, onHost))).status).toBe(401);
+    expect(await api.sessionFor(live.sessionId)).toBeUndefined();
+    expect(logged).toContain('session.revoked {"tenant":"acme"}');
+
+    tenants.acme = { ...acme, allowedOrigins: [OTHER_ALLOWED] };
+    expect(await api.sessionFor(live.sessionId)).toBeUndefined();
+    tenants.acme = { ...acme };
+    expect(await api.sessionFor(live.sessionId)).toBeDefined();
   });
 
   it('is single use: a token opens one panel session, a replay gets 401', async () => {
