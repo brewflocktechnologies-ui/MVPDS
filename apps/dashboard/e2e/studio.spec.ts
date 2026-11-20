@@ -8,38 +8,15 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { E2E_PORT, E2E_STORE_ROOT } from '../playwright.config';
+import { E2E_PLATFORM_ORIGIN, E2E_PORT } from '../playwright.config';
+import { host, onboard, publish, rgb, submit, tokensOf } from './studio-helpers';
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), '..', 'test', 'fixtures');
-const host = (id: string) => `http://${id}.localhost:${E2E_PORT}`;
 
 test.describe.configure({ timeout: 90_000 });
 test.use({ colorScheme: 'light' });
 
-/** Resolved tokens of a published version, straight from the e2e store. */
-function tokensOf(id: string, version: string) {
-  return JSON.parse(readFileSync(join(E2E_STORE_ROOT, id, version, 'tokens.json'), 'utf8')) as Record<'light' | 'dark', Record<string, string>>;
-}
-
-/** '#RRGGBB' to 'rgb(r, g, b)' as getComputedStyle reports it. */
-function rgb(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
 const background = (page: Page, testId: string) => page.getByTestId(testId).first().evaluate((el) => getComputedStyle(el).backgroundColor);
-
-/** Registers `<id>.localhost` from the platform host's Studio. */
-async function onboard(page: Page, id: string, name: string) {
-  await page.goto('/studio');
-  const form = page.getByRole('form', { name: 'Add a tenant' });
-  await form.getByLabel('Name').fill(name);
-  await form.getByLabel('Id').fill(id);
-  await form.getByLabel('Host').fill(`${id}.localhost`);
-  await form.getByRole('button', { name: 'Add tenant' }).click();
-  await expect(form.getByRole('status')).toHaveText(`${name} is registered on ${id}.localhost. Open its Studio there to build its design system.`);
-  await expect(page.getByTestId('tenant-list')).toContainText(`${id}.localhost`);
-}
 
 /** Tenant fields the browser accepts (all filled) but the server rejects (id and host). */
 async function fillInvalidTenant(page: Page) {
@@ -47,17 +24,6 @@ async function fillInvalidTenant(page: Page) {
   await form.getByLabel('Name').fill('Squat');
   await form.getByLabel('Id').fill('Bad Id');
   await form.getByLabel('Host').fill('not a host');
-}
-
-async function submit(page: Page, formName: string, button: string, status: string | RegExp) {
-  const form = page.getByRole('form', { name: formName });
-  await form.getByRole('button', { name: button }).click();
-  await expect(form.getByRole('status')).toHaveText(status);
-}
-
-async function publish(page: Page, version: string) {
-  await page.getByTestId('publish').click();
-  await expect(page.getByRole('form', { name: 'Publish' }).getByRole('status')).toHaveText(new RegExp(`^Published ${version.replace(/\./g, '\\.')}\\.`));
 }
 
 /** The tenant's overview renders `version`: its tokens.css link, and the brand fill on the primary action. */
@@ -367,6 +333,6 @@ test('the embed snippet uses the tenant’s own, stable system id after its firs
   await publish(page, '1.0.0');
   await page.reload();
   await expect(page.getByTestId('embed-snippet')).toHaveText(
-    `<script src="http://cyberdyne.localhost:${E2E_PORT}/embed/v1/loader.js" data-system="cyberdyne" async></script>`,
+    `<script src="${E2E_PLATFORM_ORIGIN}/embed/v1/loader.js" data-system="cyberdyne" async></script>`,
   );
 });

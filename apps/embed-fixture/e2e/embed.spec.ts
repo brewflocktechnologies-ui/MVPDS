@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import type { JWTPayload } from 'jose';
 import { expect, test, type Frame, type Page, type TestInfo } from '@playwright/test';
-import { panelCsp } from '../cdn-server';
+import { panelCsp } from '@ds/embed/server';
 import { FONT_FAMILY, fontPath } from '../font-system';
 import { hostCsp } from '../host-csp';
 import { ACME_OTHER_ORIGIN, ACME_TENANT_SECRET } from '../platform';

@@ -1,10 +1,11 @@
 import { Card } from '@ds/react';
 import { canonicalTokens, colorModes, parseArtifacts, presetList, type ColorMode } from '@ds/tokens';
 import type { CompileReport, Issue } from '@ds/token-compiler';
-import { headers } from 'next/headers';
 import type { Tenant } from '../../tenants';
 import { presets } from '../../server/catalog';
-import { resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
+import { embedSettings, resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
+import { platformOrigin } from '../../server/embed/config';
+import { embedOwner } from '../../server/embed/registry';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { draftFontFaceCss, fontFamilyName } from '../../server/studio/fonts';
 import { mappingChoices, sourcePaths } from '../../server/studio/inputs';
@@ -13,6 +14,7 @@ import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
 import { nextVersion, publishBumps } from '../../server/studio/versions';
 import { fontStacks } from '../../studio/options';
 import { ApplyAllFixesForm, ApplyFixForm, FontForm, MappingForm, PublishForm, RollbackForm, TenantForm, type CanonicalGroup } from './draft-forms';
+import { AddOriginForm, IssueKeyForm, RemoveOriginForm, RevokeKeyForm } from './embed-forms';
 import { DesignSystemPreview } from './preview';
 import { DtcgImportForm, SeedWizard, ShadcnImportForm, TemplateForm, type ColorDefaults } from './start-forms';
 import { Swatch } from './ui';
@@ -39,11 +41,6 @@ async function colorDefaults(tenant: Tenant): Promise<ColorDefaults> {
   return { primary: light['color.brand.background'], secondary: light['color.brand.foreground'], neutral: light['color.foreground.2'] };
 }
 
-/** Where this host serves from (the embed snippet's CDN base): http for local hosts only. */
-async function requestOrigin(): Promise<string> {
-  const host = (await headers()).get('host') ?? '';
-  return `${/^(?:localhost|[^:]+\.localhost|127\.0\.0\.1)(?::\d+)?$/.test(host) ? 'http' : 'https'}://${host}`;
-}
 
 function IssueList({ title, issues, tone }: { title: string; issues: Issue[]; tone: 'danger' | 'warning' }) {
   if (issues.length === 0) return null;
@@ -315,19 +312,100 @@ async function VersionsSection({ tenant }: { tenant: Tenant }) {
   );
 }
 
-function EmbedSection({ tenant, origin }: { tenant: Tenant; origin: string }) {
+async function EmbedSection({ tenant }: { tenant: Tenant }) {
+  const origin = platformOrigin(process.env);
+  const [settings, tenants] = await Promise.all([embedSettings.get(tenant), tenantRegistry.all()]);
+  const embeddable = embedOwner(tenants, tenant.systemId)?.id === tenant.id;
   const own = tenant.systemId === tenant.id;
+  const tokenExample = [
+    `curl -X POST ${origin}/api/embed/token \\`,
+    '  -H "Authorization: Bearer $DS_EMBED_SECRET" \\',
+    '  -H "Content-Type: application/json" \\',
+    `  -d '{"tenant":"${tenant.id}","sub":"<your user id>","origin":"${settings.allowedOrigins[0] ?? 'https://shop.example.com'}","name":"<display name>"}'`,
+  ].join('\n');
+  const pageExample = [
+    '<script>',
+    '  // Your page asks your own backend for a short-lived token (the secret never reaches the browser).',
+    '  window.dsChat = { getToken: () => fetch("/your-backend/embed-token", { method: "POST" }).then((r) => r.ok ? r.json().then((b) => b.token) : undefined) };',
+    '</script>',
+    `<script src="${origin}/embed/v1/loader.js" data-system="${tenant.systemId}" async></script>`,
+  ].join('\n');
+  const pre = 'overflow-x-auto rounded-control border-thin border-stroke-2 bg-background-2 p-s font-monospace text-200';
+
   return (
-    <Card headingLevel={2} title="Embed" subtitle="Add the chat widget to your site with this snippet.">
-      <div className="flex flex-col gap-s">
-        <pre className="overflow-x-auto rounded-control border-thin border-stroke-2 bg-background-2 p-s font-monospace text-200" data-testid="embed-snippet">
-          <code>{`<script src="${origin}/embed/v1/loader.js" data-system="${tenant.systemId}" async></script>`}</code>
-        </pre>
-        <p className="text-300 text-foreground-2">
-          {own
-            ? `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`
-            : `Until the first publish, ${tenant.host} renders the built-in ${tenant.systemId}. Publishing switches it, once, to its own id "${tenant.id}", which then never changes: update the snippet after the first publish.`}
-        </p>
+    <Card headingLevel={2} title="Embed" subtitle="Put the chat widget on your sites: allow their origins, give your backend a secret, add the snippet.">
+      {/* Focus returns here when a removed origin's or revoked key's row disappears. */}
+      <div id="embed-settings" tabIndex={-1} className="flex flex-col gap-l focus:outline-hidden">
+        {embeddable ? null : (
+          <p className="rounded-control border-thin border-warning-border bg-warning-background px-m py-s text-300 text-warning-foreground" data-testid="embed-not-ready">
+            Publish this tenant&apos;s design system first. Until then {tenant.host} renders {tenant.systemId}, which other tenants share, so its chat cannot be embedded.
+          </p>
+        )}
+
+        <section aria-labelledby="embed-snippet-heading" className="flex flex-col gap-s">
+          <h3 id="embed-snippet-heading">Snippet</h3>
+          <pre className={pre} data-testid="embed-snippet">
+            <code>{`<script src="${origin}/embed/v1/loader.js" data-system="${tenant.systemId}" async></script>`}</code>
+          </pre>
+          <p className="text-300 text-foreground-2">
+            {own
+              ? `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`
+              : `Until the first publish, ${tenant.host} renders the built-in ${tenant.systemId}. Publishing switches it, once, to its own id "${tenant.id}", which then never changes: update the snippet after the first publish.`}
+          </p>
+        </section>
+
+        <section aria-labelledby="embed-origins-heading" className="flex flex-col gap-s">
+          <h3 id="embed-origins-heading">Allowed origins</h3>
+          <p className="text-300 text-foreground-2">Only these sites can show the chat panel (its frame-ancestors) and get tokens for it.</p>
+          {settings.allowedOrigins.length ? (
+            <ul className="flex flex-col gap-xs" data-testid="embed-origins">
+              {settings.allowedOrigins.map((o) => (
+                <li key={o} className="flex flex-wrap items-center justify-between gap-s border-t-thin border-stroke-2 pt-xs">
+                  <span className="font-monospace text-300">{o}</span>
+                  <RemoveOriginForm origin={o} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-300 text-foreground-2">No origins yet: the chat cannot be embedded anywhere.</p>
+          )}
+          <AddOriginForm />
+        </section>
+
+        <section aria-labelledby="embed-keys-heading" className="flex flex-col gap-s">
+          <h3 id="embed-keys-heading">Backend secrets</h3>
+          <p className="text-300 text-foreground-2">
+            Your backend exchanges a secret for a short-lived token for each signed-in user. Rotate by issuing a new secret, deploying it, then
+            revoking the old key.
+          </p>
+          {settings.keys.length ? (
+            <ul className="flex flex-col gap-xs" data-testid="embed-keys">
+              {settings.keys.map((k) => (
+                <li key={k.id} className="flex flex-wrap items-center justify-between gap-s border-t-thin border-stroke-2 pt-xs">
+                  <span className="text-300">
+                    <span className="font-monospace">{k.id}</span>, issued {new Date(k.createdAt).toUTCString()}
+                  </span>
+                  <RevokeKeyForm keyId={k.id} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-300 text-foreground-2">No active secrets.</p>
+          )}
+          <IssueKeyForm />
+        </section>
+
+        <section aria-labelledby="embed-backend-heading" className="flex flex-col gap-s">
+          <h3 id="embed-backend-heading">Your backend and page</h3>
+          <p className="text-300 text-foreground-2">From your server (never the browser), for the signed-in user, bound to the page&apos;s origin:</p>
+          <pre className={pre} data-testid="embed-backend-example">
+            <code>{tokenExample}</code>
+          </pre>
+          <p className="text-300 text-foreground-2">On your page, return that token from getToken (tokens are single use: fetch a new one on every call):</p>
+          <pre className={pre}>
+            <code>{pageExample}</code>
+          </pre>
+        </section>
       </div>
     </Card>
   );
@@ -336,7 +414,7 @@ function EmbedSection({ tenant, origin }: { tenant: Tenant; origin: string }) {
 export default async function StudioPage() {
   // The layout checks too, but a page must never rely on its layout for access control.
   const tenant = await studioTenant();
-  const [colors, admin, origin] = await Promise.all([colorDefaults(tenant), isStudioAdminRequest(), requestOrigin()]);
+  const [colors, admin] = await Promise.all([colorDefaults(tenant), isStudioAdminRequest()]);
 
   return (
     <>
@@ -374,7 +452,7 @@ export default async function StudioPage() {
 
       <DraftSections tenant={tenant} />
       <VersionsSection tenant={tenant} />
-      <EmbedSection tenant={tenant} origin={origin} />
+      <EmbedSection tenant={tenant} />
     </>
   );
 }

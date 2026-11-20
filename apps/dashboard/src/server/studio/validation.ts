@@ -18,6 +18,8 @@ export interface ActionState {
   message?: string;
   /** Per form field, why it was rejected. */
   fieldErrors?: Record<string, string>;
+  /** A newly issued tenant secret: in this one response only, never stored or shown again. */
+  secret?: string;
 }
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; state: ActionState };
@@ -236,4 +238,21 @@ export function parseRollback(form: FormData): Parsed<string> {
   } catch {
     return invalid({}, 'Unknown version.');
   }
+}
+
+// ------------------------------------------------------------------ embed settings
+
+const MAX_ORIGIN = 2048;
+const KEY_ID = /^[\w.-]{1,64}$/;
+
+/** An origin to allow or remove; whether it is an exact origin is decided by the embed policy. */
+export function parseOrigin(form: FormData): Parsed<string> {
+  const origin = text(form, 'origin') ?? '';
+  if (origin.length === 0 || origin.length > MAX_ORIGIN) return invalid({ origin: 'Enter an origin such as https://shop.example.com.' });
+  return ok(origin);
+}
+
+export function parseKeyId(form: FormData): Parsed<string> {
+  const id = text(form, 'keyId') ?? '';
+  return KEY_ID.test(id) ? ok(id) : invalid({}, 'Unknown key.');
 }

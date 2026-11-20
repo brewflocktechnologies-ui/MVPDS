@@ -3,6 +3,8 @@ import { DEFAULT_TENANT } from '../tenants';
 import { presets } from './catalog';
 import { createPublishedResolver } from './published';
 import { CURRENT_TTL_SECONDS, fonts, pointerStamp, repository, store, tenantRegistry } from './storage';
+import { embedAllowsLocalhost } from './embed/config';
+import { createEmbedSettingsService } from './studio/embed-settings';
 import { createStudio } from './studio/studio';
 
 export { CURRENT_TTL_SECONDS, fonts, repository, store, tenantRegistry };
@@ -14,6 +16,9 @@ export const resolvePublished = createPublishedResolver(store, {
   missTtlMs: 5_000,
   stamp: pointerStamp,
 });
+
+/** Allowed origins and tenant secrets of each tenant's chat embed (the embed auth API reads them). */
+export const embedSettings = createEmbedSettingsService({ repository, allowLocalhost: embedAllowsLocalhost(process.env) });
 
 export const studio = createStudio({
   store,

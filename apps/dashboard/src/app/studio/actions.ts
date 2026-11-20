@@ -13,7 +13,7 @@ import { revalidatePath } from 'next/cache';
 import type { DesignSystem } from '@ds/tokens';
 import { PublishBlockedError } from '@ds/token-compiler';
 import type { Tenant } from '../../tenants';
-import { studio } from '../../server/design-systems';
+import { embedSettings, studio } from '../../server/design-systems';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { createRateLimiter } from '../../server/studio/rate-limit';
 import { importInput, seedInput, templateInput } from '../../server/studio/inputs';
@@ -23,7 +23,9 @@ import {
   parseDtcgImport,
   parseFix,
   parseFontUpload,
+  parseKeyId,
   parseMapping,
+  parseOrigin,
   parsePublish,
   parseRollback,
   parseSeed,
@@ -160,4 +162,37 @@ export async function previewSeedAction(form: FormData): Promise<SeedPreview> {
   } catch (error) {
     return { errors: [failure(error).message!] };
   }
+}
+
+// ------------------------------------------------------------------ embed settings
+
+export async function addEmbedOriginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(() => parseOrigin(form), async (tenant, origin) => {
+    await embedSettings.addOrigin(tenant, origin);
+    return `${origin} can now embed the chat.`;
+  });
+}
+
+export async function removeEmbedOriginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(() => parseOrigin(form), async (tenant, origin) => {
+    await embedSettings.removeOrigin(tenant, origin);
+    return `${origin} can no longer embed the chat.`;
+  });
+}
+
+/** Issues a tenant secret. It is in this response only: the Studio never shows it again. */
+export async function issueEmbedKeyAction(): Promise<ActionState> {
+  let issued: { id: string; secret: string } | undefined;
+  const state = await run(() => ({ ok: true, value: null }), async (tenant) => {
+    issued = await embedSettings.issueKey(tenant);
+    return `Key ${issued.id} is active. Copy its secret now: it is shown only once.`;
+  });
+  return issued && state.status === 'success' ? { ...state, secret: issued.secret } : state;
+}
+
+export async function revokeEmbedKeyAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(() => parseKeyId(form), async (tenant, keyId) => {
+    await embedSettings.revokeKey(tenant, keyId);
+    return `Key ${keyId} is revoked: its secret no longer mints tokens.`;
+  });
 }

@@ -5,9 +5,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tenant } from '../src/tenants';
+import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
 import { figmaDark, figmaLight, fixture, initech, tempStudio, woff2Bytes } from './helpers';
 
-const state = vi.hoisted(() => ({ studio: undefined as unknown, tenants: undefined as unknown, host: 'initech.localhost:3100' }));
+const state = vi.hoisted(() => ({ studio: undefined as unknown, embedSettings: undefined as unknown, tenants: undefined as unknown, host: 'initech.localhost:3100' }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({ headers: async () => new Headers({ host: state.host }) }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }));
@@ -19,6 +20,9 @@ vi.mock('next/navigation', () => ({
 vi.mock('../src/server/design-systems', () => ({
   get studio() {
     return state.studio;
+  },
+  get embedSettings() {
+    return state.embedSettings;
   },
 }));
 vi.mock('../src/server/storage', () => ({
@@ -52,6 +56,7 @@ beforeEach(async () => {
   ctx = tempStudio();
   state.studio = ctx.studio;
   state.tenants = ctx.tenants;
+  state.embedSettings = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: true });
   state.host = 'initech.localhost:3100';
   tenant = await ctx.studio.createTenant({ id: initech.id, name: initech.name, host: initech.host });
 });
@@ -284,5 +289,19 @@ describe('validation', () => {
   it('previewSeed is rate-limited per tenant', async () => {
     const results = await Promise.all(Array.from({ length: 15 }, () => actions.previewSeedAction(form({ ...seedFields, primary: 'nope' }))));
     expect(results.some((r) => r.errors[0]?.startsWith('Too many preview requests'))).toBe(true);
+  });
+
+  it('embed settings: origins validated, a secret returned once, keys revoked by a valid id', async () => {
+    expect((await actions.addEmbedOriginAction(idle, form({ origin: '' }))).fieldErrors).toHaveProperty('origin');
+    expect(await actions.addEmbedOriginAction(idle, form({ origin: 'https://shop.example.com/path' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/not an exact origin/) });
+    expect(await actions.addEmbedOriginAction(idle, form({ origin: 'https://shop.example.com' }))).toMatchObject({ status: 'success' });
+    const issued = await actions.issueEmbedKeyAction();
+    expect(issued).toMatchObject({ status: 'success', secret: expect.stringMatching(/^[\w-]{43}$/) });
+    const keyId = (await ctx.repository.getEmbedSettings('initech')).keys[0].id;
+    expect(await actions.revokeEmbedKeyAction(idle, form({ keyId: '../x' }))).toMatchObject({ status: 'error', message: 'Unknown key.' });
+    expect(await actions.revokeEmbedKeyAction(idle, form({ keyId }))).toMatchObject({ status: 'success' });
+    expect(await actions.removeEmbedOriginAction(idle, form({ origin: 'https://shop.example.com' }))).toMatchObject({ status: 'success' });
+    state.host = 'unknown.localhost:3100';
+    await expect(actions.issueEmbedKeyAction()).rejects.toThrow('NEXT_NOT_FOUND');
   });
 });

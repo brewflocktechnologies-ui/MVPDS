@@ -54,6 +54,23 @@ export interface VersionRecord {
   input: StudioInput;
 }
 
+/** A tenant secret's record: never the secret, only its SHA-256 (`hashTenantSecret`). */
+export interface EmbedKeyRecord {
+  id: string;
+  sha256: string;
+  createdAt: string;
+}
+
+/** Where a tenant's chat may be embedded, and the keys its backend authenticates with. */
+export interface EmbedSettings {
+  /** Exact origins (https; http://localhost only in development). Also the panel's frame-ancestors. */
+  allowedOrigins: string[];
+  /** Active keys: several at once, so a secret can be rotated without downtime. */
+  keys: EmbedKeyRecord[];
+}
+
+export const emptyEmbedSettings = (): EmbedSettings => ({ allowedOrigins: [], keys: [] });
+
 /** Thrown by `withLock` when another holder keeps the tenant's lock past the wait limit. */
 export class LockTimeoutError extends Error {
   constructor(tenantId: string) {
@@ -83,4 +100,10 @@ export interface StudioRepository {
    * cannot be acquired in time.
    */
   withLock<T>(tenantId: string, work: () => Promise<T>): Promise<T>;
+  /** The tenant's embed settings (empty when none are stored). */
+  getEmbedSettings(tenantId: string): Promise<EmbedSettings>;
+  /** A cheap fingerprint of the tenant's embed settings, which changes whenever they do. */
+  embedSettingsStamp(tenantId: string): Promise<string | undefined>;
+  /** Read-modify-write of the tenant's embed settings under a lock, written atomically. */
+  updateEmbedSettings(tenantId: string, update: (current: EmbedSettings) => EmbedSettings): Promise<EmbedSettings>;
 }
