@@ -8,3 +8,4 @@ playwright-report/
 *.log
 .claude/worktrees/
 .next
+packages/tokens/.build.lock

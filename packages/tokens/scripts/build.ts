@@ -18,7 +18,8 @@
  * Also emitted: dist/css/all.css (every system, for no-flash boot) and
  * dist/systems.json (the built-in catalog imported by `@ds/tokens`).
  */
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalTokenNames, canonicalVersion, colorModes } from '../src/canonical.ts';
@@ -62,7 +63,70 @@ async function compileFixtureTenants(presets: DesignSystem[]): Promise<DesignSys
   return systems;
 }
 
+// ---------------------------------------------------------------------------
+// Safe to run concurrently (every dev server's root script starts with `pnpm tokens`):
+// builds are serialised by a lock file, and a build whose inputs are unchanged since
+// the last complete build is skipped, so a running server never sees `dist/` wiped.
+// `--force` rebuilds regardless.
+// ---------------------------------------------------------------------------
+const FORCE = process.argv.includes('--force');
+const INPUTS = ['package.json', 'sources', 'tenants', 'src', 'scripts'];
+const stampFile = join(distDir, '.inputs.sha256');
+const lockFile = join(root, '.build.lock');
+const LOCK_STALE_MS = 120_000;
+
+async function inputFiles(rel: string): Promise<string[]> {
+  const info = await stat(join(root, rel));
+  if (!info.isDirectory()) return [rel];
+  const entries = await readdir(join(root, rel), { withFileTypes: true });
+  const nested = await Promise.all(entries.map((e) => inputFiles(`${rel}/${e.name}`)));
+  return nested.flat();
+}
+
+async function inputsFingerprint(): Promise<string> {
+  const hash = createHash('sha256');
+  const files = (await Promise.all(INPUTS.map(inputFiles))).flat().sort();
+  for (const file of files) hash.update(`${file}\0`).update(await readFile(join(root, file))).update('\0');
+  return hash.digest('hex');
+}
+
+/** Runs `fn` while holding the build lock; waits for (or clears a stale) lock held by another build. */
+async function withBuildLock(fn: () => Promise<void>): Promise<void> {
+  const deadline = Date.now() + LOCK_STALE_MS;
+  for (;;) {
+    try {
+      await writeFile(lockFile, String(process.pid), { flag: 'wx' });
+      break;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      const age = Date.now() - ((await stat(lockFile).catch(() => undefined))?.mtimeMs ?? Date.now());
+      if (age > LOCK_STALE_MS) await rm(lockFile, { force: true });
+      else if (Date.now() > deadline) throw new Error('Timed out waiting for another token build to finish');
+      else await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+  try {
+    await fn();
+  } finally {
+    await rm(lockFile, { force: true });
+  }
+}
+
 async function main() {
+  await withBuildLock(async () => {
+    const fingerprint = await inputsFingerprint();
+    const previous = await readFile(stampFile, 'utf8').catch(() => '');
+    if (!FORCE && previous === fingerprint) {
+      console.log('tokens up to date (inputs unchanged; use --force to rebuild)');
+      return;
+    }
+    await build();
+    // Written last: an interrupted build is never mistaken for a complete one.
+    await writeFile(stampFile, fingerprint);
+  });
+}
+
+async function build() {
   await rm(join(root, 'build'), { recursive: true, force: true });
   await rm(distDir, { recursive: true, force: true });
   const store = new FsDesignSystemStore(join(distDir, 'ds'));

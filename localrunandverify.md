@@ -28,9 +28,63 @@ pnpm --filter embed-fixture exec playwright install firefox webkit
 - `pnpm playwright:install` downloads Chromium for Playwright 1.65.1, which every package uses (`pnpm --filter lab exec playwright install chromium`). The lab, dashboard and embed e2e suites and the Vitest browser-mode tests (`@ds/engine`, `@ds/lit`) need it.
 - The third command downloads Firefox and WebKit. Only the embed e2e suite needs them, because it runs in Chromium, Firefox and WebKit.
 
+## 2a. Start the whole platform (startup order)
+
+Start everything with one command. It runs the shared build steps once, in the right order, then starts every server in parallel:
+
+```powershell
+pnpm platform
+```
+
+The order it enforces:
+1. `pnpm tokens`: design systems into `packages/tokens/dist` (skipped when the token sources are unchanged).
+2. `pnpm --filter @ds/embed build`: the embed bundle, which both the dashboard and the embed fixture serve.
+3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle and its seeded `.data/` store.
+4. In parallel, with no rebuilding: lab (5173), dashboard (3000), embed fixture (5174 and 5175), and Storybook (6006 React, 6007 Lit).
+
+It waits until each server answers, then prints the URLs:
+
+```text
+[platform] ready   lab        http://localhost:5173/
+[platform] ready   dashboard  http://localhost:3000/
+[platform] ready   fixture    http://localhost:5174/clean.html
+[platform] ready   storybook  http://localhost:6006/
+```
+
+- **Stop:** Ctrl+C stops everything. If a terminal was closed, or anything is left over, run `pnpm clean:slate`. It stops every platform server started from this repo, including orphans, and never touches processes outside the repo.
+- **Subset:** `pnpm platform --only=lab,dashboard` starts only some servers.
+- **Check it's healthy:** with the platform running, `pnpm smoke` runs 10 HTTP checks against the live servers:
+  - every server answers;
+  - tenant from the Host header;
+  - CDN cache policy;
+  - panel CSP;
+  - JWKS public only;
+  - the Studio closed to unknown hosts;
+  - the token API requires a secret.
+
+  Expect `smoke: 10/10 passed`.
+
+The per-app commands in the later sections (`pnpm dev`, `pnpm dashboard`, `pnpm embed:fixture`, `pnpm storybook`) still work on their own. The token build is safe to run concurrently: it holds a lock and skips when nothing changed. Start them one after another rather than all at once, though, because the dashboard and the fixture each rebuild the embed bundle. `pnpm platform` avoids that.
+
+## 2b. Regression
+
+The full regression, from a clean slate to live smoke checks, is defined in [docs/regression/CHECKLIST.md](docs/regression/CHECKLIST.md), with expected counts for every gate. Ask Claude Code to **"run regression"** and it follows the `run-regression` skill (`.claude/skills/run-regression/SKILL.md`):
+1. It stops every server, removes build outputs and reinstalls from the lockfile.
+2. It builds, typechecks and runs the unit tests.
+3. It runs packaging and the three e2e suites in parallel agents.
+4. It starts the platform and runs the smoke and visual checks.
+5. It reports GREEN or RED against the baseline.
+
+To do the same by hand, follow the checklist's phases in order. Start with:
+
+```powershell
+pnpm clean:slate --outputs
+pnpm install --frozen-lockfile
+```
+
 ## 3. Automated quality gates
 
-Run these in order. Each must pass before a change is committed.
+Run these in order. Each must pass before a change is committed. The [regression checklist](docs/regression/CHECKLIST.md) is the complete, ordered version, with baselines.
 
 ### 3.1 Build the design systems
 

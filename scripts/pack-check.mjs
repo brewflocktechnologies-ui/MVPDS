@@ -14,7 +14,7 @@
 import { execSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 const root = new URL('..', import.meta.url);
 /** Runs through the shell (pnpm, npm and npx are .cmd shims on Windows); every argument is quoted. */
@@ -46,7 +46,10 @@ for (const [name, { dir, entries }] of Object.entries(packages)) {
   const tgz = run('pnpm', ['pack', '--pack-destination', work], cwd).trim().split(/\r?\n/).pop().trim();
   tarballs[name] = tgz;
 
-  const files = run('tar', ['-tzf', tgz.replaceAll('\\', '/'), '--force-local'], work)
+  // Bare file name, run from the scratch dir: no drive-letter colon, so both GNU tar and Windows'
+  // bsdtar (first on PATH in PowerShell) read it without the GNU-only --force-local.
+  const tgzName = basename(tgz);
+  const files = run('tar', ['-tzf', tgzName], work)
     .split(/\r?\n/)
     .filter(Boolean)
     .map((f) => f.replace(/^package\//, ''));
@@ -54,7 +57,7 @@ for (const [name, { dir, entries }] of Object.entries(packages)) {
   check(!files.some((f) => /\.(stories|test)\./.test(f)), `${name}: no stories or tests`);
   for (const entry of entries) check(files.includes(entry), `${name}: ships ${entry}`);
 
-  const manifest = JSON.parse(run('tar', ['-xzOf', tgz.replaceAll('\\', '/'), '--force-local', 'package/package.json'], work));
+  const manifest = JSON.parse(run('tar', ['-xzOf', tgzName, 'package/package.json'], work));
   const exportsJson = JSON.stringify(manifest.exports);
   check(!exportsJson.includes('./src/') && exportsJson.includes('./dist/'), `${name}: exports point at dist/ (publishConfig applied)`);
   check(!JSON.stringify(manifest).includes('workspace:'), `${name}: no workspace: ranges`);

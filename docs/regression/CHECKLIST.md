@@ -1,0 +1,101 @@
+# Regression checklist
+
+The full regression for this repo, from a clean slate to live smoke checks. Every gate must be green before a release, and after any change that touches shared packages (`@ds/tokens`, `@ds/engine`, `@ds/react`, `@ds/lit`, `@ds/embed`, `@ds/embed-auth`, `@ds/token-compiler`) or app wiring.
+
+When asked to **"run regression"**, AI agents follow the `run-regression` skill (`.claude/skills/run-regression/SKILL.md`), which executes this checklist with parallel agents and fills in the report at the end.
+
+Commands are PowerShell on Windows; they work the same in bash. Expected counts are the baseline as of `main` at the time this file was last updated. A **lower** count is a regression, unless tests were deliberately removed. A higher count is fine; update the baseline here.
+
+## Phase 0: Clean slate (sequential)
+
+| # | Step | Command | Pass when |
+|---|---|---|---|
+| 0.1 | Record the starting point | `git status -sb` and `git log --oneline -1` | Note the commit and any uncommitted changes in the report. Don't discard user changes. |
+| 0.2 | Stop every platform server and orphan, remove build outputs | `pnpm clean:slate --outputs` | Ends with `[clean-slate] clean`. `BLOCKED` means a foreign process holds a platform port: stop and report. |
+| 0.3 | Reinstall exactly from the lockfile | `pnpm install --frozen-lockfile` | Exit 0, no lockfile changes. |
+| 0.4 | Browsers present | `pnpm playwright:install` then `pnpm --filter embed-fixture exec playwright install firefox webkit` | Exit 0. |
+
+## Phase 1: Build, types, unit tests (sequential; everything else depends on it)
+
+| # | Step | Command | Pass when |
+|---|---|---|---|
+| 1.1 | Tokens from source | `pnpm tokens` | 9 lines starting `system`, then `css    all.css  9 design systems bundled`. |
+| 1.2 | Typecheck (runs every `build`, incl. `next build`) | `pnpm typecheck` | `Tasks: 18 successful, 18 total`. |
+| 1.3 | Unit, browser-mode, conformance and contract tests, plus embed size budgets | `pnpm test --force` | `Tasks: 16 successful`, and the per-package counts below. |
+
+Baseline unit test counts (`pnpm test --force`):
+
+| Package | Tests | Covers |
+|---|---|---|
+| `@ds/tokens` | 85 | canonical contract, derive rules, adapters, frozen format, store, WCAG for every system × mode |
+| `@ds/token-compiler` | 148 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity |
+| `@ds/engine` | 28 | core, React provider, server helpers, embed theming (jsdom + real Chromium) |
+| `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
+| `@ds/lit` | 61 | web components in Chromium: forms, labels, keyboard, scoped registries, RTL |
+| `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
+| `@ds/embed-auth` | 122 | mint and verify, secrets, keys and rotation, rate limits, replay, handlers |
+| `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
+| `dashboard` | 103 | Studio repository, actions, publish order, locks, fonts, embed registry, startup validation |
+| `lab` | 13 | app shell, switchers, Settings, Token Inspector, Parity page |
+| **Total** | **746** | |
+
+Size budgets (printed by `@ds/embed` test; gzip):
+
+| Bundle | Budget | Baseline |
+|---|---|---|
+| `loader.js` | ≤ 15 kB | 1.27 kB |
+| Launcher chunk (incl. Lit) | ≤ 35 kB | 16.89 kB |
+| Panel | informational | 26.11 kB |
+
+## Phase 2: Packaging (independent of each other; may run in parallel after Phase 1)
+
+| # | Step | Command | Pass when |
+|---|---|---|---|
+| 2.1 | npm tarballs install, import and type-check | `pnpm pack:check` | Exit 0 (needs network). |
+| 2.2 | Private shadcn registry builds | `pnpm registry` | Exit 0, `packages/react/public/r/*.json` written. |
+| 2.3 | Composed Storybook builds | `pnpm storybook:build` | Exit 0; two `Output directory` lines. "use client" directive warnings are noise. |
+
+## Phase 3: End-to-end suites (parallel-safe: distinct ports; run after Phase 1)
+
+| # | Suite | Command | Ports | Baseline |
+|---|---|---|---|---|
+| 3.1 | Lab: theming + AT-13 parity matrix (9 systems × 2 modes × 2 directions) + axe | `pnpm playwright` | 5173 | **139 passed** |
+| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals | `pnpm dashboard:e2e` | 3100–3102 | **33 passed** |
+| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
+
+Rules:
+- A failure is first re-run **alone** (the single test, with `--retries=0`) to separate a load-related flake from a regression. Report both runs. A test that fails twice is a regression.
+- After 3.1, `git status apps/lab/screenshots`. Changed PNGs with no visible difference are anti-aliasing noise: revert with `git checkout -- apps/lab/screenshots`. A visible change is a finding.
+- Never edit tests or code to make a regression run pass. Report instead.
+
+## Phase 4: Live platform smoke (sequential, after Phase 3)
+
+| # | Step | Command | Pass when |
+|---|---|---|---|
+| 4.1 | Start everything in the right order | `pnpm platform` (keep running; in the background for agents) | Prints `ready` for lab, dashboard, fixture, storybook. |
+| 4.2 | HTTP smoke | `pnpm smoke` | `smoke: 10/10 passed`. |
+| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Fluent 2 + Acme + Dark; dashboard `http://acme.localhost:3000/`; `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` | Each renders with its design system; no console errors. |
+| 4.4 | Stop everything | `pnpm clean:slate` | Ends with `[clean-slate] clean`, ports free. |
+
+## Phase 5: Report
+
+Fill this in (in chat, and in `test-results/regression-report.md`, which is gitignored):
+
+```markdown
+# Regression report — <date> — <commit>
+
+Overall: GREEN | RED
+
+| Phase | Gate | Result | Evidence |
+|---|---|---|---|
+| 0 | clean slate / install / browsers | ✅ | clean; frozen lockfile |
+| 1 | tokens / typecheck / unit | ✅ | 18/18 typecheck; 746 tests; budgets 1.27 / 16.89 kB |
+| 2 | pack:check / registry / storybook:build | ✅ | |
+| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 139 / 33 / 114 (+3 skipped) |
+| 4 | platform / smoke / visual | ✅ | 10/10 |
+
+Findings (regressions, flakes with re-run evidence, baseline changes):
+- …
+```
+
+GREEN means every gate passed, with counts at or above the baseline and any flake shown to pass when re-run alone. Anything else is RED, with the failing command, its output and the likely cause.

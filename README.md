@@ -19,6 +19,10 @@ pnpm install
 pnpm playwright:install                                             # once: Chromium (e2e + Vitest browser mode)
 pnpm --filter embed-fixture exec playwright install firefox webkit   # once: for the embed e2e
 pnpm test                 # 746 unit, browser, contract and conformance tests + embed size-limit
+                          # full regression (clean slate → e2e → smoke): docs/regression/CHECKLIST.md, or ask Claude Code to "run regression"
+pnpm platform             # everything, in the right order: lab :5173, dashboard :3000, embed fixture :5174, Storybook :6006
+pnpm smoke                # with the platform running: 10 live HTTP checks
+pnpm clean:slate          # stop every platform server started from this repo
 pnpm dev                  # lab on http://localhost:5173
 pnpm dashboard            # dashboard + Studio on http://localhost:3000 (acme.localhost:3000, globex.localhost:3000)
 pnpm embed:fixture        # embed host pages on http://localhost:5174/clean.html, /hostile.html, /fonts.html, /strict-csp.html

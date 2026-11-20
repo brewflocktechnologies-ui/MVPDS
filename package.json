@@ -5,6 +5,9 @@
   "packageManager": "pnpm@10.16.0",
   "scripts": {
     "dev": "turbo run dev --filter=lab",
+    "platform": "node scripts/platform.mjs",
+    "clean:slate": "node scripts/clean-slate.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",

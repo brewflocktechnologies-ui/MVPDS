@@ -11,6 +11,9 @@ pnpm + Turbo monorepo, React 19.3, Next 16.4, Vite 6, Vitest 3 (+ browser mode),
 ## Commands
 
 ```powershell
+pnpm platform            # start EVERYTHING in the right order (tokens → embed → dashboard prep → all servers); Ctrl+C stops
+pnpm clean:slate         # stop every platform server/orphan from this repo (--outputs also deletes build outputs)
+pnpm smoke               # 10 HTTP checks against a running `pnpm platform`
 pnpm dev                 # tokens, then the lab (Vite) on :5173 (apps/lab)
 pnpm dashboard           # tokens + embed build + Lit pre-bundle + seeded .data/ store, then next dev on 127.0.0.1:3000
 pnpm embed:fixture       # tokens + embed build, then host pages on :5174 and "our origin" on :5175
@@ -44,6 +47,8 @@ pnpm --filter embed-fixture exec playwright test -g "AT-15" --project chromium
 ```
 
 `@ds/tokens/src/index.ts` imports `dist/systems.json`, so **any test, typecheck or dev run fails until `pnpm tokens` has run** (turbo tasks and the root scripts do this; direct `pnpm --filter` / `exec` calls do not). The dashboard and fixture e2e also need `pnpm --filter @ds/embed build`. `dist/`, `.next/`, `.data/`, `test-results/`, `storybook-static/` and `public/r/` are gitignored. Current counts: 746 Vitest tests; e2e lab 139, dashboard 33, embed 114 (+3 skipped).
+
+**Regression**: "run regression" means follow the `run-regression` skill (`.claude/skills/run-regression/SKILL.md`), which executes `docs/regression/CHECKLIST.md`. The checklist covers clean slate → install → tokens/typecheck/unit → packaging + three e2e suites in parallel agents → `pnpm platform` + `pnpm smoke` → GREEN/RED report against the baseline counts. Update the baselines there when tests are added.
 
 ## Architecture (data flow)
 
@@ -108,7 +113,7 @@ Playwright `data-testid` hooks: lab `theme-option-*`, `tenant-option-*`, `mode-o
 - **Lit decorators**: standard TC39 decorators on `accessor` fields. Any Vite/Vitest config compiling `@ds/lit` needs `esbuild: { target: 'es2022' }`. Next can't parse them, hence the dashboard's esbuild pre-bundle.
 - **Scoped registries**: never hard-code an internal tag in Lit templates; use `this.scopedTag('ds-icon-button')` with `lit/static-html.js` (fallback aliases are random per page). Select by role or part in tests. WebKit has no constructible scoped registry: 3 AT-14 native variants skip there.
 - **Lit `ds-card`** takes `heading` / `subheading` (`title` is the global tooltip attribute).
-- **Start dev servers one at a time**: every root script (`dev`, `dashboard`, `embed:fixture`, `storybook`) begins with `pnpm tokens`, which deletes and rebuilds `packages/tokens/dist`; started together, one server's seed/build step reads `dist/` while another has just wiped it.
+- **Startup order**: use `pnpm platform` to run everything. It builds tokens, then the embed, then the dashboard prep, once and in that order, then starts the servers in parallel. The token build (`scripts/build.ts`) holds `packages/tokens/.build.lock` and skips when an input fingerprint (`dist/.inputs.sha256`) is unchanged (`--force` rebuilds), so concurrent `pnpm tokens` runs are safe. The embed build is not: don't start `pnpm dashboard` and `pnpm embed:fixture` at the same moment.
 - **`pnpm typecheck` runs builds** (turbo `typecheck` depends on `build`), incl. `next build`; a build failure shows up as a typecheck failure.
 - **Don't build workspace deps from a package's own `build` script** (e.g. `pnpm --filter @ds/embed build` inside the dashboard's `build`): Turbo already orders them via `^build`, and a second writer races `@ds/embed`'s `test` (vitest + size-limit reading `dist/`). Root scripts that bypass Turbo (`dashboard:e2e`, `embed:*`) build the embed explicitly instead.
 - **size-limit globs `dist/embed/v1/assets/launcher-*.js`**: stale chunks from an earlier build are counted too, roughly doubling the reported size. Rebuild `@ds/embed` (it empties `dist`) before trusting a size jump.
