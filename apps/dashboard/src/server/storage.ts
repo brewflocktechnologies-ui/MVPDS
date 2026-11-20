@@ -11,6 +11,8 @@ import { assertValidSystemId } from '@ds/tokens';
 import { FsDesignSystemStore } from '@ds/tokens/store';
 import { createTenantRegistry, seedTenants } from '../tenants';
 import { storageConfig, studioEnabled } from './config';
+import { embedAllowsLocalhost } from './embed/config';
+import { createStudioEmbedRegistry } from './embed/registry';
 import { FsFontStore } from './studio/fonts';
 import { fileStamp, FsStudioRepository } from './studio/fs-repository';
 
@@ -40,3 +42,6 @@ export const tenantRegistry = createTenantRegistry({
   stamp: () => repository.tenantsStamp(),
   ttlMs: CURRENT_TTL_SECONDS * 1000,
 });
+
+/** Which tenants can embed the chat, with their allowed origins and key hashes (the embed auth API and the Studio read it). */
+export const embedRegistry = createStudioEmbedRegistry({ tenants: tenantRegistry, repository, allowLocalhost: embedAllowsLocalhost(process.env) });

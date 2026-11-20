@@ -4,20 +4,19 @@
  * key hashes) from the Studio repository. Both are revalidated by file stamp on
  * every lookup, so a change made by any worker or process applies at once.
  *
- * Embedding needs a design system that belongs to one tenant: the panel only knows
- * the `system` in its URL. A tenant embeds its own system id after its first
- * publish; before that it renders a built-in system, which it may share with other
- * tenants (new tenants all render `default`). A shared system belongs to no tenant,
- * so such a tenant can neither mint tokens nor open a panel until it publishes.
+ * Embedding needs the tenant's own design system (system id = tenant id): the panel
+ * only knows the `system` in its URL, so it must name exactly one tenant, for good.
+ * A tenant gets its own system at its first Studio publish. Until then it renders a
+ * built-in (`default`, `acme--fluent2`, ...) and can neither mint tokens nor open a
+ * panel. The platform tenant renders `default` and is never embeddable.
  */
 import { isAllowedOriginFormat, type EmbedTenant, type EmbedTenantRegistry } from '@ds/embed-auth';
 import type { Tenant, TenantRegistry } from '../../tenants';
 import type { EmbedSettings, StudioRepository } from '../studio/repository';
 
-/** The tenant that owns `systemId` for embedding: its only tenant, or the tenant whose own id it is. */
+/** The tenant that embeds `systemId`: the tenant whose own system it is, if any. */
 export function embedOwner(tenants: readonly Tenant[], systemId: string): Tenant | undefined {
-  const matches = tenants.filter((t) => t.systemId === systemId);
-  return matches.length === 1 ? matches[0] : matches.find((t) => t.id === systemId);
+  return tenants.find((t) => t.id === systemId && t.systemId === systemId);
 }
 
 export interface StudioEmbedRegistryOptions {
@@ -53,7 +52,7 @@ export function createStudioEmbedRegistry({ tenants, repository, allowLocalhost 
     async byId(tenantId) {
       const all = await tenants.all();
       const tenant = all.find((t) => t.id === tenantId);
-      return tenant && embedOwner(all, tenant.systemId)?.id === tenant.id ? toEmbed(tenant) : undefined;
+      return tenant && embedOwner(all, tenant.systemId) === tenant ? toEmbed(tenant) : undefined;
     },
     async bySystem(systemId) {
       const owner = embedOwner(await tenants.all(), systemId);

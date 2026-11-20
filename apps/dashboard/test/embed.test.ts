@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateEmbedSigningKey, hashTenantSecret, matchTenantSecret } from '@ds/embed-auth';
-import { embedAllowsLocalhost, embedConfig, platformOrigin } from '../src/server/embed/config';
+import { embedAllowsLocalhost, embedConfig, platformOrigin, studioMutationsAllowed } from '../src/server/embed/config';
+import { validateStartup } from '../src/server/startup';
 import { createStudioEmbedRegistry, embedOwner } from '../src/server/embed/registry';
 import { createEmbedSettingsService, MAX_EMBED_KEYS } from '../src/server/studio/embed-settings';
 import { seedTenants, type Tenant } from '../src/tenants';
@@ -9,7 +10,9 @@ import { initech, tempStudio } from './helpers';
 const prod = { NODE_ENV: 'production' };
 
 describe('embed configuration', () => {
-  it('development defaults: localhost origin, local origins allowed, an ephemeral key', () => {
+  const real = { ...prod, PLATFORM_ORIGIN: 'https://app.example.com', TRUSTED_PROXY_HOPS: '1' };
+
+  it('development defaults: localhost origin, local origins allowed, an ephemeral key, no proxy', () => {
     expect(embedConfig({ NODE_ENV: 'development' })).toEqual({
       origin: 'http://localhost:3000',
       allowLocalhost: true,
@@ -18,33 +21,86 @@ describe('embed configuration', () => {
     });
   });
 
-  it('production refuses to start without a platform origin or a signing key, and allows no local origins', async () => {
-    expect(() => embedConfig(prod)).toThrow(/PLATFORM_ORIGIN is required/);
-    expect(() => embedConfig({ ...prod, PLATFORM_ORIGIN: 'https://app.example.com' })).toThrow(/EMBED_SIGNING_JWK is required/);
+  it('production requires a platform origin, an explicit TRUSTED_PROXY_HOPS and a signing key; no local origins', async () => {
+    expect(() => embedConfig(prod)).toThrow(/TRUSTED_PROXY_HOPS is required/);
+    expect(() => embedConfig({ ...prod, TRUSTED_PROXY_HOPS: '0' })).toThrow(/PLATFORM_ORIGIN is required/);
+    expect(() => embedConfig({ ...real, TRUSTED_PROXY_HOPS: undefined })).toThrow(/TRUSTED_PROXY_HOPS is required/);
+    expect(() => embedConfig(real)).toThrow(/EMBED_SIGNING_JWK is required/);
     expect(() => platformOrigin({ ...prod, PLATFORM_ORIGIN: 'http://localhost:3000' })).toThrow(/not an exact https origin/);
     expect(embedAllowsLocalhost(prod)).toBe(false);
     const { privateJwk } = await generateEmbedSigningKey('prod-2026-11');
-    const config = embedConfig({ ...prod, PLATFORM_ORIGIN: 'https://app.example.com', EMBED_SIGNING_JWK: JSON.stringify(privateJwk), TRUSTED_PROXY_HOPS: '1' });
-    expect(config).toMatchObject({ origin: 'https://app.example.com', allowLocalhost: false, trustedHops: 1, signing: { kind: 'env', previous: [] } });
+    expect(embedConfig({ ...real, EMBED_SIGNING_JWK: JSON.stringify(privateJwk) })).toMatchObject({
+      origin: 'https://app.example.com',
+      allowLocalhost: false,
+      trustedHops: 1,
+      signing: { kind: 'env', previous: [] },
+    });
+    // 0 is a valid explicit choice (no proxy in front).
+    expect(embedConfig({ ...real, TRUSTED_PROXY_HOPS: '0', EMBED_SIGNING_JWK: JSON.stringify(privateJwk) }).trustedHops).toBe(0);
   });
 
-  it('the e2e production build opts in to local origins and an ephemeral key explicitly', () => {
-    expect(embedConfig({ ...prod, PLATFORM_ORIGIN: 'http://127.0.0.1:3170', EMBED_ALLOW_LOCALHOST: '1', EMBED_EPHEMERAL_SIGNING_KEY: '1' })).toMatchObject({
-      allowLocalhost: true,
-      signing: { kind: 'ephemeral' },
-    });
+  it.each(['EMBED_ALLOW_LOCALHOST', 'EMBED_EPHEMERAL_SIGNING_KEY', 'STUDIO_E2E_UNAUTHENTICATED'])(
+    'the test-only %s is refused in production unless PLATFORM_ORIGIN is loopback',
+    (flag) => {
+      for (const origin of ['https://app.example.com', 'https://127.0.0.1.example.com', 'https://localhost.example.com']) {
+        expect(() => embedConfig({ ...real, PLATFORM_ORIGIN: origin, [flag]: '1' }), origin).toThrow(/test-only: refused in production/);
+      }
+      const loopback = { ...prod, TRUSTED_PROXY_HOPS: '0', EMBED_ALLOW_LOCALHOST: '1', EMBED_EPHEMERAL_SIGNING_KEY: '1', [flag]: '1' };
+      for (const origin of ['http://127.0.0.1:3170', 'http://localhost:3170', 'http://[::1]:3170']) {
+        expect(() => embedConfig({ ...loopback, PLATFORM_ORIGIN: origin }), origin).not.toThrow();
+      }
+    },
+  );
+
+  it('the e2e production build opts in on a loopback origin only', () => {
+    const e2e = { ...prod, PLATFORM_ORIGIN: 'http://127.0.0.1:3170', TRUSTED_PROXY_HOPS: '0', EMBED_ALLOW_LOCALHOST: '1', EMBED_EPHEMERAL_SIGNING_KEY: '1' };
+    expect(embedConfig(e2e)).toMatchObject({ allowLocalhost: true, signing: { kind: 'ephemeral' } });
+    expect(studioMutationsAllowed(e2e)).toBe(false);
+    expect(studioMutationsAllowed({ ...e2e, STUDIO_E2E_UNAUTHENTICATED: '1' })).toBe(true);
+    expect(studioMutationsAllowed({ ...e2e, STUDIO_E2E_UNAUTHENTICATED: '1', PLATFORM_ORIGIN: 'https://app.example.com' })).toBe(false);
+    expect(studioMutationsAllowed({ NODE_ENV: 'development' })).toBe(true);
   });
 
   it('rejects malformed keys and hop counts without echoing secrets', async () => {
-    const base = { ...prod, PLATFORM_ORIGIN: 'https://app.example.com' };
-    expect(() => embedConfig({ ...base, EMBED_SIGNING_JWK: '{"d":"secret-material' })).toThrow(/^\[embed\] EMBED_SIGNING_JWK is not valid JSON$/);
-    expect(() => embedConfig({ ...base, EMBED_SIGNING_JWK: '{"kty":"OKP","x":"abc"}' })).toThrow(/must be a private JWK/);
+    expect(() => embedConfig({ ...real, EMBED_SIGNING_JWK: '{"d":"secret-material' })).toThrow(/^\[embed\] EMBED_SIGNING_JWK is not valid JSON$/);
+    expect(() => embedConfig({ ...real, EMBED_SIGNING_JWK: '{"kty":"OKP","x":"abc"}' })).toThrow(/must be a private JWK/);
     const { privateJwk } = await generateEmbedSigningKey('current');
     const { privateJwk: old } = await generateEmbedSigningKey('previous');
-    expect(embedConfig({ ...base, EMBED_SIGNING_JWK: JSON.stringify(privateJwk), EMBED_SIGNING_JWK_PREVIOUS: JSON.stringify([old]) }).signing).toMatchObject({
+    expect(embedConfig({ ...real, EMBED_SIGNING_JWK: JSON.stringify(privateJwk), EMBED_SIGNING_JWK_PREVIOUS: JSON.stringify([old]) }).signing).toMatchObject({
       previous: [{ kid: 'previous' }],
     });
-    expect(() => embedConfig({ ...base, EMBED_SIGNING_JWK: JSON.stringify(privateJwk), TRUSTED_PROXY_HOPS: 'many' })).toThrow(/TRUSTED_PROXY_HOPS/);
+    expect(() => embedConfig({ ...real, EMBED_SIGNING_JWK: JSON.stringify(privateJwk), TRUSTED_PROXY_HOPS: 'many' })).toThrow(/TRUSTED_PROXY_HOPS/);
+  });
+});
+
+describe('startup validation', () => {
+  const loopbackE2e = {
+    ...prod,
+    PLATFORM_ORIGIN: 'http://127.0.0.1:3170',
+    TRUSTED_PROXY_HOPS: '0',
+    EMBED_ALLOW_LOCALHOST: '1',
+    EMBED_EPHEMERAL_SIGNING_KEY: '1',
+  };
+
+  it('the unauthenticated Studio is refused in production; dev and the loopback e2e opt-in run', async () => {
+    const { privateJwk } = await generateEmbedSigningKey('prod-1');
+    const real = { ...prod, PLATFORM_ORIGIN: 'https://app.example.com', TRUSTED_PROXY_HOPS: '1', EMBED_SIGNING_JWK: JSON.stringify(privateJwk) };
+    await expect(validateStartup(real)).resolves.toBeUndefined();
+    await expect(validateStartup({ ...real, STUDIO_ENABLED: '1' })).rejects.toThrow(/STUDIO_ENABLED=1 is refused in production/);
+    await expect(validateStartup({ ...real, STUDIO_ENABLED: '1', STUDIO_E2E_UNAUTHENTICATED: '1' })).rejects.toThrow(/refused in production/);
+    await expect(validateStartup({ ...loopbackE2e, STUDIO_ENABLED: '1' })).rejects.toThrow(/STUDIO_ENABLED=1 is refused/);
+    await expect(validateStartup({ ...loopbackE2e, STUDIO_ENABLED: '1', STUDIO_E2E_UNAUTHENTICATED: '1' })).resolves.toBeUndefined();
+    await expect(validateStartup({ NODE_ENV: 'development', STUDIO_ENABLED: '1' })).resolves.toBeUndefined();
+  });
+
+  it('imports the signing keys: a malformed key fails at start', async () => {
+    const real = { ...prod, PLATFORM_ORIGIN: 'https://app.example.com', TRUSTED_PROXY_HOPS: '1' };
+    const { privateJwk } = await generateEmbedSigningKey('prod-1');
+    await expect(validateStartup({ ...real, EMBED_SIGNING_JWK: JSON.stringify({ ...privateJwk, d: 'AAAA' }) })).rejects.toThrow(/invalid signing keys/);
+    await expect(validateStartup({ ...real, EMBED_SIGNING_JWK: JSON.stringify({ ...privateJwk, kid: 'bad kid!' }) })).rejects.toThrow(/invalid signing keys/);
+    await expect(
+      validateStartup({ ...real, EMBED_SIGNING_JWK: JSON.stringify(privateJwk), EMBED_SIGNING_JWK_PREVIOUS: JSON.stringify({ kty: 'RSA', kid: 'old', n: 'x', e: 'AQAB' }) }),
+    ).rejects.toThrow(/invalid signing keys/);
   });
 });
 
@@ -52,12 +108,13 @@ describe('embed registry backed by the Studio', () => {
   const own = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: id, name: id });
   const fresh = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: 'default', name: id });
 
-  it('a system belongs to its only tenant, or to the tenant whose own id it is; a shared one to nobody', () => {
+  it('only a tenant with its own system embeds; built-ins (default, fixtures) belong to nobody, whoever else exists', () => {
     const tenants = [...seedTenants, own('wonka'), fresh('newco')];
     expect(embedOwner(tenants, 'wonka')?.id).toBe('wonka');
-    expect(embedOwner(tenants, 'acme--fluent2')?.id).toBe('acme');
-    expect(embedOwner(tenants, 'default')).toBeUndefined(); // platform and newco share it
-    expect(embedOwner([seedTenants[0]], 'default')?.id).toBe('platform');
+    expect(embedOwner(tenants, 'acme--fluent2')).toBeUndefined();
+    expect(embedOwner(tenants, 'default')).toBeUndefined();
+    // The platform tenant never becomes embeddable, alone or not.
+    expect(embedOwner([seedTenants[0]], 'default')).toBeUndefined();
   });
 
   let ctx: ReturnType<typeof tempStudio>;

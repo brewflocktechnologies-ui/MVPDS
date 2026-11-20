@@ -5,7 +5,7 @@
  *
  *   embed/v1/loader.js       short TTL (stable URL)
  *   embed/v1/assets/*        immutable (content-hashed)
- *   embed/v1/panel.html      no-cache, and `panelCsp(frameAncestors)`: its
+ *   embed/v1/panel.html      private, no-store, and `panelCsp(frameAncestors)`: its
  *                            frame-ancestors depends on the system in its query
  *
  * Paths are served only in their one canonical spelling: plain characters, no
@@ -91,7 +91,7 @@ export function embedFileHeaders(path: string, file: string): Record<string, str
   return {
     'Access-Control-Allow-Origin': '*',
     'Content-Type': STATIC_CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
-    'Cache-Control': path === PANEL_PATH ? 'no-cache' : path.startsWith('/embed/v1/assets/') ? IMMUTABLE : SHORT_TTL,
+    'Cache-Control': path === PANEL_PATH ? 'private, no-store' : path.startsWith('/embed/v1/assets/') ? IMMUTABLE : SHORT_TTL,
     'X-Content-Type-Options': 'nosniff',
   };
 }

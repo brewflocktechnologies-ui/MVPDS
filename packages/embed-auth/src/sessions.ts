@@ -26,6 +26,8 @@ export class ReplayGuardFullError extends Error {
 
 export interface EmbedSessionRecord {
   tenant: string;
+  /** The tenant key that minted the session's token (revoking it ends the session). */
+  tenantKeyId: string;
   sub: string;
   name?: string;
   /** The host origin the panel is bound to. */

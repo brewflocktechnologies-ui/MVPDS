@@ -68,6 +68,7 @@ export async function forgedToken(overrides: JWTPayload = {}): Promise<string> {
     aud: EMBED_AUDIENCE,
     sub: 'user-123',
     tenant: 'acme',
+    tkid: 'acme-fixture',
     origin: HOST_ORIGIN,
     iat: now,
     exp: now + EMBED_TOKEN_TTL_SECONDS,

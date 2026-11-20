@@ -470,7 +470,7 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
   test('the panel is served only under its canonical path, uncached, and always with its CSP', async ({ request }) => {
     const canonical = await request.get(`${CDN}/embed/v1/panel.html?system=acme--fluent2`);
     expect(canonical.status()).toBe(200);
-    expect(canonical.headers()['cache-control']).toBe('no-cache');
+    expect(canonical.headers()['cache-control']).toBe('private, no-store');
     expect(canonical.headers()['content-security-policy']).toContain('frame-ancestors');
     for (const path of ['/embed/v1/%70anel.html', '/embed/v1/Panel.html', '/embed/v1/PANEL.HTML', '/embed/V1/panel.html', '/embed/v1//panel.html', '/embed/v1/panel.html%00', '/embed/v1/panel%2ehtml']) {
       const response = await rawGet(`${CDN}${path}?system=acme--fluent2`);

@@ -3,7 +3,10 @@
  * user, bound to one allow-listed host origin.
  *
  *   header  { alg: "Ed25519", kid, typ: "ds-embed+jwt" }
- *   claims  { iss, aud: "embed-panel", sub, tenant, origin, name?, iat, exp, jti }
+ *   claims  { iss, aud: "embed-panel", sub, tenant, tkid, origin, name?, iat, exp, jti }
+ *
+ * `tkid` is the id of the tenant key (secret) that minted the token. Verification
+ * requires it to be still active, so revoking a key revokes every token it minted.
  *
  * The explicit `typ` (RFC 8725 §3.11) keeps other JWTs signed by the platform
  * from being accepted as embed tokens, and vice versa.
@@ -31,6 +34,8 @@ export interface EmbedClaims {
   aud: string;
   sub: string;
   tenant: string;
+  /** The tenant key that minted the token. */
+  tkid: string;
   origin: string;
   name?: string;
   iat: number;
@@ -45,6 +50,8 @@ export interface MintInput {
   origin: string;
   /** Display name for the conversation. */
   name?: string;
+  /** The tenant key that authenticated the mint, recorded as `tkid` (must be one of the tenant's keys). */
+  keyId: string;
 }
 
 export type EmbedAuthErrorCode = 'invalid_request' | 'origin_not_allowed' | 'invalid_token';
@@ -69,6 +76,8 @@ export class EmbedAuthError extends Error {
 // reads) and line or paragraph separators (\p{Zl}, \p{Zp}).
 const SUBJECT = /^[\x21-\x7e]{1,256}$/;
 const JTI = /^[\x21-\x7e]{1,128}$/;
+/** As tenant key ids (`tenants.ts`). */
+const KEY_ID = /^[\w.-]{1,64}$/;
 const NAME = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u;
 
 const isSubject = (value: unknown): value is string => typeof value === 'string' && SUBJECT.test(value);
@@ -87,12 +96,13 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 export async function mintEmbedToken(tenant: EmbedTenant, input: MintInput, { issuer, keys, now = nowSeconds }: SignerOptions): Promise<{ token: string; exp: number }> {
   if (!isSubject(input.sub)) throw new EmbedAuthError('invalid_request', 'sub must be 1-256 printable ASCII characters');
   if (input.name !== undefined && !isName(input.name)) throw new EmbedAuthError('invalid_request', 'name must be 1-100 characters, no control characters');
+  if (!tenant.keys.some((key) => key.id === input.keyId)) throw new EmbedAuthError('invalid_request', 'keyId is not a key of the tenant');
   if (typeof input.origin !== 'string' || !tenant.allowedOrigins.includes(input.origin)) {
     throw new EmbedAuthError('origin_not_allowed', 'origin is not in the allow-list');
   }
   const iat = now();
   const exp = iat + EMBED_TOKEN_TTL_SECONDS;
-  const token = await new SignJWT({ tenant: tenant.tenantId, origin: input.origin, ...(input.name === undefined ? {} : { name: input.name }) })
+  const token = await new SignJWT({ tenant: tenant.tenantId, tkid: input.keyId, origin: input.origin, ...(input.name === undefined ? {} : { name: input.name }) })
     .setProtectedHeader({ alg: EMBED_ALG, kid: keys.signing.kid, typ: EMBED_TOKEN_TYPE })
     .setIssuer(issuer)
     .setAudience(EMBED_AUDIENCE)
@@ -140,7 +150,7 @@ export async function verifyEmbedToken(
       audience: EMBED_AUDIENCE,
       clockTolerance: EMBED_CLOCK_TOLERANCE_SECONDS,
       maxTokenAge: EMBED_TOKEN_TTL_SECONDS,
-      requiredClaims: ['sub', 'iat', 'exp', 'jti', 'tenant', 'origin'],
+      requiredClaims: ['sub', 'iat', 'exp', 'jti', 'tenant', 'tkid', 'origin'],
       currentDate: new Date(now() * 1000),
     }));
   } catch (error) {
@@ -148,7 +158,7 @@ export async function verifyEmbedToken(
     const reason = error instanceof errors.JOSEError ? error.code : 'malformed';
     throw new EmbedAuthError('invalid_token', `token rejected (${reason})`);
   }
-  const { aud, sub, tenant, origin, name, iat, exp, jti } = payload;
+  const { aud, sub, tenant, tkid, origin, name, iat, exp, jti } = payload;
   // jose also accepts an array that contains the audience; we require exactly this one.
   if (aud !== EMBED_AUDIENCE) throw new EmbedAuthError('invalid_token', 'token audience is not exactly the panel');
   if (!isSubject(sub) || typeof jti !== 'string' || !JTI.test(jti) || typeof iat !== 'number' || typeof exp !== 'number' || exp - iat > EMBED_TOKEN_TTL_SECONDS) {
@@ -156,7 +166,9 @@ export async function verifyEmbedToken(
   }
   if (name !== undefined && !isName(name)) throw new EmbedAuthError('invalid_token', 'token name claim is malformed');
   if (tenant !== expected.tenant.tenantId) throw new EmbedAuthError('invalid_token', 'token is for another tenant');
+  if (typeof tkid !== 'string' || !KEY_ID.test(tkid)) throw new EmbedAuthError('invalid_token', 'token key claim is malformed');
+  if (!expected.tenant.keys.some((key) => key.id === tkid)) throw new EmbedAuthError('invalid_token', 'token was minted with a revoked key');
   if (origin !== expected.expectedOrigin) throw new EmbedAuthError('invalid_token', 'token is bound to another origin');
   if (!expected.tenant.allowedOrigins.includes(origin)) throw new EmbedAuthError('invalid_token', 'token origin is no longer allowed');
-  return { iss: issuer, aud: EMBED_AUDIENCE, sub, tenant, origin, ...(name === undefined ? {} : { name }), iat, exp, jti };
+  return { iss: issuer, aud: EMBED_AUDIENCE, sub, tenant, tkid, origin, ...(name === undefined ? {} : { name }), iat, exp, jti };
 }

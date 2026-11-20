@@ -1,56 +1,64 @@
 /**
  * The embed auth API of this platform (`@ds/embed-auth`), one per server process.
  *
+ * SINGLE INSTANCE ONLY until shared `ReplayGuard`, `EmbedSessionStore` and `RateLimiter`
+ * implementations are provided. These live in this process's memory:
+ *   - the replay guard (each token's `jti` opens one panel session): a second instance
+ *     would accept a replay of a token the first one already used;
+ *   - the panel sessions (`sessionFor`): unknown to other instances;
+ *   - the rate limiters (failed authentications per address, mints per tenant key):
+ *     each instance would allow its own full quota.
+ * Behind a load balancer, run one instance, or provide those three on a shared store
+ * (e.g. Redis with TTLs) through `createEmbedAuthApi`'s options.
+ *
  * It lives on `globalThis` because Next may load this module more than once per
- * process (route handlers and pages are bundled separately), and the signing key,
- * the replay guard and the panel sessions must be the same for every endpoint.
- * Created on first use: configuration errors fail the request (and, through
- * instrumentation.ts, the server start), never the build.
+ * process (route handlers and pages are bundled separately), and the signing key and
+ * the stores above must be the same for every endpoint. Created on first use; a
+ * failed creation is not cached, so the next request retries. (Configuration errors
+ * stop the server at start already: instrumentation-node.ts.)
  */
 import { randomBytes } from 'node:crypto';
-import {
-  createEmbedAuthApi,
-  createEmbedKeySet,
-  forwardedForAddress,
-  generateEmbedSigningKey,
-  type EmbedAuthApi,
-  type EmbedKeySet,
-} from '@ds/embed-auth';
-import { repository, tenantRegistry } from '../storage';
+import { createEmbedAuthApi, createEmbedKeySet, forwardedForAddress, generateEmbedSigningKey, type EmbedAuthApi, type EmbedKeySet, type RateLimiter } from '@ds/embed-auth';
+import { embedRegistry } from '../storage';
 import { embedConfig, type EmbedConfig } from './config';
-import { createStudioEmbedRegistry } from './registry';
 
 const API = Symbol.for('mvpds.dashboard.embed-auth-api');
 type Global = typeof globalThis & { [API]?: Promise<EmbedAuthApi> };
 
+/** No limit: for failed authentications when no proxy supplies a trustworthy client address. */
+const unlimited: RateLimiter = { take: () => true, check: () => true };
+
 async function signingKeys(signing: EmbedConfig['signing']): Promise<EmbedKeySet> {
   if (signing.kind === 'env') return createEmbedKeySet(signing.current, signing.previous);
   const { privateJwk } = await generateEmbedSigningKey(`ephemeral-${randomBytes(6).toString('hex')}`);
-  console.warn(
-    `[embed] using an EPHEMERAL signing key (${privateJwk.kid}): tokens die with this process. Set EMBED_SIGNING_JWK for anything but local development and e2e.`,
-  );
+  console.warn(`[embed] using an EPHEMERAL signing key (${privateJwk.kid}): tokens die with this process. Development and e2e only.`);
   return createEmbedKeySet(privateJwk);
 }
 
 async function createApi(): Promise<EmbedAuthApi> {
   const config = embedConfig(process.env);
-  if (config.trustedHops === 0 && process.env.NODE_ENV === 'production') {
-    console.warn('[embed] TRUSTED_PROXY_HOPS is 0: all clients share one rate-limit bucket. Set it to the number of proxies in front of the app.');
-  }
+  const behindProxies = config.trustedHops > 0;
   return createEmbedAuthApi({
-    registry: createStudioEmbedRegistry({ tenants: tenantRegistry, repository, allowLocalhost: config.allowLocalhost }),
+    registry: embedRegistry,
     issuer: config.origin,
     keys: await signingKeys(config.signing),
     panelOrigin: config.origin,
-    // Without a trusted proxy there is no client address a route handler can trust: one shared bucket.
-    addressOf: config.trustedHops > 0 ? forwardedForAddress({ trustedHops: config.trustedHops }) : () => 'direct',
+    // With trusted proxies: the address the outermost one saw. Without: no address is
+    // trustworthy, so none is used (a shared bucket would let anyone lock out valid secrets).
+    addressOf: behindProxies ? forwardedForAddress({ trustedHops: config.trustedHops }) : () => 'unknown',
+    // Successful mints keep their default quota per tenant key (`tenant/keyId`) either way.
+    ...(behindProxies ? {} : { limits: { authFailuresPerAddress: unlimited } }),
     allowLocalhost: config.allowLocalhost,
     log: (event, detail) => console.info(`[embed] ${event}`, JSON.stringify(detail)),
   });
 }
 
-/** The process-wide embed auth API. A configuration error is cached too (it needs a restart to fix). */
+/** The process-wide embed auth API. */
 export function embedApi(): Promise<EmbedAuthApi> {
   const global = globalThis as Global;
-  return (global[API] ??= createApi());
+  global[API] ??= createApi().catch((error: unknown) => {
+    delete global[API];
+    throw error;
+  });
+  return global[API];
 }

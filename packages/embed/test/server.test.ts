@@ -35,7 +35,7 @@ describe('embed static serving', () => {
   it('caches assets immutably, the loader briefly, the panel never; all CORS-readable', () => {
     expect(embedFileHeaders('/embed/v1/assets/launcher-abc123.js', 'x.js')).toMatchObject({ 'Cache-Control': IMMUTABLE, 'Content-Type': 'text/javascript; charset=utf-8' });
     expect(embedFileHeaders('/embed/v1/loader.js', 'loader.js')['Cache-Control']).toBe(SHORT_TTL);
-    expect(embedFileHeaders(PANEL_PATH, 'panel.html')).toMatchObject({ 'Cache-Control': 'no-cache', 'Content-Type': 'text/html; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+    expect(embedFileHeaders(PANEL_PATH, 'panel.html')).toMatchObject({ 'Cache-Control': 'private, no-store', 'Content-Type': 'text/html; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
   });
 
   it('the panel CSP allows only our origin and the given frame ancestors', () => {

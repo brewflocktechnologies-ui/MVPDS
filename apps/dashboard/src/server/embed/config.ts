@@ -1,23 +1,28 @@
 /**
- * Embed platform configuration from the environment (pure; validated, never guessed):
+ * Embed platform and Studio configuration from the environment (pure; validated,
+ * never guessed). Production requirements:
  *
- *   PLATFORM_ORIGIN               This app's public origin: it serves the embed build and
- *                                 the panel, issues the tokens (`iss`) and is the only
- *                                 caller of the session endpoint. Default in development:
- *                                 http://localhost:3000. Required in production.
- *   EMBED_SIGNING_JWK             The current private Ed25519 JWK (JSON, with `kid`). From a
- *                                 secret manager; never committed. Required in production.
- *   EMBED_SIGNING_JWK_PREVIOUS    Optional: one JWK or a JSON array of JWKs still accepted
- *                                 for verification during a rotation (public parts only are used).
- *   TRUSTED_PROXY_HOPS            Number of trusted proxies in front of the app that append to
- *                                 X-Forwarded-For (0: none). Rate limits key on the address the
- *                                 outermost trusted proxy saw. With 0, every client shares one
- *                                 rate-limit bucket: set it in production behind a load balancer.
+ *   PLATFORM_ORIGIN               This app's public origin: it serves the embed build and the
+ *                                 panel, issues the tokens (`iss`) and is the only caller of the
+ *                                 session endpoint. Default in development: http://localhost:3000.
+ *   EMBED_SIGNING_JWK             The current private Ed25519 JWK (JSON, with `kid`), from a
+ *                                 secret manager; never committed.
+ *   EMBED_SIGNING_JWK_PREVIOUS    Optional: one JWK or a JSON array of JWKs still accepted for
+ *                                 verification during a rotation (public parts only are used).
+ *   TRUSTED_PROXY_HOPS            Required, explicitly: how many proxies in front of the app append
+ *                                 to X-Forwarded-For. N > 0: failed authentications are rate-limited
+ *                                 per client address, the Nth entry from the right (never the first:
+ *                                 the client writes it). 0: no proxy, so there is no trustworthy
+ *                                 address, and failures are not rate-limited by address at all
+ *                                 (tenant secrets are 256-bit; successful mints stay limited per key).
  *
- * Development only (`next dev`), or explicitly for the e2e production build:
+ * Test-only opt-ins, for the e2e production build (`next start`). With NODE_ENV=production
+ * each is accepted only when PLATFORM_ORIGIN's host is loopback, so a deployment on a
+ * real origin can never enable them (the server exits at start instead):
  *   EMBED_ALLOW_LOCALHOST=1       accept http://localhost / 127.0.0.1 origins;
- *   EMBED_EPHEMERAL_SIGNING_KEY=1 generate a throwaway signing key at startup.
- * Never set either in a deployment.
+ *   EMBED_EPHEMERAL_SIGNING_KEY=1 generate a throwaway signing key;
+ *   STUDIO_E2E_UNAUTHENTICATED=1  allow the unauthenticated Studio (STUDIO_ENABLED=1).
+ * Outside production (`next dev`) local origins and an ephemeral key need no flag.
  */
 import { isValidOrigin } from '@ds/embed/origin';
 
@@ -32,11 +37,37 @@ export interface EmbedConfig {
   signing: { kind: 'env'; current: Jwk; previous: Jwk[] } | { kind: 'ephemeral' };
 }
 
-const isProduction = (env: Env) => env.NODE_ENV === 'production';
+export const TEST_ONLY_FLAGS = ['EMBED_ALLOW_LOCALHOST', 'EMBED_EPHEMERAL_SIGNING_KEY', 'STUDIO_E2E_UNAUTHENTICATED'] as const;
 
-/** Local origins are accepted outside production, or when the e2e build opts in explicitly. */
+const isProduction = (env: Env) => env.NODE_ENV === 'production';
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** True when `origin` is a URL whose host is loopback (the only place test-only flags may apply in production). */
+export function isLoopbackOrigin(origin: string | undefined): boolean {
+  if (!origin) return false;
+  try {
+    return LOOPBACK_HOSTS.has(new URL(origin).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** A test-only flag is on: outside production, or in production on a loopback PLATFORM_ORIGIN only. */
+function testOnly(env: Env, flag: (typeof TEST_ONLY_FLAGS)[number]): boolean {
+  return env[flag] === '1' && (!isProduction(env) || isLoopbackOrigin(env.PLATFORM_ORIGIN));
+}
+
+/** Local origins are accepted outside production, or by the loopback-bound e2e opt-in. */
 export function embedAllowsLocalhost(env: Env): boolean {
-  return !isProduction(env) || env.EMBED_ALLOW_LOCALHOST === '1';
+  return !isProduction(env) || testOnly(env, 'EMBED_ALLOW_LOCALHOST');
+}
+
+/**
+ * The unauthenticated Studio may mutate state (and run at all) only outside production,
+ * or under the loopback-bound e2e opt-in. TODO(auth): replace with admin authentication.
+ */
+export function studioMutationsAllowed(env: Env): boolean {
+  return !isProduction(env) || testOnly(env, 'STUDIO_E2E_UNAUTHENTICATED');
 }
 
 /** The platform origin (where the loader, panel and API live). */
@@ -64,6 +95,13 @@ function parseJson(name: string, text: string): unknown {
 }
 
 export function embedConfig(env: Env): EmbedConfig {
+  if (isProduction(env)) {
+    const misplaced = TEST_ONLY_FLAGS.filter((flag) => env[flag] === '1' && !isLoopbackOrigin(env.PLATFORM_ORIGIN));
+    if (misplaced.length) throw new Error(`[embed] ${misplaced.join(', ')} are test-only: refused in production unless PLATFORM_ORIGIN is loopback`);
+    if (env.TRUSTED_PROXY_HOPS === undefined || env.TRUSTED_PROXY_HOPS === '') {
+      throw new Error('[embed] TRUSTED_PROXY_HOPS is required in production: the number of proxies that append to X-Forwarded-For (0 for none)');
+    }
+  }
   const origin = platformOrigin(env);
   const hops = Number(env.TRUSTED_PROXY_HOPS ?? 0);
   if (!Number.isInteger(hops) || hops < 0 || hops > 10) throw new Error('[embed] TRUSTED_PROXY_HOPS must be an integer from 0 to 10');
@@ -74,7 +112,7 @@ export function embedConfig(env: Env): EmbedConfig {
     const previousValue = env.EMBED_SIGNING_JWK_PREVIOUS ? parseJson('EMBED_SIGNING_JWK_PREVIOUS', env.EMBED_SIGNING_JWK_PREVIOUS) : [];
     const previous = (Array.isArray(previousValue) ? previousValue : [previousValue]).map((jwk) => parseJwk('EMBED_SIGNING_JWK_PREVIOUS', jwk));
     signing = { kind: 'env', current, previous };
-  } else if (!isProduction(env) || env.EMBED_EPHEMERAL_SIGNING_KEY === '1') {
+  } else if (!isProduction(env) || testOnly(env, 'EMBED_EPHEMERAL_SIGNING_KEY')) {
     signing = { kind: 'ephemeral' };
   } else {
     throw new Error('[embed] EMBED_SIGNING_JWK is required in production (a private Ed25519 JWK from your secret manager)');
