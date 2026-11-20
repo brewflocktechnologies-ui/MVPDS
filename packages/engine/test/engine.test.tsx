@@ -10,7 +10,7 @@ import {
   useDesignSystem,
   type DesignSystemProviderProps,
 } from '../src/react';
-import { applyEmbedTokens, embedDeclarations, embedStyleText } from '../src/embed';
+import { adoptStyles, applyEmbedTokens, embedDeclarations, embedStyleText } from '../src/embed';
 import { documentAttributes, modeFromCookie, serializeModeCookie, systemModeScript, tokensStylesheetHref } from '../src/next';
 
 const system = (id: string) => findSystem(id) as DesignSystem;
@@ -365,5 +365,15 @@ describe('embed theming (@ds/engine/embed)', () => {
       : root.querySelectorAll('style[data-ds-embed]')[0]?.textContent ?? '';
     expect(text).toContain('#222222');
     expect(sheets.length + root.querySelectorAll('style[data-ds-embed]').length).toBe(1);
+  });
+
+  it('keeps one sheet per key on a document (e.g. tokens and fonts side by side)', () => {
+    const doc = document.implementation.createHTMLDocument('host');
+    const count = () =>
+      ('adoptedStyleSheets' in doc ? doc.adoptedStyleSheets.length : 0) + doc.querySelectorAll('style[data-ds-embed]').length;
+    adoptStyles(doc, 'fonts:acme', '@font-face{font-family:"a"}');
+    adoptStyles(doc, 'fonts:acme', '@font-face{font-family:"b"}');
+    adoptStyles(doc, 'fonts:globex', '@font-face{font-family:"c"}');
+    expect(count()).toBe(2);
   });
 });

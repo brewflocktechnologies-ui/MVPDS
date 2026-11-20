@@ -3,6 +3,6 @@
   "d": "lzX6R_347TPDVRb3am7VVNbKU5gsO7Xf42ykEwyFvgs",
   "x": "bbbotbt4qPW35bvprVYrv6LYGMm6d8L65VKncvtWKLQ",
   "kty": "OKP",
-  "kid": "fixture-2026-11",
+  "kid": "test-only-fixture-2026-11",
   "alg": "Ed25519"
 }

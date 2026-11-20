@@ -48,30 +48,50 @@ export function embedStyleText(tokens: Partial<CanonicalTokenMap>, colorScheme: 
   return `.${EMBED_ROOT_CLASS} { ${declarations.map(([k, v]) => `${k}: ${v}`).join('; ')}; }`;
 }
 
-const sheets = new WeakMap<ShadowRoot, CSSStyleSheet>();
+type StyleTarget = Document | ShadowRoot;
+const sheets = new WeakMap<StyleTarget, Map<string, CSSStyleSheet>>();
+
+const constructable = (target: StyleTarget) =>
+  'adoptedStyleSheets' in target && typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype;
 
 /**
- * Applies tokens to a shadow root. Uses a constructable stylesheet when available
- * (also the only option on strict-CSP hosts: `style-src` blocks `<style>`
- * elements but not constructed sheets), else a `<style data-ds-embed>` element
- * for browsers without constructable stylesheets.
- * Calling it again replaces the token sheet (mode or system switch), and re-adopts
- * it if something else replaced `adoptedStyleSheets`.
+ * Sets the stylesheet named `key` on a document or shadow root. The single place
+ * embeds write styles (conformance bans style writes elsewhere). Uses a
+ * constructable stylesheet when available (also the only option on strict-CSP
+ * hosts: `style-src` blocks `<style>` elements but not constructed sheets), else a
+ * `<style data-ds-embed="key">` element for browsers without constructable sheets.
+ * Calling it again with the same key replaces that sheet, and re-adopts it if
+ * something else replaced `adoptedStyleSheets`.
+ *
+ * `css` must already be validated: callers pass `embedStyleText` output or
+ * `fontFaceRule` output from `@ds/tokens`, never raw tenant or host input.
  */
-export function applyEmbedTokens(root: ShadowRoot, tokens: Partial<CanonicalTokenMap>, colorScheme: 'light' | 'dark'): void {
-  const text = embedStyleText(tokens, colorScheme);
-  if ('adoptedStyleSheets' in root && typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype) {
-    const sheet = sheets.get(root) ?? new CSSStyleSheet();
-    sheets.set(root, sheet);
-    sheet.replaceSync(text);
-    if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+export function adoptStyles(target: StyleTarget, key: string, css: string): void {
+  if (constructable(target)) {
+    const byKey = sheets.get(target) ?? new Map<string, CSSStyleSheet>();
+    sheets.set(target, byKey);
+    const sheet = byKey.get(key) ?? new CSSStyleSheet();
+    byKey.set(key, sheet);
+    sheet.replaceSync(css);
+    if (!target.adoptedStyleSheets.includes(sheet)) target.adoptedStyleSheets = [...target.adoptedStyleSheets, sheet];
     return;
   }
-  let style = root.querySelector<HTMLStyleElement>('style[data-ds-embed]');
+  // nodeType, not instanceof: the panel's document belongs to another realm than the loader's.
+  const isDocument = target.nodeType === 9;
+  const parent = isDocument ? (target as Document).head : (target as ShadowRoot);
+  const owner = isDocument ? (target as Document) : (target as ShadowRoot).ownerDocument;
+  let style = [...parent.querySelectorAll<HTMLStyleElement>('style[data-ds-embed]')].find(
+    (s) => s.getAttribute('data-ds-embed') === key,
+  );
   if (!style) {
-    style = document.createElement('style');
-    style.setAttribute('data-ds-embed', '');
-    root.prepend(style);
+    style = owner.createElement('style');
+    style.setAttribute('data-ds-embed', key);
+    parent.prepend(style);
   }
-  style.textContent = text;
+  style.textContent = css;
+}
+
+/** Applies tokens to a shadow root (mode or system switch replaces the sheet). */
+export function applyEmbedTokens(root: ShadowRoot, tokens: Partial<CanonicalTokenMap>, colorScheme: 'light' | 'dark'): void {
+  adoptStyles(root, 'tokens', embedStyleText(tokens, colorScheme));
 }

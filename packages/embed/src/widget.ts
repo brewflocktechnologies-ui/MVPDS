@@ -105,6 +105,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   #panelOrigin = '';
   #readyTimer: ReturnType<typeof setTimeout> | undefined;
   #cleanup: (() => void)[] = [];
+  /** Numbers the panel's token requests, so only the latest answer reaches it. */
+  #tokenRequests = 0;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -229,14 +231,20 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     }
   }
 
-  /** Hands the host's token to the panel, or tells it there is none. The token is never logged or stored here. */
+  /**
+   * Hands the host's token to the panel, or tells it there is none. Only the
+   * answer to the latest request is forwarded: a slow `getToken()` that
+   * resolves after a newer one is dropped. The token is never logged or stored here.
+   */
   async #sendToken(request: TokenRequest): Promise<void> {
+    const sequence = ++this.#tokenRequests;
     let token: unknown;
     try {
       token = await this.options.getToken?.(request);
     } catch {
-      console.error('[ds-chat] the host page could not provide a session token (getToken failed).');
+      if (sequence === this.#tokenRequests) console.error('[ds-chat] the host page could not provide a session token (getToken failed).');
     }
+    if (sequence !== this.#tokenRequests) return;
     this.#post(isAuthToken(token) ? { type: 'auth', token } : { type: 'auth-unavailable' });
   }
 }

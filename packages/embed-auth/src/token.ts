@@ -7,8 +7,15 @@
  *
  * The explicit `typ` (RFC 8725 §3.11) keeps other JWTs signed by the platform
  * from being accepted as embed tokens, and vice versa.
+ *
+ * The `origin` binding is enforced by browsers, not by cryptography: the
+ * panel reports the parent origin the browser gave it, and `frame-ancestors`
+ * keeps other origins from framing it. A client outside a browser can claim
+ * any origin, so a stolen token is a bearer credential until `exp`. The
+ * session exchange is therefore single-use per `jti` (`api.ts`): a stolen
+ * token opens at most one panel session, and never a second one after the
+ * real panel used it.
  */
-import { randomUUID } from 'node:crypto';
 import { createLocalJWKSet, errors, jwtVerify, SignJWT, type JWTVerifyGetKey } from 'jose';
 import { EMBED_ALG, type EmbedKeySet } from './keys';
 import type { EmbedTenant } from './tenants';
@@ -42,7 +49,10 @@ export interface MintInput {
 
 export type EmbedAuthErrorCode = 'invalid_request' | 'origin_not_allowed' | 'invalid_token';
 
-/** A rejection. `message` is for server logs; clients only ever see `code`. */
+/**
+ * A rejection. `message` is a fixed sentence (never caller input), safe for
+ * server logs; clients only ever see `code`.
+ */
 export class EmbedAuthError extends Error {
   constructor(
     readonly code: EmbedAuthErrorCode,
@@ -53,9 +63,13 @@ export class EmbedAuthError extends Error {
   }
 }
 
-// Printable, bounded identifiers; the name allows any text but no control characters.
+// Printable, bounded identifiers. The name allows any text except control
+// characters (C0, C1: \p{Cc}), format characters (\p{Cf}: bidi controls,
+// zero-width and other invisible characters, which could spoof how the name
+// reads) and line or paragraph separators (\p{Zl}, \p{Zp}).
 const SUBJECT = /^[\x21-\x7e]{1,256}$/;
-const NAME = /^[^\x00-\x1f\x7f]{1,100}$/u;
+const JTI = /^[\x21-\x7e]{1,128}$/;
+const NAME = /^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,100}$/u;
 
 const isSubject = (value: unknown): value is string => typeof value === 'string' && SUBJECT.test(value);
 const isName = (value: unknown): value is string => typeof value === 'string' && NAME.test(value);
@@ -74,7 +88,7 @@ export async function mintEmbedToken(tenant: EmbedTenant, input: MintInput, { is
   if (!isSubject(input.sub)) throw new EmbedAuthError('invalid_request', 'sub must be 1-256 printable ASCII characters');
   if (input.name !== undefined && !isName(input.name)) throw new EmbedAuthError('invalid_request', 'name must be 1-100 characters, no control characters');
   if (typeof input.origin !== 'string' || !tenant.allowedOrigins.includes(input.origin)) {
-    throw new EmbedAuthError('origin_not_allowed', `origin ${String(input.origin)} is not allowed for tenant ${tenant.tenantId}`);
+    throw new EmbedAuthError('origin_not_allowed', 'origin is not in the allow-list');
   }
   const iat = now();
   const exp = iat + EMBED_TOKEN_TTL_SECONDS;
@@ -85,7 +99,7 @@ export async function mintEmbedToken(tenant: EmbedTenant, input: MintInput, { is
     .setSubject(input.sub)
     .setIssuedAt(iat)
     .setExpirationTime(exp)
-    .setJti(randomUUID())
+    .setJti(crypto.randomUUID())
     .sign(keys.signing.privateKey);
   return { token, exp };
 }
@@ -108,7 +122,7 @@ function keyResolver(publicKeys: VerifierOptions['publicKeys']): JWTVerifyGetKey
 
 /**
  * Verifies a token for a panel running on `expectedOrigin` for `tenant`:
- * signature (by `kid`), `typ`, `alg`, `iss`, `aud`, `iat`/`exp` (with clock
+ * signature (by `kid`), `typ`, `alg`, `iss`, `aud` (exactly), `iat`/`exp` (with clock
  * tolerance, and no longer-lived than we mint), `tenant`, and `origin`, which
  * must equal the panel's bound origin and still be allow-listed.
  */
@@ -134,8 +148,10 @@ export async function verifyEmbedToken(
     const reason = error instanceof errors.JOSEError ? error.code : 'malformed';
     throw new EmbedAuthError('invalid_token', `token rejected (${reason})`);
   }
-  const { sub, tenant, origin, name, iat, exp, jti } = payload;
-  if (!isSubject(sub) || typeof jti !== 'string' || typeof iat !== 'number' || typeof exp !== 'number' || exp - iat > EMBED_TOKEN_TTL_SECONDS) {
+  const { aud, sub, tenant, origin, name, iat, exp, jti } = payload;
+  // jose also accepts an array that contains the audience; we require exactly this one.
+  if (aud !== EMBED_AUDIENCE) throw new EmbedAuthError('invalid_token', 'token audience is not exactly the panel');
+  if (!isSubject(sub) || typeof jti !== 'string' || !JTI.test(jti) || typeof iat !== 'number' || typeof exp !== 'number' || exp - iat > EMBED_TOKEN_TTL_SECONDS) {
     throw new EmbedAuthError('invalid_token', 'token claims are malformed');
   }
   if (name !== undefined && !isName(name)) throw new EmbedAuthError('invalid_token', 'token name claim is malformed');

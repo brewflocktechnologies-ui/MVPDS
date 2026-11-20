@@ -1,11 +1,13 @@
 /**
- * In-memory token bucket per key (e.g. client address). Single process only:
- * a multi-instance deployment needs a shared store (or the edge's limiter)
- * behind the same `take` interface.
+ * In-memory token bucket per key (client address, tenant key). Single process
+ * only: a multi-instance deployment needs a shared store (or the edge's
+ * limiter) behind the same interface.
  */
 export interface RateLimiter {
   /** Takes one token for `key`; false when the bucket is empty. */
   take(key: string): boolean;
+  /** Whether `key` has a token left, without taking it. */
+  check(key: string): boolean;
 }
 
 export interface TokenBucketOptions {
@@ -14,7 +16,7 @@ export interface TokenBucketOptions {
   refillPerSecond: number;
   /** Milliseconds; tests only. */
   now?: () => number;
-  /** Bound on tracked keys; full (idle) buckets are dropped first. */
+  /** Bound on tracked keys; the least recently used is dropped first. */
   maxKeys?: number;
 }
 
@@ -24,6 +26,7 @@ interface Bucket {
 }
 
 export class TokenBucketLimiter implements RateLimiter {
+  /** Map order is recency order: every access moves a key to the end, so the first key is the least recently used. */
   readonly #buckets = new Map<string, Bucket>();
   readonly #capacity: number;
   readonly #refillPerMs: number;
@@ -31,7 +34,9 @@ export class TokenBucketLimiter implements RateLimiter {
   readonly #maxKeys: number;
 
   constructor({ capacity, refillPerSecond, now = Date.now, maxKeys = 10_000 }: TokenBucketOptions) {
-    if (!(capacity >= 1) || !(refillPerSecond > 0)) throw new Error('[embed-auth] the rate limit needs capacity >= 1 and refillPerSecond > 0');
+    if (!(capacity >= 1) || !(refillPerSecond > 0) || !(maxKeys >= 1)) {
+      throw new Error('[embed-auth] the rate limit needs capacity >= 1, refillPerSecond > 0 and maxKeys >= 1');
+    }
     this.#capacity = capacity;
     this.#refillPerMs = refillPerSecond / 1000;
     this.#now = now;
@@ -39,27 +44,25 @@ export class TokenBucketLimiter implements RateLimiter {
   }
 
   take(key: string): boolean {
-    const now = this.#now();
-    const bucket = this.#buckets.get(key) ?? this.#add(key, now);
-    bucket.tokens = Math.min(this.#capacity, bucket.tokens + (now - bucket.updated) * this.#refillPerMs);
-    bucket.updated = now;
+    const bucket = this.#refill(key);
     if (bucket.tokens < 1) return false;
     bucket.tokens -= 1;
     return true;
   }
 
-  #add(key: string, now: number): Bucket {
-    if (this.#buckets.size >= this.#maxKeys) this.#evict(now);
-    const bucket = { tokens: this.#capacity, updated: now };
-    this.#buckets.set(key, bucket);
-    return bucket;
+  check(key: string): boolean {
+    return this.#refill(key).tokens >= 1;
   }
 
-  /** Drops buckets that have refilled (they carry no state); if none have, the earliest added. */
-  #evict(now: number): void {
-    for (const [key, bucket] of this.#buckets) {
-      if (bucket.tokens + (now - bucket.updated) * this.#refillPerMs >= this.#capacity) this.#buckets.delete(key);
-    }
-    if (this.#buckets.size >= this.#maxKeys) this.#buckets.delete(this.#buckets.keys().next().value!);
+  /** The key's bucket, refilled to now and moved to the most recently used position. O(1). */
+  #refill(key: string): Bucket {
+    const now = this.#now();
+    const bucket = this.#buckets.get(key) ?? { tokens: this.#capacity, updated: now };
+    bucket.tokens = Math.min(this.#capacity, bucket.tokens + (now - bucket.updated) * this.#refillPerMs);
+    bucket.updated = now;
+    this.#buckets.delete(key);
+    this.#buckets.set(key, bucket);
+    if (this.#buckets.size > this.#maxKeys) this.#buckets.delete(this.#buckets.keys().next().value!);
+    return bucket;
   }
 }

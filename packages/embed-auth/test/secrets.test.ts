@@ -56,6 +56,14 @@ describe('tenant secrets', () => {
     }
   });
 
+  it('does the same comparison work for an unknown tenant, and never matches', () => {
+    const compare = vi.mocked(crypto.timingSafeEqual);
+    compare.mockClear();
+    expect(matchTenantSecret(undefined, 'dummy')).toBeUndefined(); // not even the dummy key's own secret
+    expect(compare).toHaveBeenCalledTimes(1);
+    expect((compare.mock.calls[0][0] as Buffer).length).toBe(32);
+  });
+
   it('never matches a malformed stored key', () => {
     expect(matchTenantSecret({ ...acme, keys: [{ id: 'short', sha256: 'AAAA' }] }, 'anything')).toBeUndefined();
   });

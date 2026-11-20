@@ -9,11 +9,15 @@
  * `<page>-rtl.html` serves `<page>.html` with `dir="rtl"` on the page and the
  * loader (`data-dir`), so every page has an RTL variant without a copy.
  */
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { EMBED_API_PATHS } from '@ds/embed-auth';
 import { defineConfig, type Plugin } from 'vite';
 import { createCdnServer } from './cdn-server';
+import { GENERATED_ROOT } from './font-system';
+import { publishFontSystem } from './publish-font-system';
+import { hostCsp } from './host-csp';
 import { hostTokenEndpoint } from './host-backend';
 import { createFixturePlatform } from './platform';
 import { CDN_ORIGIN, CDN_PORT, HOST_ORIGIN, HOST_PORT, PAGES_CDN_ORIGIN } from './ports';
@@ -24,7 +28,8 @@ function cdnOrigin(): Plugin {
   return {
     name: 'embed-fixture-cdn',
     async configureServer(server) {
-      const cdn = createCdnServer({ api: await createFixturePlatform(), origin: CDN_ORIGIN }).listen(CDN_PORT, '127.0.0.1');
+      await publishFontSystem();
+      const cdn = createCdnServer({ api: await createFixturePlatform(), origin: CDN_ORIGIN, generatedRoot: GENERATED_ROOT }).listen(CDN_PORT, '127.0.0.1');
       server.httpServer?.on('close', () => cdn.close());
     },
   };
@@ -60,6 +65,28 @@ function rtlVariants(): Plugin {
   };
 }
 
+/**
+ * `/strict-csp.html` with the allow-list host policy, and `/strict-csp-nonce.html`
+ * (the same page) with a per-response nonce on every script and 'strict-dynamic'.
+ */
+function strictCspPages(): Plugin {
+  return {
+    name: 'embed-fixture-strict-csp',
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const path = req.url?.split('?')[0];
+        if (path !== '/strict-csp.html' && path !== '/strict-csp-nonce.html') return next();
+        const nonce = path === '/strict-csp-nonce.html' ? randomBytes(16).toString('base64') : undefined;
+        let html = await server.transformIndexHtml('/strict-csp.html', await readFile(`${pages}strict-csp.html`, 'utf8'));
+        if (nonce) html = html.replaceAll('<script ', `<script nonce="${nonce}" `);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Content-Security-Policy', hostCsp(nonce));
+        res.end(html);
+      });
+    },
+  };
+}
+
 /** Host pages must contain only what a real host page has: drop Vite's dev client (it defines custom elements). */
 function withoutDevClient(): Plugin {
   return {
@@ -81,7 +108,7 @@ function cdnOriginInPages(): Plugin {
 
 export default defineConfig({
   root: pages,
-  plugins: [cdnOrigin(), hostBackend(), rtlVariants(), withoutDevClient(), cdnOriginInPages()],
+  plugins: [cdnOrigin(), hostBackend(), strictCspPages(), rtlVariants(), withoutDevClient(), cdnOriginInPages()],
   server: {
     host: '127.0.0.1',
     port: HOST_PORT,

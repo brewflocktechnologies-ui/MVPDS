@@ -7,7 +7,8 @@
  * `data-ds-system` / `data-ds-mode`, so its tokens equal the launcher's.
  * It talks only to its parent window, on the origin named in its URL (checked
  * against `location.ancestorOrigins`, or the referrer in Firefox), over the
- * typed protocol. Served with a strict CSP: no inline scripts or styles.
+ * typed protocol. Served with a strict CSP: no inline scripts or styles. The
+ * design system's web fonts are added to its document (`../fonts`).
  *
  * The conversation is local until the chat backend lands; the composer is
  * enabled only while the session is authenticated (`./session`). Signed out,
@@ -19,6 +20,7 @@ import { applySelection } from '@ds/engine';
 import { html, nothing, render } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { cdnBase, readPanelParams, sessionUrl, tokensUrl, type PanelParams } from '../config';
+import { loadSystemFonts } from '../fonts';
 import { envelope, listen, parseLoaderMessage, type LoaderMessage, type PanelMessage } from '../protocol';
 import { PanelSession, type AuthState } from './session';
 import './panel.css';
@@ -47,13 +49,16 @@ function post(params: PanelParams, message: PanelMessage): void {
   window.parent.postMessage(envelope(message), params.origin);
 }
 
+/** Links the version's tokens.css (resolves once loaded) and adds its web fonts (in the background). */
 function loadTokens(params: PanelParams): Promise<void> {
+  const base = cdnBase(location.href);
+  void loadSystemFonts(document, base, params.system, params.version);
   const root = document.documentElement;
   applySelection(root, params.system, params.mode);
   if (params.dir) root.dir = params.dir;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = tokensUrl(cdnBase(location.href), params.system, params.version, 'tokens.css').href;
+  link.href = tokensUrl(base, params.system, params.version, 'tokens.css').href;
   const loaded = new Promise<void>((resolve, reject) => {
     link.onload = () => resolve();
     link.onerror = () => reject(new Error(`[ds-chat] could not load ${link.href}`));
