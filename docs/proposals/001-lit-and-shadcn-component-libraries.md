@@ -1,6 +1,6 @@
 # Proposal 001 (v3): Bring-your-own design system on React (shadcn) and Lit
 
-**Status:** v3, reviewed, verified and accepted. All decisions made; ready for Phase 0a · **Date:** 2026-11-20
+**Status:** v3, accepted and **fully implemented** (phases 0a–5, plus the dashboard as the embed platform and the production hardening; see §11, "Implementation log") · **Date:** 2026-11-20
 **Inputs:** research on Lit, shadcn and the repo's constraints, plus a fact-check (v1–v2). For v3, an independent plan review against the repo and a primary-source verification of every external claim (§11).
 **Convention:** *unverified* marks claims we could not confirm from a primary source.
 
@@ -156,7 +156,7 @@ ResolvedToken = { value, origin: 'authored' | 'generated' | 'derived' | 'base',
 - **Isolation from the host page:**
   - Host rules beat `:host` rules for normal declarations. For example, `ds-chat-widget { --ds-color-brand-background: red }` on the host page wins over the component's `:host` styles.
   - So **tokens and resets are written on an inner `.ds-root` inside the shadow root**, never on `:host`.
-  - `.ds-root` sets the full resolved token set from `tokens.json` and explicitly resets `font`, `color`, `line-height`, `letter-spacing`, `text-align`, `text-transform`, `white-space` and `word-spacing`. It does **not** use `all: initial`: that doesn't reset custom properties anyway, and it would reset `display` to `inline`.
+  - `.ds-root` sets the full resolved token set from `tokens.json` and explicitly resets `font`, `color`, `line-height`, `letter-spacing`, `text-align`, `text-transform`, `white-space` and `word-spacing`. It does **not** use `all: initial`: that doesn't reset custom properties anyway, and it would reset `display` to `inline`. *(As built: `.ds-root` does start from `all: initial` and re-declares tokens, font, colour, `display`, `color-scheme`, cursor and visibility; see §11.)*
   - It does **not** reset `direction` (§3.4).
   - Styles go in through constructable stylesheets, with a `<style>` fallback for strict-CSP hosts (§3.3).
   - The mode comes from widget config or `prefers-color-scheme`, never from host attributes.
@@ -164,7 +164,7 @@ ResolvedToken = { value, origin: 'authored' | 'generated' | 'derived' | 'base',
   - Supported in Chrome/Edge 146, Safari 26.0 and Firefox 159 (released 2026-10-27). They became **Baseline in Oct 2026**, which is very recent.
   - Internal elements are registered in a scoped registry, so two embeds, two versions, or a host's own `ds-button` can't collide.
   - Lit 3.3.3 has no built-in support, and `@lit-labs/scoped-registry-mixin` (2025) is stale. We write a ~30-line `ScopedElementsMixin`.
-  - The polyfill (`@webcomponents/scoped-custom-element-registry`, pre-1.0) is **load-bearing** for pre-2026 browsers (Firefox ESR, iOS < 26, frozen enterprise Chrome). It is loaded only when the feature is missing and tested in AT-14 (§10.1).
+  - The polyfill (`@webcomponents/scoped-custom-element-registry`, pre-1.0) is **load-bearing** for pre-2026 browsers (Firefox ESR, iOS < 26, frozen enterprise Chrome). It is loaded only when the feature is missing and tested in AT-14 (§10.1). *(As built: no polyfill. Without native scoped registries, internal tags get random per-page global aliases, and nothing on the host page is patched; see §11.)*
   - Only the public entry tags are defined globally. They carry the major version: `ds-chat-widget-v1`, `ds-embed-*-v1`.
 - **Packaging and versioning:**
   - `@ds/embed` builds the loader (`/embed/v1/loader.js`, short TTL, small) and immutable hashed chunks for the launcher and panel.
@@ -293,7 +293,7 @@ ResolvedToken = { value, origin: 'authored' | 'generated' | 'derived' | 'base',
 | **0a. Upgrades** | React 18 → 19 (one commit), Style Dictionary 4.4 → 5.8 (one commit) | sequential | All 98 unit and 13 e2e tests pass after each commit |
 | **0b. Foundations** | ADRs and spec amendments (§9). Engine split. `data-ds-system` migration (§7.1). Canonical versioning with derive-or-fallback, `size.unit` and the missing status tokens. Component contract. **Frozen output format and `DesignSystemStore` (filesystem implementation).** `packages/conformance` (same rules, registry-driven). `apps/web` → `apps/lab`. `apps/storybook`. Vitest browser mode | sequential | All 98 unit and 13 e2e tests pass. The architecture tests are replaced by registry-driven equivalents that assert the same rules. The only visible changes are the new tokens in the inspector and the renamed attribute |
 | **1. Token compiler and BYODS** | `@ds/token-compiler`: importers, sanitizer, colour parsing, mode generator with provenance, the extended contrast pairs, vendor-exception rule, the gate, and emitters using the frozen format | ✔ with 2a/2b | Corpus tests pass. Fixture systems emitted by the compiler are byte-equal to Phase 0b's static build for presets |
-| **2a. `@ds/react` and dashboard** | Tailwind 4 and bridge (verify the `--spacing` compile). Base UI core components. Next 16 shell: `proxy.ts`, server-rendered attributes, `tokens.css` link, mode cookie and system script. The lab moves onto `@ds/react`. `@ds/components` deleted | ✔ with 1/2b | SSR first-paint test passes. The lab's e2e suite passes on the shadcn components |
+| **2a. `@ds/react` and dashboard** | Tailwind 4 and bridge (verify the `--spacing` compile). Base UI core components. Next 16 shell: `proxy.ts` (as built: the tenant comes from `Host` only; today's `proxy.ts` only gates the Studio), server-rendered attributes, `tokens.css` link, mode cookie and system script. The lab moves onto `@ds/react`. `@ds/components` deleted | ✔ with 1/2b | SSR first-paint test passes. The lab's e2e suite passes on the shadcn components |
 | **2b. `@ds/lit` and `@ds/embed`** | Primitives, chat components, `ScopedElementsMixin` and polyfill path, `.ds-root` application, loader and versioned CDN layout, iframe panel and postMessage protocol (stub auth), `apps/embed-fixture`, web-components Storybook | ✔ with 1/2a | AT-14 and AT-15 pass (stub auth). Size budgets met. Keyboard and screen-reader check on `ds-input` and the composer |
 | **3. Integration** | AT-13 parity matrix in the lab, including RTL. Compiler output used by the lab, dashboard and embeds. Real JWT auth and origin allow-lists | after 1, 2a, 2b | AT-13 passes. AT-15 passes with real auth |
 | **4. Design System Studio and delivery** | Store vendor chosen. Templates and seed wizard, import, mapping UI, side-by-side light/dark preview in React and Lit, contrast fixes, publish and rollback, automatic recompile on a canonical minor, font upload with licence attestation | after 3 | A tenant onboards end to end from a Figma DTCG export and, separately, from brand basics |
@@ -392,3 +392,34 @@ ResolvedToken = { value, origin: 'authored' | 'generated' | 'derived' | 'base',
   - Testable gate criteria.
 - **Still unverified:** the iframe usage of specific chat vendors; the completeness of Figma's native DTCG export; the exact Chrome version for Reference Target.
 - **Reviewer claim rejected:** "Firefox 159 not yet shipped". Mozilla's release notes show 159 released on 2026-10-27.
+
+### Implementation log (2026-11-20)
+
+All phases are merged on main. Gates measured at the end (746 Vitest tests in 10 packages; e2e lab 139, dashboard 33, embed 114 passed and 3 skipped in Chromium, Firefox and WebKit; both Storybooks build; `pnpm pack:check` passes):
+
+| Phase | As built | Acceptance |
+|---|---|---|
+| 0a | React 19.3, Style Dictionary 5.8 | existing tests |
+| 0b | engine split, `data-ds-system`, canonical 1.1.0, frozen format, filesystem store, `packages/conformance`, `apps/lab`, `apps/storybook` | AT-1–12 |
+| 1 | `@ds/token-compiler`; security review fixes (input limits, `VendorTrust`, reserved ids, self-gating `publish`) | AT-17 |
+| 2a | `@ds/react` (shadcn on Base UI, Tailwind 4), Next 16 dashboard | AT-16 |
+| 2b | `@ds/lit`, `@ds/embed`, `apps/embed-fixture`; cross-browser e2e | AT-14, AT-15 (stub auth) |
+| 3a | lab `/parity` and the AT-13 matrix | AT-13 |
+| 3b | `@ds/embed-auth`: origin-bound Ed25519 JWTs, hashed tenant secrets, JWKS, single-use session exchange; embed web fonts; strict-CSP host tests | AT-15 (real auth) |
+| 4 | Design System Studio in the dashboard | AT-18 (Studio onboarding) |
+| 5 | private shadcn registry, npm packaging via `publishConfig`, Storybook 10 with a composed Lit Storybook, `docs/integration/` | |
+| Platform | the dashboard serves the embed and the auth API; Studio Embed card; `tkid` revocation; production startup validation | AT-19 (production startup) |
+
+**Deviations from this plan:**
+- **No scoped-registry polyfill** (§3.2, §8). A polyfill patches the host page's globals. Without native scoped registries, internal tags are defined globally under random per-page aliases. AT-14 runs native and fallback. WebKit can't construct a registry yet, so its native variant skips.
+- **`.ds-root` uses `all: initial`** (§3.2), then re-declares what it needs. Custom properties are unaffected, and `display` is set explicitly.
+- **No tenant `proxy.ts`** (§7.2, 2a). The tenant comes from the `Host` header only, because a forwarded header could be spoofed on routes the proxy skipped. A later `proxy.ts` only 404s `/studio` and Server Action POSTs for unregistered hosts.
+- **Embed auth details** (§3.3). The origin binding is browser-enforced (`ancestorOrigins` or the referrer, plus `frame-ancestors`), not cryptographic. Each token's `jti` opens one panel session, and `tkid` lets a key revocation revoke its tokens. The CHIPS / `requestStorageAccess()` fallbacks were not needed: the panel keeps its session in memory.
+- **The dashboard is the panel and API origin** (§3.2 "our origin"), sharing `@ds/embed/server` with the fixture.
+- **Fonts** (§3.4). The version manifest's `fonts` is the single source for the dashboard and the embed, serialised by `fontFaceRule`. Fonts are not yet scanned (OTS deferred).
+- **Store vendor** (§0, Phase 4) is still deferred. The filesystem store and `FsStudioRepository` serve the dashboard. Shared stores are needed before running more than one instance.
+- **Studio access.** There is no admin authentication yet. The Studio needs `STUDIO_ENABLED=1` and an exact registered tenant host, tenants are managed only from `STUDIO_ADMIN_HOST`, and production refuses to start with it on.
+- **Lit in Next.** Next can't parse standard decorators, so the Studio previews use an esbuild pre-bundle of `@ds/lit`.
+- **Not built:** dedicated importers for Tokens Studio's legacy format and native Figma (both come in as DTCG), motion tokens, the attachment chip, and the "chat unavailable" fallback link for browsers below the floor.
+
+Deferred items are tracked in `ROADMAP.md`.

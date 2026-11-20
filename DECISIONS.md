@@ -65,7 +65,7 @@ Source: [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries.md)
 
 **Decision.** The launcher and light embeds are shadow DOM in the page, with tokens and resets on an inner `.ds-root` (never `:host`) and scoped custom element registries. The conversation panel is an iframe on our origin, loading the same `tokens.css`, talking to the loader over a typed, origin-checked, versioned postMessage protocol. (§3.2)
 
-**Consequences.** AT-14 (hostile host) and AT-15 (iframe panel). The scoped-registry polyfill is load-bearing for older browsers.
+**Consequences.** AT-14 (hostile host) and AT-15 (iframe panel). *As built:* the scoped-registry polyfill was dropped (see [ADR: Scoped registries](#adr-scoped-registries-native-first-random-aliases-otherwise)); `.ds-root` starts from `all: initial` and re-declares only what it needs.
 
 ## ADR: Frozen design-system format and `data-ds-system`
 
@@ -80,7 +80,7 @@ Versions are stored through a `DesignSystemStore` interface. The filesystem impl
 
 Presets are `default`, `material3`, `fluent2`. Fixture tenants are compiled over every preset as `acme--material3`, `globex--fluent2`, and so on; `platform` is the preset itself. **Deviations from the proposal:** ids carry no `preset:` prefix, because colons are invalid in Windows paths; and `platform` over a preset is the bare preset id (`fluent2`, not `platform--fluent2`), because platform has no overrides. Ids are lowercase letters, digits and dashes (max 64, no Windows reserved names); versions are strict semver.
 
-**Consequences.** The engine takes open ids and loaded maps. Engine entries: `@ds/engine` (framework-free core), `@ds/engine/react`, `@ds/engine/next` (server helpers), `@ds/engine/embed` (shadow-root theming on an inner `.ds-root`). The lab maps its theme and tenant switchers to the compiled id. Store vendor is chosen before Phase 4.
+**Consequences.** The engine takes open ids and loaded maps. Engine entries: `@ds/engine` (framework-free core), `@ds/engine/react`, `@ds/engine/next` (server helpers), `@ds/engine/embed` (shadow-root theming on an inner `.ds-root`). The lab maps its theme and tenant switchers to the compiled id. *As built:* the store vendor is still open; the filesystem implementation serves the dashboard (see [ROADMAP.md](ROADMAP.md)).
 
 ## ADR: Canonical versioning with derive-or-fallback
 
@@ -95,12 +95,12 @@ Presets are `default`, `material3`, `fluent2`. Fixture tenants are compiled over
 **Context.** Four open questions blocked Phases 2a, 2b and 3.
 
 **Decision.**
-1. **Browser floor for embeds:** last 2 evergreen versions, plus Safari/iOS ≥ 16.4 and Firefox ESR, with the scoped-registry polyfill. Older browsers get a "chat unavailable" fallback link.
+1. **Browser floor for embeds:** last 2 evergreen versions, plus Safari/iOS ≥ 16.4 and Firefox ESR. Older browsers get a "chat unavailable" fallback link. (*As built:* without native scoped registries the embed uses random tag aliases instead of the polyfill the proposal named.)
 2. **Next Cache Components:** off for `apps/dashboard`; revisit for the static route group.
 3. **Radix:** banned everywhere; Base UI only. Adopted blocks are pulled with `-b base` or converted.
 4. **Embed auth:** the tenant backend mints a short-lived (15 min) JWT bound to tenant, end user and the allow-listed embed origin. Anonymous chat would be a separate, rate-limited mode.
 
-**Consequences.** AT-14 runs with and without the polyfill. Radix dependencies and imports fail a conformance test (`no Radix anywhere`). The dashboard root layout is dynamic. AT-15 checks origin-mismatched and expired JWTs (Phase 3; Phase 2b ships a stub token handoff).
+**Consequences.** AT-14 runs with native scoped registries and with them hidden. Radix dependencies and imports fail a conformance test (`no Radix anywhere`). The dashboard root layout is dynamic. AT-15 checks origin-mismatched and expired JWTs (real auth since Phase 3b; see [ADR: Embed auth](#adr-embed-auth-origin-bound-ed25519-jwt-and-hashed-tenant-secrets)).
 
 ---
 
@@ -144,17 +144,19 @@ Tenant compiles get `extends` trust for their `extends` preset, or none. Built-i
 
 **Context.** The first dashboard draft had a `proxy.ts` (Next 16 proxy, formerly middleware) that resolved the tenant from the host and forwarded it to the app in a request header. The proxy overwrote that header on the routes it matched, but its matcher skipped some routes (`/ds/`, static assets), where a client could send the header itself.
 
-**Decision.** `proxy.ts` is removed. The tenant comes from the `Host` header only (`apps/dashboard/src/tenants.ts`, `tenantForHost`); unknown hosts get the default tenant, never another tenant. Deployments must make `Host` trustworthy: behind a proxy or CDN, forward only allow-listed host names, and never derive the tenant from `X-Forwarded-Host` unless the proxy overwrites it.
+**Decision.** The tenant comes from the `Host` header only (`apps/dashboard/src/tenants.ts`); no request header ever selects a tenant. For rendering, unknown hosts get the default tenant, never another tenant; the Studio never falls back (see [ADR: Studio persistence and access](#adr-studio-persistence-and-access)). Deployments must make `Host` trustworthy: behind a proxy or CDN, forward only allow-listed host names, and never derive the tenant from `X-Forwarded-Host` unless the proxy overwrites it.
 
-**Consequences.** An e2e test sends spoofed headers to every route, including those the proxy used to skip. Local tenants are `localhost`, `acme.localhost` and `globex.localhost`.
+**As built.** The tenant-forwarding `proxy.ts` was removed in Phase 2a. Phase 4 added a **new** `proxy.ts` with a different job: it gates only `/studio` and Server Action POSTs (requests with a `next-action` header), answering 404 unless the Studio is enabled and `Host` is a registered tenant host. It reads `Host` only and forwards nothing.
 
-## ADR: Scoped registries: native first, polyfill with aliases
+**Consequences.** An e2e test sends spoofed headers to every route. Local tenants are `localhost`, `acme.localhost` and `globex.localhost`, plus any the Studio adds.
 
-**Context.** Embeds share the page's global custom element registry with the host, which may define the same tag names (the hostile fixture defines its own `ds-button`). Native scoped registries are Baseline only since late 2026; the browser floor needs the polyfill.
+## ADR: Scoped registries: native first, random aliases otherwise
 
-**Decision.** `@ds/lit`'s `ScopedElementsMixin` gives each composite component class its own `CustomElementRegistry`, attached to its shadow roots. Natively: `attachShadow({ customElementRegistry })`. Otherwise `@webcomponents/scoped-custom-element-registry` is loaded, only when `needsScopedRegistryPolyfill()` says so (the embed loader checks before fetching the polyfill chunk; `@ds/lit/define` awaits it). The polyfill delegates to native definitions by tag name, so a tag the page defined before the polyfill loaded cannot be scoped; under the polyfill each internal tag therefore gets a unique alias (`ds-icon-button-scoped-N`). Templates get the tag from `this.scopedTag(name)` with `lit/static-html.js` and never hard-code internal tag names. The embed defines exactly one global tag, versioned: `ds-chat-widget-v1`.
+**Context.** Embeds share the page's global custom element registry with the host, which may define the same tag names (the hostile fixture defines its own `ds-button`). Native scoped registries are Baseline only since October 2026. The proposal planned the `@webcomponents/scoped-custom-element-registry` polyfill for older browsers, but a polyfill patches the host page's DOM globals, which is not ours to do.
 
-**Consequences.** AT-14 runs with native registries and with the polyfill forced. Internal tags may differ between browsers, so tests and CSS select by role or part, not by internal tag name.
+**Decision.** `@ds/lit`'s `ScopedElementsMixin` gives each composite component class its own `CustomElementRegistry` when the browser can construct one (`hasNativeScopedRegistries()` constructs a registry, because WebKit exposes `initialize` but throws), attached with `attachShadow({ customElementRegistry })`. Otherwise each internal class is defined once in the global registry under an alias with an unpredictable per-page suffix (`ds-icon-button-k3x9q2`), so a page can't pre-define or target it. **No polyfill** is loaded. Templates get the tag from `this.scopedTag(name)` with `lit/static-html.js` and never hard-code internal tag names. The embed defines exactly one global tag, versioned: `ds-chat-widget-v1`.
+
+**Consequences.** AT-14 runs with native registries and with them hidden (the fallback). WebKit can't run the native variant yet (3 skips). Internal tags differ between browsers and page loads, so tests and CSS select by role, class or part. The embed's request budget test checks that no polyfill is fetched.
 
 ## ADR: Lit `ds-card` uses `heading` / `subheading`
 
@@ -163,3 +165,100 @@ Tenant compiles get `extends` trust for their `extends` preset, or none. Built-i
 **Decision.** `<ds-card>` takes `heading` and `subheading` for the same contract slots.
 
 **Consequences.** AT-13 parity maps React `title`/`subtitle` to Lit `heading`/`subheading`. Other attribute names match the React contract where no global attribute conflicts.
+
+---
+
+# Phase 3–5 and platform ADRs (accepted 2026-11-20)
+
+Decisions taken while building real embed auth (3b), the Studio (4), distribution (5), the dashboard as the embed platform, and the final security hardening.
+
+## ADR: Embed auth: origin-bound Ed25519 JWT and hashed tenant secrets
+
+**Context.** §10.4 decided on a backend-minted, short-lived JWT bound to tenant, end user and an allow-listed origin. The details decide whether a leaked registry, a stolen token or a copied snippet is useful to an attacker.
+
+**Decision.** `@ds/embed-auth` (server only):
+- **Tenant secrets.** A tenant's backend authenticates to `POST /api/embed/token` with `Authorization: Bearer <secret>`, server to server. A secret is 32 random bytes, shown to the tenant once, and stored only as its SHA-256 (a fast hash is enough for high-entropy secrets). It is compared in constant time against every active key, so rotation needs no downtime, and an unknown tenant does the same work.
+- **Tokens.** Ed25519 JWS (`alg` `Ed25519`, `typ` `ds-embed+jwt`, `kid` in the header). Claims `iss`, `aud` exactly `embed-panel`, `sub`, `tenant`, `tkid`, `origin`, optional `name`, `iat`, `exp` (15 min), `jti`. Verification checks all of them, plus that the origin is still allow-listed. Allowed origins are exact (https, plus `http://localhost` only behind a development flag, no wildcards).
+- **Keys and rotation.** Every signing key has a `kid`. `/.well-known/embed-jwks.json` publishes public keys only (cacheable, CORS `*`). Rotation adds the old key as `EMBED_SIGNING_JWK_PREVIOUS` (verification only). Kids with the test-only prefix are refused in production.
+- **Session exchange.** The panel sends the token to `POST /api/embed/session` (our origin only). Each `jti` opens **one** session (a bounded replay guard that answers 503 rather than forget an id when full). The response is an opaque random `sessionId` and `expiresIn` from the server clock, so the panel never compares `exp` with its own clock.
+- **Revocation.** `tkid` names the tenant key that minted the token. Revoking a key in the Studio makes its tokens fail verification and ends its sessions.
+- **Limits.** Failed authentications are limited per client address (checked before the secret; the address comes from `TRUSTED_PROXY_HOPS`), and successful mints per tenant key. Token and session responses are `no-store` and send no CORS headers.
+
+**Origin binding is browser-enforced, not cryptographic.** The panel reports the parent origin the browser gave it (`ancestorOrigins`, or the referrer), and `frame-ancestors` keeps other origins from framing it. A client outside a browser can claim any origin, so a stolen token is a bearer credential until `exp`. Single-use `jti` limits it to one panel session, and never a second one after the real panel used it. Copying the snippet to an unlisted site gets no token from the tenant's backend (403) and no panel.
+
+**Consequences.** AT-15 runs with real tokens in Chromium, Firefox and WebKit, in the fixture and against the dashboard. The panel has a session state machine (refresh from `expiresIn`, backoff, "Sign-in required").
+
+## ADR: The dashboard is the panel and API origin
+
+**Context.** The fixture's CDN server proved the embed. Production needs one origin that serves the loader and panel, holds the signing key and reads the tenants' embed settings, which the Studio manages.
+
+**Decision.** The dashboard's origin (`PLATFORM_ORIGIN`) serves `/embed/v1/*` (loader short TTL, hashed assets immutable, `panel.html` `private, no-store` with the tenant's `frame-ancestors`), `/ds/*` and `/fonts/*` (CORS-readable), and the embed auth API, as thin route wrappers around one process-wide `createEmbedAuthApi` (on `globalThis`, so every route shares the key and stores). The registry combines the tenant registry with per-tenant embed settings from the Studio repository, revalidated by file stamp. A tenant can embed only its own design system (system id = tenant id). The canonical-path resolver, `panelCsp` and cache headers live in `@ds/embed/server`, shared with the fixture. The API routes are not behind the Studio gate.
+
+**Consequences.** The Studio's Embed card (allowed origins, secrets shown once, revoke, snippet, backend example) writes what the token endpoint reads. The fixture remains the hostile-host and cross-browser test bed.
+
+## ADR: Studio persistence and access
+
+**Context.** The Studio writes tenant data and issues credentials, but there is no admin authentication yet.
+
+**Decision.**
+- **Persistence.** `StudioRepository` with a filesystem implementation (`FsStudioRepository`, `STUDIO_DATA_ROOT`, default `studio/` beside `DS_STORE_ROOT`): per tenant a draft, an immutable record per published version (compile input, mapping, pins, font), tenant records and embed settings. Publishing goes through the compiler's gated `publish()` into the existing `FsDesignSystemStore`, in the order version → font public → record → current → tenant (`beforeCurrent` hook), so a failing step never moves `current`. Per-tenant locks (in-process queue plus a `wx` lock file with stale takeover) serialise publish, rollback and recompile. Caches revalidate by file stamp (inode, mtime, size) on every read, so workers and processes stay coherent. Semver: first 1.0.0, minor or major on publish, patch for recompiles.
+- **Access.** `STUDIO_ENABLED=1`, plus a `Host` that exactly matches a registered tenant host (never the render fallback, never a bare IP). Tenants are created only from `STUDIO_ADMIN_HOST` (`host:port`; unset means nobody). `proxy.ts` 404s `/studio` and every Server Action POST early for other hosts; pages, routes and actions check again. `serverActions.allowedOrigins` is empty. Dev and e2e servers bind 127.0.0.1.
+- **Production.** The unauthenticated Studio is refused at startup (see [ADR: Production startup validation](#adr-production-startup-validation)). `TODO(auth)` marks where admin authentication goes.
+
+**Consequences.** The Studio is a development and e2e tool until admin authentication exists. The store vendor choice is deferred behind the repository and store interfaces.
+
+## ADR: The tenant registry is data
+
+**Context.** Hard-coded hosts meant a deploy per tenant.
+
+**Decision.** Seed tenants ship in code (`seedTenants`: platform, acme, globex). The Studio stores created tenants, and for seed tenants only the fields it changed, merged by id. A tenant renders a built-in system until its first publish, then its own id (`acme`) forever, so an embed snippet's `data-system` stays valid across publishes and rollbacks. The id `fonts` and the built-in ids are reserved.
+
+**Consequences.** Onboarding a tenant needs no deploy. The embed snippet shown before the first publish says it will change once.
+
+## ADR: Manifest fonts are the single source
+
+**Context.** Fonts are needed in three places: the dashboard layout, the embed launcher (host document) and the panel. Three generators would drift, and font CSS is an injection risk.
+
+**Decision.** A version's `manifest.json` lists its fonts (`fonts: [{ family, src, weight?, style?, display }]`, optional, additive; presets stay byte-identical). Each is validated against its system (family `ds-<system>-<name>`, file `/fonts/<system>/<sha256>.woff2`) and serialised only by `fontFaceRule` in `@ds/tokens`. Uploads are WOFF2 only (header checks, ≤ 2 MB, licence attestation), content-addressed, private until published, with a per-tenant quota (10 files, 10 MB) and garbage collection. Published files are served `immutable` with CORS `*`.
+
+**Consequences.** The layout and the embed (`loadSystemFonts`, through `adoptStyles`) read the same list. `@font-face` goes into the document, because it doesn't apply inside shadow roots. Hosts need `font-src` for our origin. The files are not yet sanitised with OTS (deferred).
+
+## ADR: Lit is pre-bundled for Next
+
+**Context.** `@ds/lit` uses standard TC39 decorators on `accessor` fields. Next's compiler can't parse them yet, and the Studio previews Lit next to React.
+
+**Decision.** `apps/dashboard/scripts/build-lit.mjs` bundles `@ds/lit/define` with esbuild (target `es2022`) into `public/vendor/ds-lit.js` (gitignored), before `next dev` and `next build`. The Studio loads it as a module. Everything else in Next stays on its own compiler.
+
+**Consequences.** One extra build step; revisit when Next parses standard decorators.
+
+## ADR: Production startup validation
+
+**Context.** Next keeps serving with a broken configuration (500s on every request), or worse, serves an unsafe one.
+
+**Decision.** `instrumentation.ts` runs `validateStartup` (`src/server/startup.ts`) in the Node runtime, which exits the process on any error. It requires `PLATFORM_ORIGIN` (exact https), `EMBED_SIGNING_JWK` (a private JWK, imported with `createEmbedKeySet` so a bad key fails now) and an explicit `TRUSTED_PROXY_HOPS`; it refuses `STUDIO_ENABLED=1`. The test-only flags (`EMBED_ALLOW_LOCALHOST`, `EMBED_EPHEMERAL_SIGNING_KEY`, `STUDIO_E2E_UNAUTHENTICATED`) apply in production only when `PLATFORM_ORIGIN` is loopback, which is how the e2e production build runs. Messages name variables and key ids, never key material.
+
+**Consequences.** AT-19 (`apps/dashboard/e2e/startup.spec.ts`). Development (`next dev`) needs no flags: local origins and an ephemeral key are accepted outside production.
+
+## ADR: Single instance until shared stores exist
+
+**Context.** The replay guard, the panel sessions and the rate limiters are in process memory.
+
+**Decision.** Run the dashboard as one instance. `createEmbedAuthApi` takes `replayGuard`, `sessions` and `limits` options; a multi-instance deployment must provide shared implementations (for example Redis with TTLs) first.
+
+**Consequences.** A second instance would accept a replay of a token the first one already used, not know its sessions, and double every quota. Documented in `platform.ts`, `CLAUDE.md` and the production checklist.
+
+## ADR: npm packages publish `dist` through `publishConfig`
+
+**Context.** Workspace packages export TypeScript source, which consumers can't use, but switching the workspace to built output would slow every inner loop.
+
+**Decision.** `@ds/react` and `@ds/lit` build with `tsc` to `dist/` (ES modules and `.d.ts`, one module per source). Sources import `./x.ts`, and `rewriteRelativeImportExtensions` emits `./x.js`. `exports` keep pointing at source for the workspace; `publishConfig.exports` point at `dist` and `pnpm pack` applies them. `@ds/lit` ships `custom-elements.json`. `pnpm pack:check` installs both tarballs in a scratch app and type-checks a consumer under `nodenext` and `bundler`.
+
+**Consequences.** Publish-ready while still `private`. Versioning follows [docs/integration/versioning.md](docs/integration/versioning.md).
+
+## ADR: Registry output is gitignored
+
+**Context.** The shadcn registry (`registry.json` → `public/r/*.json`) embeds every component's source in JSON.
+
+**Decision.** `packages/react/public/r/` is generated by `pnpm registry` and gitignored. The sources in git are the single source of truth; CI or the deploy job builds and publishes the JSON.
+
+**Consequences.** No duplicated, drifting copies in review. See [docs/integration/shadcn-registry.md](docs/integration/shadcn-registry.md).

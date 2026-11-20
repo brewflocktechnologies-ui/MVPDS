@@ -1,29 +1,33 @@
 # Acceptance Tests
 
-> **Amended by [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries.md)** (§6, §7.1). AT-1–3 are per runtime; AT-4–9 are restated for the lab; AT-13–17 are new. Each item names the phase that delivers it.
+> **Amended by [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries.md)** (§6, §7.1). AT-1–3 are per runtime; AT-4–9 are restated for the lab; AT-13–17 are new. AT-18 (Studio onboarding, the Phase 4 exit criterion) and AT-19 (production startup) were added while building the Studio and the embed platform. All are implemented.
 
 ## Status
 
-| AT | Status | Where |
+Measured 2026-11-20: 746 Vitest tests; e2e lab 139, dashboard 33, embed 114 passed + 3 skipped (WebKit has no constructible scoped registry).
+
+| AT | Status | Evidence |
 |---|---|---|
 | 1–3 | **Implemented** for `react` (`@ds/react`) and `lit` (`@ds/lit`) | `packages/conformance/test/architecture.test.ts` ("single implementation"), registry in `packages/conformance/src/libraries.ts`; contract tokens in `test/contract.test.ts` |
-| 4–9 | **Implemented** | `apps/lab/e2e/theming.spec.ts` (screenshots in `apps/lab/screenshots/`) |
-| 10–12 | **Implemented** for both runtimes | `packages/conformance/test/architecture.test.ts`, plus `test/tailwind.test.ts` (React/Tailwind) and `test/lit.test.ts` (Lit `css` templates) |
-| 13 | Not yet (Phase 3, in progress) | |
-| 14 | **Implemented** | `apps/embed-fixture/e2e/embed.spec.ts` ("AT-14", 4 runs: native and polyfill × LTR and RTL); `packages/lit/test/scoped-native.browser.test.ts`, `scoped-polyfill.browser.test.ts`; `packages/engine/test/embed.browser.test.ts` |
-| 15 | **Implemented with stub auth**; JWT checks come with real auth in Phase 3 | `apps/embed-fixture/e2e/embed.spec.ts` ("AT-15: iframe panel"); `packages/embed/test/protocol.test.ts` |
+| 4–9 | **Implemented** | `apps/lab/e2e/theming.spec.ts` (13 tests; screenshots in `apps/lab/screenshots/`) |
+| 10–12 | **Implemented** for both runtimes and the embed | `packages/conformance/test/architecture.test.ts`, `test/tailwind.test.ts` (React/Tailwind), `test/lit.test.ts` (Lit and embed styles) |
+| 13 | **Implemented** | `apps/lab/e2e/parity.spec.ts` (126 tests: 9 systems × 2 modes × LTR/RTL, plus axe); the `/parity` page in `apps/lab/src/pages/Parity.tsx` with `src/parity/specimen.ts`; `apps/lab/src/pages/Parity.test.tsx` |
+| 14 | **Implemented** | `apps/embed-fixture/e2e/embed.spec.ts` ("AT-14": native and fallback registries × LTR and RTL, in Chromium, Firefox and WebKit; the native variant skips on WebKit); `packages/lit/test/scoped-native.browser.test.ts`, `scoped-fallback.browser.test.ts`; `packages/engine/test/embed.browser.test.ts` |
+| 15 | **Implemented with real auth** | `apps/embed-fixture/e2e/embed.spec.ts` ("AT-15: iframe panel", "AT-15: embed auth (origin-bound JWT)"); `apps/dashboard/e2e/embed.spec.ts` (against the dashboard platform); `packages/embed-auth/test/*.test.ts`; `packages/embed/test/{protocol,origin,session,server}.test.ts` |
 | 16 | **Implemented** | `apps/dashboard/e2e/dashboard.spec.ts` |
 | 17 | **Implemented** | `packages/token-compiler/test/*.test.ts`; `packages/tokens/test/pipeline.test.ts` |
+| 18 | **Implemented** | `apps/dashboard/e2e/studio.spec.ts` (13 tests); `apps/dashboard/test/{studio,actions,fs-repository,versions,fonts,recompile,tenants}.test.ts` |
+| 19 | **Implemented** | `apps/dashboard/e2e/startup.spec.ts`; `apps/dashboard/test/config.test.ts` |
 
-## Components (Phase 0b, `packages/conformance`, registry-driven)
+## Components (`packages/conformance`, registry-driven)
 
 1. Single Button implementation exists **per runtime library** (one React, one Lit), and none in `apps/*/src`.
 2. Single Input implementation exists **per runtime library**, and none in apps.
 3. Single Card implementation exists **per runtime library**, and none in apps.
 
-The React components are `packages/react/src/components/ui/{button,input,card}.tsx`; the Lit ones are `DsButton` (`button/ds-button.ts`), `DsInput` (`input/ds-input.ts`) and `DsCard` (`card/ds-card.ts`) under `packages/lit/src`.
+The React components are `packages/react/src/components/ui/{button,input,card}.tsx`. The Lit ones are `DsButton` (`button/ds-button.ts`), `DsInput` (`input/ds-input.ts`) and `DsCard` (`card/ds-card.ts`) under `packages/lit/src`.
 
-## Lab switching (Phase 0b, `apps/lab`)
+## Lab switching (`apps/lab`)
 
 The lab keeps its theme, tenant and mode switchers and their `data-testid`s. Each preset (`default`, `material3`, `fluent2`) × tenant choice maps to one compiled system id (`material3`, `acme--material3`, …), applied as `data-ds-system` plus `data-ds-mode`.
 
@@ -34,26 +38,30 @@ The lab keeps its theme, tenant and mode switchers and their `data-testid`s. Eac
 8. Fluent screenshot generated.
 9. Screenshots are visually different.
 
-## Static rules (Phase 0b, per runtime)
+## Static rules (per runtime)
 
 10. No hardcoded colors.
 11. No Material tokens in components.
 12. No Fluent tokens in components.
 
-Conformance also enforces, for both runtimes and the apps: canonical `--ds-*` names only, no px/rem in component styles, logical properties only, every Tailwind class compiles, no arbitrary/opacity/palette classes, a token-only Tailwind theme (plus allow-listed breakpoints and containers), token-only `@theme`/`@utility`/`@apply` in app CSS, no length literals in app inline styles, no inline styles in Lit templates, and no Radix.
+Conformance also enforces, for both runtimes, the embed and the apps: canonical `--ds-*` names only, no length literals in component styles, logical properties only, every Tailwind class compiles, no arbitrary/opacity/palette classes, a token-only Tailwind theme (plus allow-listed breakpoints and containers), token-only `@theme`/`@utility`/`@apply` in app CSS, no length literals in app inline styles, no inline styles, `styleMap`, `unsafeCSS` or style writes in Lit and embed code, and no Radix.
 
 ## New
 
-13. **Runtime parity** (Phase 3). The lab renders the contract specimen in React and Lit for every fixture system × mode × LTR/RTL. Computed colours, radius, height and focus ring are equal; axe passes on both.
-14. **Hostile host** (Phase 2b). `apps/embed-fixture` has aggressive body typography and colour, colliding `--ds-*` on `:root`, a rule targeting the widget tag directly, a host `ds-button`, a same-named `@font-face`, `html { font-size: 10px }`, and RTL. The element-clipped screenshot matches the clean page within `maxDiffPixelRatio` 0.001, and computed styles are equal. Runs with native scoped registries and again with the polyfill.
-15. **Iframe panel** (Phase 2b with stub auth; Phase 3 with real auth). Launcher and panel tokens are equal. Messages from foreign origins or with wrong schemas are ignored. An expired or origin-mismatched JWT is rejected.
-    - *Done (stub auth):* equal tokens and mode propagation; foreign-origin and same-page messages ignored by the loader; invalid schemas and non-parent messages ignored by the panel; the host's stub token reaches the panel, and without one the composer stays disabled; `panel.html` is served with `frame-ancestors`, the CDN with its cache policy. Keyboard (Enter/Space open, Escape closes, focus returns) and axe (WCAG 2.2 A/AA, light and dark) are tested alongside.
-    - *Pending (Phase 3):* expired and origin-mismatched JWTs rejected.
-16. **SSR first paint** (Phase 2a). The first HTML response contains `data-ds-system`, `data-ds-mode` and the `tokens.css` link. With emulated `prefers-color-scheme: dark` and mode=system, `data-ds-mode` is `dark` before the first `requestAnimationFrame`. With JavaScript disabled and an explicit mode cookie, the page renders in the correct mode.
-    - *Done:* each host (`localhost`, `acme.localhost`, `globex.localhost`) is server-rendered with its system and versioned `tokens.css` link; with no cookie `data-ds-mode` is omitted and the inline `systemModeScript` resolves it before the first frame; an explicit `ds-mode` cookie is rendered on `<html>` by the server and works with JavaScript disabled; without JavaScript, `system` mode follows `prefers-color-scheme` through `tokens.css` alone; spoofed tenant headers are ignored on every route; `/ds` serves immutable versions and a 60 s `current.json`.
-17. **Compiler publish gate** (Phase 1). The gate rejects incomplete, mistyped, `rem` or low-contrast input and malicious payloads (sanitizer fuzz tests). Authored values survive regeneration. Every preset × mode and ≥ 200 random seeds × mode either pass WCAG AA or yield a passing suggestion.
-    - *Done:* `compile.test.ts` (specific sanitizer, type and completeness errors; `rem`, invalid and reserved ids, unknown presets; authored and pinned values survive regeneration; suggestions and the joint fix plan pass when applied; `publish` compiles and gates itself, so a forged result cannot publish); `sanitize.test.ts` (malicious values, 3,000 random payloads per type); `security.test.ts` (alias/`var()` expansion caps, input limits, prototype keys, surrogates); `generator.test.ts` ("WCAG corpus: 200 random seeds × both modes": every generated system passes, and random authored brand colours either pass or get a passing suggestion); `pipeline.test.ts` (every built-in system × mode).
-    - *Also:* `compile.test.ts` proves the trusted built-in path (`compileBuiltIn`) is **byte-equal** to the static build for all three presets and all six fixture tenants.
+13. **Runtime parity.** The lab renders the contract specimen in React and Lit for every built-in system × mode × LTR/RTL. Computed colours, radius, height and focus ring are equal; axe passes on both.
+    - *Done:* `/parity` renders every Button variant × size plus disabled, the Input (label, hint, required, error, disabled) and the Card (title, subtitle, actions, footer) from one specimen description. The matrix compares computed paint, logical borders, radii, height, logical padding, typography and direction on the element that paints (Lit through its shadow root), plus the keyboard focus ring, and runs axe (WCAG 2.2 A/AA) per system × mode in both directions. No runtime differences. The axe runs found `color.foreground.3` hint text below AA in Default and Material 3 light; that was fixed in the tokens, and `contrastPairs` now gates `foreground.3`.
+14. **Hostile host.** `apps/embed-fixture` has aggressive body typography and colour, colliding `--ds-*` on `:root`, a rule targeting the widget tag directly, a host `ds-button`, a same-named `@font-face`, `html { font-size: 10px }`, and RTL. The element-clipped screenshot matches the clean page within `maxDiffPixelRatio` 0.001, and computed styles are equal. Runs with native scoped registries and again with them hidden.
+    - *As built:* there is no polyfill. Without native scoped registries, internal tags are defined globally under random per-page aliases, and nothing on the host page is patched. The suite also covers sabotaged hosts (overridden `fetch`, `define` and `attachShadow`, a polluted `Object.prototype`) and checks that no polyfill is requested.
+15. **Iframe panel.** Launcher and panel tokens are equal. Messages from foreign origins or with wrong schemas are ignored. An expired or origin-mismatched JWT is rejected.
+    - *Done:* equal tokens and mode propagation (also before the panel is ready); foreign-origin, same-page, invalid-schema and non-parent messages ignored; a valid JWT from the host backend authenticates and never appears in a URL, console or storage; an expired JWT is rejected and a refresh succeeds; a replayed token is refused (single-use `jti`) and the refresh recovers; JWTs for another allowed origin, with a tampered signature, the wrong audience or the wrong tenant are rejected; no token shows "Sign-in required" accessibly; a non-allow-listed origin gets no panel (`frame-ancestors`) and no session; strict CORS, bounded bodies and public-only JWKS; `panel.html` only under its canonical path, uncached, always with its CSP; secrets and signing keys never served. Against the dashboard: a Studio-issued secret authenticates, a wrong secret is 401, a foreign origin 403, a revoked key mints nothing and its earlier tokens are refused. Keyboard, axe, web fonts and strict-CSP hosts (zero violations) are tested alongside.
+16. **SSR first paint.** The first HTML response contains `data-ds-system`, `data-ds-mode` and the `tokens.css` link. With emulated `prefers-color-scheme: dark` and mode=system, `data-ds-mode` is `dark` before the first `requestAnimationFrame`. With JavaScript disabled and an explicit mode cookie, the page renders in the correct mode.
+    - *Done:* each host (`localhost`, `acme.localhost`, `globex.localhost`) is server-rendered with its system and versioned `tokens.css` link. With no cookie, `data-ds-mode` is omitted and the inline `systemModeScript` resolves it before the first frame. An explicit `ds-mode` cookie is rendered on `<html>` by the server and works with JavaScript disabled. Without JavaScript, `system` mode follows `prefers-color-scheme` through `tokens.css` alone. Spoofed tenant headers are ignored on every route. `/ds` serves immutable versions and a 60 s `current.json`.
+17. **Compiler publish gate.** The gate rejects incomplete, mistyped, `rem` or low-contrast input and malicious payloads (sanitizer fuzz tests). Authored values survive regeneration. Every preset × mode and ≥ 200 random seeds × mode either pass WCAG AA or yield a passing suggestion.
+    - *Done:* `compile.test.ts` (sanitizer, type and completeness errors; `rem`, invalid and reserved ids, unknown presets; authored and pinned values survive regeneration; suggestions and the joint fix plan pass; `publish` compiles and gates itself, so a forged result cannot publish; `compileBuiltIn` is byte-equal to the static build for all presets and fixture tenants); `sanitize.test.ts` (3,000 random payloads per type); `security.test.ts` (alias and `var()` expansion caps, input limits, prototype keys, surrogates); `generator.test.ts` (200 random seeds × both modes); `pipeline.test.ts` (every built-in system × mode).
+18. **Studio onboarding** (Phase 4 exit). A tenant onboards end to end from a Figma DTCG export and, separately, from brand basics, and the Studio is reachable only where it should be.
+    - *Done:* brand basics with a live React and Lit preview in both modes, then publish, and the host renders the new brand; a Figma-style DTCG export (light and dark with aliases), mapping of unmapped tokens, publish; a shadcn import that fails the gate is blocked until "Apply all fixes"; rollback moves the pointer and the pages render the previous version; a font upload requires the licence attestation, stays private until publish, and the pages use the namespaced family; axe (WCAG 2.1 A/AA) on the Studio pages in error and success states; unregistered hosts, bare IPs and spoofed `Host` get a 404 on `/studio` and on Server Action POSTs; tenant management only on the admin host; forms work without JavaScript and never put input in the URL; the embed snippet uses the tenant's stable own system id after its first publish.
+19. **Production startup.** A production server with an unsafe configuration exits at start instead of serving, and never prints key material.
+    - *Done:* `startup.spec.ts` runs `next start` with `NODE_ENV=production` on a real origin with the unauthenticated Studio, with a test-only flag, and without `TRUSTED_PROXY_HOPS`; each exits non-zero with its `[startup]` message, and the output never contains the private key. `config.test.ts` covers the rules themselves (required `PLATFORM_ORIGIN`, `EMBED_SIGNING_JWK` and `TRUSTED_PROXY_HOPS`, test-only flags only on a loopback `PLATFORM_ORIGIN`).
 
 ## Contrast pairs (WCAG AA)
 
@@ -66,6 +74,9 @@ Conformance also enforces, for both runtimes and the apps: canonical `--ds-*` na
 | `color.foreground.2` | `color.surface.card` | 4.5 |
 | `color.foreground.2` | `color.surface.canvas` | 4.5 |
 | `color.foreground.1` | `color.background.1` | 4.5 |
+| `color.foreground.3` | `color.surface.canvas` | 4.5 |
+| `color.foreground.3` | `color.surface.card` | 4.5 |
+| `color.foreground.3` | `color.background.1` | 4.5 |
 | `color.foreground.on-brand` | `color.brand.background` | 4.5 |
 | `color.foreground.on-brand` | `color.brand.background-hover` | 4.5 |
 | `color.foreground.on-brand` | `color.brand.background-pressed` | 4.5 |
