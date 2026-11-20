@@ -18,7 +18,7 @@ Windows PowerShell, Node 22 or later, pnpm 10:
 pnpm install
 pnpm playwright:install                                             # once: Chromium (e2e + Vitest browser mode)
 pnpm --filter embed-fixture exec playwright install firefox webkit   # once: for the embed e2e
-pnpm test                 # 746 unit, browser, contract and conformance tests + embed size-limit
+pnpm test                 # 748 unit, browser, contract and conformance tests + embed size-limit
                           # full regression (clean slate → e2e → smoke): docs/regression/CHECKLIST.md, or ask Claude Code to "run regression"
 pnpm platform             # everything, in the right order: lab :5173, dashboard :3000, embed fixture :5174, Storybook :6006
 pnpm smoke                # with the platform running: 10 live HTTP checks

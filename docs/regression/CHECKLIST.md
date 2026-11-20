@@ -29,15 +29,15 @@ Baseline unit test counts (`pnpm test --force`):
 |---|---|---|
 | `@ds/tokens` | 85 | canonical contract, derive rules, adapters, frozen format, store, WCAG for every system × mode |
 | `@ds/token-compiler` | 148 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity |
-| `@ds/engine` | 28 | core, React provider, server helpers, embed theming (jsdom + real Chromium) |
+| `@ds/engine` | 29 | core, React provider, server helpers, embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
 | `@ds/lit` | 61 | web components in Chromium: forms, labels, keyboard, scoped registries, RTL |
 | `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 122 | mint and verify, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
 | `dashboard` | 103 | Studio repository, actions, publish order, locks, fonts, embed registry, startup validation |
-| `lab` | 13 | app shell, switchers, Settings, Token Inspector, Parity page |
-| **Total** | **746** | |
+| `lab` | 14 | app shell, switchers, Settings, Token Inspector, Parity page |
+| **Total** | **748** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
@@ -89,7 +89,7 @@ Overall: GREEN | RED
 | Phase | Gate | Result | Evidence |
 |---|---|---|---|
 | 0 | clean slate / install / browsers | ✅ | clean; frozen lockfile |
-| 1 | tokens / typecheck / unit | ✅ | 18/18 typecheck; 746 tests; budgets 1.27 / 16.89 kB |
+| 1 | tokens / typecheck / unit | ✅ | 18/18 typecheck; 748 tests; budgets 1.27 / 16.89 kB |
 | 2 | pack:check / registry / storybook:build | ✅ | |
 | 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 139 / 33 / 114 (+3 skipped) |
 | 4 | platform / smoke / visual | ✅ | 10/10 |

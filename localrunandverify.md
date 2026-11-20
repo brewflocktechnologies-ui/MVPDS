@@ -110,20 +110,20 @@ Runs `tsc` in every package. Turbo's `typecheck` task depends on `build`, so thi
 pnpm test
 ```
 
-Runs 16 Turbo tasks: the builds the tests need, then every Vitest suite. `@ds/embed` also runs `size-limit`. Measured on 2026-11-20 with `pnpm test --force` (no Turbo cache): **746 tests in 50 files, all passing**.
+Runs 16 Turbo tasks: the builds the tests need, then every Vitest suite. `@ds/embed` also runs `size-limit`. Measured on 2026-11-20 with `pnpm test --force` (no Turbo cache): **748 tests in 50 files, all passing**.
 
 | Package | Tests | What it proves |
 |---|---|---|
 | `@ds/tokens` | 85 | canonical contract and versioning, derive rules, adapters, frozen output format, filesystem store, `fontFaceRule`, WCAG AA for every built-in system × mode |
 | `@ds/token-compiler` | 148 | presets and fixture tenants byte-equal to the static build; DTCG, resolver, shadcn and preset importers; sanitizer (3,000-payload fuzz); HCT generator; 200-seed WCAG corpus; publish gate; security limits |
-| `@ds/engine` | 28 | core, React providers, Next helpers, embed theming and `adoptStyles` (jsdom), plus a real-Chromium test that a hostile host page cannot override embed tokens |
+| `@ds/engine` | 29 | core, React providers, Next helpers, embed theming and `adoptStyles` (jsdom), plus a real-Chromium test that a hostile host page cannot override embed tokens |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
 | `@ds/lit` | 61 | Lit primitives and chat components in real Chromium: form association, focus, theming, native scoped registries and the random-alias fallback |
 | `@ds/embed` | 90 | config validation, protocol schemas, origin rules, panel session state machine, web fonts, `@ds/embed/server` (canonical paths, `panelCsp`, headers); then `size-limit` |
 | `@ds/embed-auth` | 122 | tenant registry, hashed secrets, Ed25519 keys and JWKS, mint and verify (every claim), `tkid` revocation, single-use `jti`, sessions, rate limits, the HTTP handlers |
 | `@ds/conformance` | 60 | one implementation per component per runtime, no hardcoded colours, canonical tokens only, Tailwind and Lit rules, logical properties, no Radix, component contract |
 | `dashboard` | 103 | published-version resolver, tenant registry, Studio repository, actions, fonts, versions, recompile, embed config, startup validation and embed registry |
-| `lab` | 13 | app shell, switchers, Settings, Token Inspector, parity page |
+| `lab` | 14 | app shell, switchers, Settings, Token Inspector, parity page |
 
 `size-limit` budgets (part of `@ds/embed`'s `test`; or `pnpm --filter @ds/embed size` after `pnpm --filter @ds/embed build`):
 

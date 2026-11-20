@@ -15,7 +15,7 @@ pnpm --filter embed-fixture exec playwright install firefox webkit
 ```powershell
 pnpm tokens
 pnpm typecheck
-pnpm test              # 746 tests + embed size-limit
+pnpm test              # 748 tests + embed size-limit
 pnpm playwright        # lab: 139
 pnpm dashboard:e2e     # dashboard: 33
 pnpm embed:e2e         # embed: 114 passed, 3 skipped (WebKit native registries)

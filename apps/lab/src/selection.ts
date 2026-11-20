@@ -18,7 +18,8 @@ export function useLabSelection() {
     tenantName: tenantMeta?.name ?? tenant,
     presets: presetList,
     tenants: tenantList,
-    setPreset: (id: string) => setSystem(fixtureSystemId(tenant, id)),
-    setTenant: (id: string) => setSystem(fixtureSystemId(id, preset)),
+    // Updaters, not render-time values: two picks in one tick (theme then tenant) compose.
+    setPreset: (id: string) => setSystem((current) => fixtureSystemId(parseFixtureSystemId(current).tenant, id)),
+    setTenant: (id: string) => setSystem((current) => fixtureSystemId(id, parseFixtureSystemId(current).preset)),
   };
 }

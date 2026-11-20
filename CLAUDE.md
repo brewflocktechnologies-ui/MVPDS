@@ -46,7 +46,7 @@ pnpm --filter dashboard exec playwright test e2e/studio.spec.ts               # 
 pnpm --filter embed-fixture exec playwright test -g "AT-15" --project chromium
 ```
 
-`@ds/tokens/src/index.ts` imports `dist/systems.json`, so **any test, typecheck or dev run fails until `pnpm tokens` has run** (turbo tasks and the root scripts do this; direct `pnpm --filter` / `exec` calls do not). The dashboard and fixture e2e also need `pnpm --filter @ds/embed build`. `dist/`, `.next/`, `.data/`, `test-results/`, `storybook-static/` and `public/r/` are gitignored. Current counts: 746 Vitest tests; e2e lab 139, dashboard 33, embed 114 (+3 skipped).
+`@ds/tokens/src/index.ts` imports `dist/systems.json`, so **any test, typecheck or dev run fails until `pnpm tokens` has run** (turbo tasks and the root scripts do this; direct `pnpm --filter` / `exec` calls do not). The dashboard and fixture e2e also need `pnpm --filter @ds/embed build`. `dist/`, `.next/`, `.data/`, `test-results/`, `storybook-static/` and `public/r/` are gitignored. Current counts: 748 Vitest tests; e2e lab 139, dashboard 33, embed 114 (+3 skipped).
 
 **Regression**: "run regression" means follow the `run-regression` skill (`.claude/skills/run-regression/SKILL.md`), which executes `docs/regression/CHECKLIST.md`. The checklist covers clean slate → install → tokens/typecheck/unit → packaging + three e2e suites in parallel agents → `pnpm platform` + `pnpm smoke` → GREEN/RED report against the baseline counts. Update the baselines there when tests are added.
 

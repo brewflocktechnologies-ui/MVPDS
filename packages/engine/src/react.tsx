@@ -38,7 +38,12 @@ export interface DesignSystemContextValue {
   mode: ColorMode;
   /** What the user chose: light, dark or system. */
   modePreference: ColorModePreference;
-  setSystem: (id: string) => void;
+  /**
+   * Selects a design system. Pass an updater (`(current) => next`) when the next id
+   * depends on the current one: it sees updates made earlier in the same tick,
+   * before React re-renders, so composed changes never read a stale id.
+   */
+  setSystem: (next: string | ((current: string) => string)) => void;
   setModePreference: (mode: ColorModePreference) => void;
   /** Resolved canonical tokens for the current system and mode. */
   tokens: CanonicalTokenMap;
@@ -107,10 +112,19 @@ export function DesignSystemProvider({
     if (system.manifest.id !== systemId) console.warn(`[ds] unknown design system "${systemId}"; showing "${system.manifest.id}"`);
   }, [system, systemId]);
 
+  // The latest requested id: synced after each commit and updated synchronously by
+  // setSystem, so updaters called twice in one tick compose instead of racing.
+  const latestSystemId = useRef(systemId);
+  useLayoutEffect(() => {
+    latestSystemId.current = systemId;
+  }, [systemId]);
+
   const setSystem = useCallback(
-    (next: string) => {
-      setSystemState(next);
-      onSystemChange?.(next);
+    (next: string | ((current: string) => string)) => {
+      const id = typeof next === 'function' ? next(latestSystemId.current) : next;
+      latestSystemId.current = id;
+      setSystemState(id);
+      onSystemChange?.(id);
     },
     [onSystemChange],
   );

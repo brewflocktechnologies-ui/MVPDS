@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DesignSystemProvider } from '@ds/engine/react';
 import { builtInSystems } from '@ds/tokens/catalog';
@@ -41,6 +41,16 @@ describe('lab app', () => {
     expect(screen.getByTestId('theme-option-material3')).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByTestId('theme-option-fluent2'));
     expect(document.documentElement.dataset.dsSystem).toBe('fluent2');
+  });
+
+  it('theme and tenant picked in the same tick compose (no stale selection)', () => {
+    renderApp();
+    // One act() = no re-render between the clicks, as with a script or a very fast double pick.
+    act(() => {
+      screen.getByTestId('theme-option-fluent2').click();
+      screen.getByTestId('tenant-option-acme').click();
+    });
+    expect(document.documentElement.dataset.dsSystem).toBe('acme--fluent2');
   });
 
   it('switches tenant and updates the header name', () => {

@@ -54,6 +54,7 @@ function Switcher() {
       <span data-testid="state">{`${s.manifest.id}/${modePreference}->${mode}`}</span>
       <button onClick={() => setSystem('material3')}>m3</button>
       <button onClick={() => setSystem('acme--material3')}>acme</button>
+      <button onClick={() => setSystem((current) => `${current}+`)}>append</button>
       <button onClick={() => setModePreference('dark')}>dark</button>
       <button onClick={() => setModePreference('system')}>system</button>
     </div>
@@ -161,6 +162,25 @@ describe('DesignSystemProvider', () => {
       </DesignSystemProvider>,
     );
     expect(screen.getByTestId('state').textContent).toBe('default/light->light');
+  });
+
+  it('setSystem updaters see earlier updates from the same tick', () => {
+    mockSystemDark(false);
+    const seen: string[] = [];
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(
+      <DesignSystemProvider system={undefined} onSystemChange={(id) => seen.push(id)}>
+        <Switcher />
+      </DesignSystemProvider>,
+    );
+    // No re-render between these: the second updater must build on the first update.
+    act(() => {
+      screen.getByText('m3').click();
+      screen.getByText('append').click();
+      screen.getByText('append').click();
+    });
+    expect(seen).toEqual(['material3', 'material3+', 'material3++']);
+    vi.restoreAllMocks();
   });
 
   it('controlled props win, and an unknown id falls back to the default system instead of crashing', () => {

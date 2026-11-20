@@ -4,7 +4,7 @@
 
 ## Status
 
-Measured 2026-11-20: 746 Vitest tests; e2e lab 139, dashboard 33, embed 114 passed + 3 skipped (WebKit has no constructible scoped registry).
+Measured 2026-11-20: 748 Vitest tests; e2e lab 139, dashboard 33, embed 114 passed + 3 skipped (WebKit has no constructible scoped registry).
 
 | AT | Status | Evidence |
 |---|---|---|
