@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Embed fixture: strict CSP host</title>
+    <!-- Served with a strict Content-Security-Policy (vite.config.ts, strictCspPages): the
+         allow-list policy from docs/integration/embed-csp.md, or, as strict-csp-nonce.html,
+         a per-response nonce on every script and 'strict-dynamic'. -->
+    <script src="./csp-violations.js"></script>
+    <script src="./host-auth.js" data-tenant="fontdemo"></script>
+    <script src="http://localhost:5175/embed/v1/loader.js" data-system="fontdemo" data-mode="system" data-dir="ltr" async></script>
+  </head>
+  <body>
+    <main>
+      <h1>Strict CSP host</h1>
+      <p>No inline scripts or styles are allowed on this page.</p>
+    </main>
+  </body>
+</html>

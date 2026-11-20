@@ -6,7 +6,7 @@
  * (`hashTenantSecret`). Several keys may be active at once, so a tenant can
  * rotate its secret without downtime.
  */
-import { isValidOrigin } from '@ds/embed/origin';
+import { isValidOrigin, type OriginOptions } from '@ds/embed/origin';
 import { assertValidSystemId } from '@ds/tokens';
 
 export interface TenantKey {
@@ -20,7 +20,7 @@ export interface EmbedTenant {
   tenantId: string;
   /** The design system the tenant's embed renders, e.g. `acme--fluent2`. */
   systemId: string;
-  /** Exact origins the embed may run on (https, except localhost). Also the panel's `frame-ancestors`. */
+  /** Exact origins the embed may run on (https; localhost only in development). Also the panel's `frame-ancestors`. */
   allowedOrigins: string[];
   keys: TenantKey[];
 }
@@ -35,11 +35,21 @@ const TENANT_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const KEY_ID = /^[\w.-]{1,64}$/;
 const SHA256_B64URL = /^[\w-]{43}$/;
 
+/** Server-side origin policy: local hosts only with an explicit dev flag. */
+export interface DevOptions {
+  /** Development only: accept `http://localhost` (and 127.0.0.1, [::1]) origins. Default false. */
+  allowLocalhost?: boolean;
+}
+
+/** An exact origin under the server's policy: https, and `http://localhost` only with `allowLocalhost`. */
+export const isAllowedOriginFormat = (origin: unknown, { allowLocalhost = false }: DevOptions = {}): origin is string =>
+  isValidOrigin(origin, { allowLocalhost } satisfies OriginOptions);
+
 const fail = (message: string): never => {
   throw new Error(`[embed-auth] ${message}`);
 };
 
-function parseTenant(value: unknown, index: number): EmbedTenant {
+function parseTenant(value: unknown, index: number, dev: DevOptions): EmbedTenant {
   const where = `tenants[${index}]`;
   if (typeof value !== 'object' || value === null) return fail(`${where} is not an object`);
   const { tenantId, systemId, allowedOrigins, keys } = value as Record<string, unknown>;
@@ -48,7 +58,7 @@ function parseTenant(value: unknown, index: number): EmbedTenant {
   assertValidSystemId(systemId);
   if (!Array.isArray(allowedOrigins)) return fail(`${where}.allowedOrigins must be an array`);
   for (const origin of allowedOrigins) {
-    if (!isValidOrigin(origin)) fail(`${where}.allowedOrigins: "${String(origin)}" is not an exact https origin (http only for localhost)`);
+    if (!isAllowedOriginFormat(origin, dev)) fail(`${where}.allowedOrigins: "${String(origin)}" is not an exact https origin (localhost only with allowLocalhost)`);
   }
   if (!Array.isArray(keys)) return fail(`${where}.keys must be an array`);
   const parsedKeys = keys.map((key, k): TenantKey => {
@@ -61,9 +71,9 @@ function parseTenant(value: unknown, index: number): EmbedTenant {
 }
 
 /** Validates tenant configuration from JSON (or any untrusted source). Throws on the first problem. */
-export function parseEmbedTenants(value: unknown): EmbedTenant[] {
+export function parseEmbedTenants(value: unknown, dev: DevOptions = {}): EmbedTenant[] {
   if (!Array.isArray(value)) return fail('tenant configuration must be an array');
-  const tenants = value.map(parseTenant);
+  const tenants = value.map((tenant, index) => parseTenant(tenant, index, dev));
   for (const field of ['tenantId', 'systemId'] as const) {
     const seen = new Set<string>();
     for (const tenant of tenants) {
@@ -79,14 +89,14 @@ export class InMemoryEmbedTenantRegistry implements EmbedTenantRegistry {
   readonly #byId: Map<string, EmbedTenant>;
   readonly #bySystem: Map<string, EmbedTenant>;
 
-  constructor(tenants: unknown) {
-    const parsed = parseEmbedTenants(tenants);
+  constructor(tenants: unknown, dev: DevOptions = {}) {
+    const parsed = parseEmbedTenants(tenants, dev);
     this.#byId = new Map(parsed.map((t) => [t.tenantId, t]));
     this.#bySystem = new Map(parsed.map((t) => [t.systemId, t]));
   }
 
-  static fromJson(json: string): InMemoryEmbedTenantRegistry {
-    return new InMemoryEmbedTenantRegistry(JSON.parse(json));
+  static fromJson(json: string, dev: DevOptions = {}): InMemoryEmbedTenantRegistry {
+    return new InMemoryEmbedTenantRegistry(JSON.parse(json), dev);
   }
 
   async byId(tenantId: string): Promise<EmbedTenant | undefined> {
@@ -104,7 +114,8 @@ export class InMemoryEmbedTenantRegistry implements EmbedTenantRegistry {
  * again here (any registry implementation may back this), so nothing that
  * isn't an exact origin can reach the header.
  */
-export function frameAncestorsFor(tenant: EmbedTenant | undefined): string {
-  const origins = tenant?.allowedOrigins.filter(isValidOrigin) ?? [];
+export function frameAncestorsFor(tenant: EmbedTenant | undefined, dev: DevOptions = {}): string {
+  const origins = tenant?.allowedOrigins.filter((origin) => isAllowedOriginFormat(origin, dev)) ?? [];
   return origins.length > 0 ? origins.join(' ') : "'none'";
 }
+

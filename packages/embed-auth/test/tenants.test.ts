@@ -28,9 +28,12 @@ describe('tenant embed config', () => {
     expect(() => parseEmbedTenants([tenant({ allowedOrigins: [origin] })])).toThrow(/allowedOrigins/);
   });
 
-  it('accepts https origins with ports and http only for localhost', () => {
-    const origins = ['https://acme.test:8443', 'http://localhost:5174', 'http://127.0.0.1:5174', 'http://[::1]:5174'];
-    expect(parseEmbedTenants([tenant({ allowedOrigins: origins })])[0].allowedOrigins).toEqual(origins);
+  it('accepts https origins with ports, and local hosts only with the dev flag', () => {
+    expect(parseEmbedTenants([tenant({ allowedOrigins: ['https://acme.test:8443'] })])[0].allowedOrigins).toEqual(['https://acme.test:8443']);
+    const local = ['http://localhost:5174', 'http://127.0.0.1:5174', 'http://[::1]:5174', 'https://localhost:8443'];
+    for (const origin of local) expect(() => parseEmbedTenants([tenant({ allowedOrigins: [origin] })])).toThrow(/allowedOrigins/);
+    expect(parseEmbedTenants([tenant({ allowedOrigins: local })], { allowLocalhost: true })[0].allowedOrigins).toEqual(local);
+    expect(frameAncestorsFor(tenant({ allowedOrigins: local }) as EmbedTenant)).toBe("'none'");
   });
 
   it.each([

@@ -73,7 +73,7 @@ export const sessionUrl = (base: URL) => new URL('api/embed/session', base);
 
 export const pointerUrl =(base: URL, system: string) => new URL(`ds/${system}/current.json`, base);
 
-export function tokensUrl(base: URL, system: string, version: string, file: 'tokens.json' | 'tokens.css'): URL {
+export function tokensUrl(base: URL, system: string, version: string, file: 'tokens.json' | 'tokens.css' | 'manifest.json'): URL {
   assertValidSystemId(system);
   assertValidVersion(version);
   return new URL(`ds/${system}/${version}/${file}`, base);

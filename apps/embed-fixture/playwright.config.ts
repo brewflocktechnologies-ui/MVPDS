@@ -18,6 +18,8 @@ export default defineConfig({
   reporter: [['list']],
   snapshotPathTemplate: 'test-results/live-baselines/{arg}{ext}',
   updateSnapshots: 'none',
+  // Generous for slow CI or a loaded machine; assertions wait for explicit signals, never for time.
+  expect: { timeout: 10_000 },
   use: {
     baseURL: HOST_ORIGIN,
     viewport,

@@ -8,7 +8,7 @@ export const ACME_SECRET = 'acme-secret-0123456789abcdefghijklmnopqrstuv';
 export const acme: EmbedTenant = {
   tenantId: 'acme',
   systemId: 'acme--fluent2',
-  allowedOrigins: [HOST, OTHER_ALLOWED, 'http://localhost:5174'],
+  allowedOrigins: [HOST, OTHER_ALLOWED],
   keys: [{ id: 'acme-1', sha256: hashTenantSecret(ACME_SECRET) }],
 };
 

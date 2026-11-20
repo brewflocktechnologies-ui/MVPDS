@@ -1,5 +1,5 @@
 import { decodeJwt, decodeProtectedHeader, SignJWT, type JWTPayload } from 'jose';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createEmbedKeySet,
   EMBED_ALG,
@@ -78,6 +78,13 @@ describe('mintEmbedToken', () => {
     ['a sub with whitespace', { sub: 'user 1' }, 'invalid_request'],
     ['an overlong sub', { sub: 'x'.repeat(257) }, 'invalid_request'],
     ['a name with a control character', { name: 'Ada\nLovelace' }, 'invalid_request'],
+    ['a name with a C1 control', { name: `Ada${String.fromCharCode(0x85)}` }, 'invalid_request'],
+    ['a name with a bidi override', { name: `Ada${String.fromCharCode(0x202e)}ecalevoL` }, 'invalid_request'],
+    ['a name with a bidi isolate', { name: `Ada${String.fromCharCode(0x2066)}x` }, 'invalid_request'],
+    ['a name with a zero-width space', { name: `Ad${String.fromCharCode(0x200b)}a` }, 'invalid_request'],
+    ['a name with a zero-width joiner', { name: `Ad${String.fromCharCode(0x200d)}a` }, 'invalid_request'],
+    ['a name with a byte-order mark', { name: `${String.fromCharCode(0xfeff)}Ada` }, 'invalid_request'],
+    ['a name with a line separator', { name: `Ada${String.fromCharCode(0x2028)}x` }, 'invalid_request'],
     ['an overlong name', { name: 'n'.repeat(101) }, 'invalid_request'],
   ])('rejects %s', async (_case, input, code) => {
     const { keys } = await keySet();
@@ -141,8 +148,26 @@ describe('verifyEmbedToken', () => {
     expect(await rejection(verify(token, keys))).toBe('invalid_token');
   });
 
+  it('never puts caller input in error messages (they go to server logs)', async () => {
+    const { keys } = await keySet();
+    const error = (await mint(keys, { origin: 'https://attacker.test' }).catch((e: unknown) => e)) as Error;
+    expect(error.message).not.toContain('attacker');
+  });
+
+  it('accepts names in any script, with spaces and punctuation', async () => {
+    const { keys } = await keySet();
+    for (const name of ['Ada Lovelace', 'José Müller-Lüdenscheidt', '山田 太郎', 'محمد علي', "O'Brien (Support)"]) {
+      await expect(mint(keys, { name })).resolves.toBeTruthy();
+    }
+  });
+
   it.each([
     ['wrong audience', { aud: 'dashboard' }, {}],
+    ['an array audience that contains the panel', { aud: [EMBED_AUDIENCE, 'dashboard'] }, {}],
+    ['an array audience of just the panel', { aud: [EMBED_AUDIENCE] }, {}],
+    ['alg EdDSA (same key, not the alg we sign with)', {}, { alg: 'EdDSA' }],
+    ['an overlong jti', { jti: 'j'.repeat(129) }, {}],
+    ['iat in the future', { iat: T0 + 120 }, {}],
     ['wrong issuer', { iss: 'https://evil.test' }, {}],
     ['no typ', {}, { typ: undefined }],
     ['a generic typ', {}, { typ: 'JWT' }],
@@ -200,6 +225,19 @@ describe('key rotation (kid)', () => {
     const dropped = { publicKeys: rotated.publicKeys.filter((k) => k.kid !== 'k1') };
     expect(await rejection(verify(oldToken, dropped))).toBe('invalid_token');
     await expect(verify(newToken, dropped)).resolves.toBeTruthy();
+  });
+
+  it('refuses test-only keys when NODE_ENV is production', async () => {
+    const { privateJwk } = await keySet('test-only-fixture');
+    await expect(createEmbedKeySet(privateJwk)).resolves.toBeTruthy();
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      await expect(createEmbedKeySet(privateJwk)).rejects.toThrow(/test-only key/);
+      const { privateJwk: real } = await keySet('k1');
+      await expect(createEmbedKeySet(real, [{ ...privateJwk, kid: 'test-only-old' }])).rejects.toThrow(/test-only key/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('refuses duplicate kids, public-only signing keys and non-Ed25519 keys', async () => {

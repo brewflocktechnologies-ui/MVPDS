@@ -22,15 +22,21 @@ export function generateTenantSecret(): string {
   return randomBytes(32).toString('base64url');
 }
 
-/** The tenant key the secret belongs to, or undefined. Constant time in the secret's content. */
-export function matchTenantSecret(tenant: EmbedTenant, secret: string): TenantKey | undefined {
+/** Compared against for an unknown tenant, so the response time doesn't say whether a tenant exists. */
+const DUMMY_KEYS: TenantKey[] = [{ id: 'dummy', sha256: hashTenantSecret('dummy') }];
+
+/**
+ * The tenant key the secret belongs to, or undefined. Constant time in the
+ * secret's content; an unknown tenant (undefined) does the same work and fails.
+ */
+export function matchTenantSecret(tenant: EmbedTenant | undefined, secret: string): TenantKey | undefined {
   const presented = digest(secret);
   let match: TenantKey | undefined;
-  for (const key of tenant.keys) {
+  for (const key of tenant?.keys ?? DUMMY_KEYS) {
     const stored = Buffer.from(key.sha256, 'base64url');
     // Both are 32 bytes for a valid registry; a malformed entry never matches.
     const equal = stored.length === presented.length && timingSafeEqual(stored, presented);
     if (equal && !match) match = key;
   }
-  return match;
+  return tenant ? match : undefined;
 }

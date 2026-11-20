@@ -29,9 +29,14 @@ export interface EmbedKeySet {
 }
 
 const KID = /^[\w.-]{1,64}$/;
+/** Key ids of committed test keys start with this; they are refused when `NODE_ENV` is `production`. */
+export const TEST_ONLY_KID_PREFIX = 'test-only-';
 
 function assertKid(kid: unknown): asserts kid is string {
   if (typeof kid !== 'string' || !KID.test(kid)) throw new Error(`[embed-auth] invalid key id "${String(kid)}"`);
+  if (kid.startsWith(TEST_ONLY_KID_PREFIX) && globalThis.process?.env?.NODE_ENV === 'production') {
+    throw new Error(`[embed-auth] refusing test-only key "${kid}" in production`);
+  }
 }
 
 function toPublicJwk(jwk: JWK, kid: string): EmbedPublicJwk {
