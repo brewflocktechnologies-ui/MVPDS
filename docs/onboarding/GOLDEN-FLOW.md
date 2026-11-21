@@ -1,0 +1,145 @@
+# Golden flow: onboarding a tenant
+
+How a new tenant goes from "we received their design tokens" to "their host renders their design language, in light and dark, and their chat widget works". It is the canonical, repeatable path; GitHub (Primer) is the worked example in [`github/`](github/README.md).
+
+**Nothing in this flow changes platform code.** A tenant is data: a registry record, a draft, immutable published versions and embed settings. No deploy, no rebuild, no new component. (`apps/dashboard/src/tenants.ts`: "Onboarding a tenant needs no deploy.")
+
+Progress is logged by every agent or person who works a phase, in [`progress/registry.jsonl`](progress/README.md), and watched in `progress/index.html`.
+
+## Who does what
+
+| Role | Does |
+|---|---|
+| **Tenant** | Provides the inputs in phase 0 and signs off inferred values |
+| **Operator** (person or agent) | Runs phases 1 to 6 in the Studio and logs each step |
+| **Platform** | Accepts only what it can express, and gates publish on errors and contrast |
+| **Reviewer** | Checks the evidence in phase 6 and records the hand-over |
+
+## Phases at a glance
+
+| # | Phase | Tenant provides | Platform accepts / enforces | Done when (evidence) |
+|---|---|---|---|---|
+| 0 | Intake | id, display name, host, token export, allowed origins, font licence (optional), brand contact | See "What is accepted" below | Inputs in hand; format recognised |
+| 1 | Triage and convert | sign-off on inferred values | Canonical names, opaque colours, px lengths | Canonical `light` and `dark` files; coverage and gap report |
+| 2 | Register tenant | n/a | Valid id and host, unique, admin host only | Tenant row in the Studio list (`tenants.json`) |
+| 3 | Studio import | n/a | Sanitizer, limits, contrast gate | Draft saved; `gate-status` passes; zero errors |
+| 4 | Publish | n/a | Gated `publish()`; immutable version | `1.0.0` current; `systemId` = tenant id |
+| 5 | Embed | origins, a place for the secret | Origin allow-list, hashed secrets | Panel header allows only those origins; token mints |
+| 6 | Verify and hand over | final sign-off | n/a | Checklist below green; hand-over record filled |
+| 7 | Later | n/a | See "Known limits" | Out of scope for a first onboarding |
+
+## What is accepted
+
+Everything enters through the Studio's start forms (`apps/dashboard/src/server/studio/validation.ts`) and the token compiler's importers (`packages/token-compiler/src/importers`).
+
+| Input | Accepted | Notes |
+|---|---|---|
+| **DTCG per mode** | One JSON file for `light` and/or `dark` | Missing mode is generated from the other. Preferred for a design-system export. |
+| **DTCG Resolver** | A Resolver document and up to 20 referenced files | `sets` and `modifiers`; exactly one modifier with `light`/`dark` contexts |
+| **shadcn theme CSS** | The `:root` and `.dark` blocks | `rem` radius becomes px; bare HSL channels accepted; translucent colours are composited |
+| **Brand basics (seed)** | Primary colour, optional secondary and neutral, font stack, corner, density | The generator makes every role in both modes |
+| **Template** | Default, Material 3 or Fluent 2, optional brand colour | |
+
+Rules every value passes (`values/sanitize.ts`, `limits.ts`):
+
+- **Names**: a source path equal to a canonical token name maps automatically (`color.brand.background`). Any other path is *unmapped* until you map it in the Studio. One source path per canonical slot. The platform has **79 canonical tokens**; a tenant need not author all of them, the preset you extend fills the rest.
+- **Colours**: hex, `rgb()`, `hsl()`, `oklch()`, `oklab()` or named, and **opaque**. Translucent colours are rejected (the shadcn importer is the only one that composites).
+- **Lengths**: `px` (or `0`). `rem`, `em` and `%` are rejected.
+- **Types**: `color`, `dimension`, `duration`, `fontFamily`, `fontWeight`, `number`, `shadow`, `cubicBezier`. A source `$type` must match the canonical type (a `number` is not a `dimension`).
+- **Not supported**: `$extends`, JSON-pointer `$ref` aliases, composite `typography`, `border`, `transition`, `gradient`, `strokeStyle`.
+- **Limits**: 512K characters, 2,000 tokens, depth 32, alias chain 32, 512 characters per resolved value, 512 KB per uploaded file.
+- **Always rejected**: `url()`, `@import` and other @-rules, `expression()`, leftover `var()`, escapes, comments, control characters.
+- **Contrast gate**: every pair in `packages/tokens/src/contrast.ts` must pass (WCAG AA) in both modes. The Studio offers per-pair suggestions and a joint fix plan.
+
+## Phase 0: Intake
+
+**Tenant provides**
+
+- Tenant **id**: lowercase letters, digits, single dashes; not a preset id; no `--`; not `fonts`.
+- **Display name** (1 to 80 characters), and the **host** the tenant will be served on (`<id>.localhost` in development).
+- The **token export** (any accepted input above), and a note of what it contains.
+- The **origins** of the websites that will embed the chat (exact `scheme://host:port`).
+- A **font** only if they have a WOFF2 file they are licensed to embed.
+
+**Operator**: confirm the format is on the accepted list; if the export is something else (Tokens Studio legacy JSON, Figma variables via API), stop and agree a conversion. Log phase 0.
+
+## Phase 1: Triage and convert
+
+1. Resolve the export against the canonical contract: which of the 79 tokens exist, which do not, which values are translucent, `rem`, or the wrong `$type`.
+2. Write a **coverage and gap report** and decide each gap: author it from the source, infer it from a documented anchor, or let the preset fill it. **Every inferred value goes on a sign-off list for the tenant.**
+3. Produce two files with canonical names: `light.tokens.json` and `dark.tokens.json`. Put the mode-independent tokens (radius, spacing, type scale) in **both** files. Record the provenance of each token in `$description` and keep a mapping table.
+4. Commit the files. `.data/` is gitignored, so the committed inputs are what make the onboarding repeatable.
+
+Example: GitHub's export needed alias resolution, alpha compositing, number to px conversion and inferred neutrals; see [`github/README.md`](github/README.md).
+
+## Phase 2: Register the tenant
+
+On the **admin host's** Studio (`STUDIO_ADMIN_HOST`, for example `localhost:3000`), use **Add a tenant**: Name, Id, Host. The Studio must be enabled (`STUDIO_ENABLED=1`); see `apps/dashboard/src/server/config.ts`.
+
+Gate: the new row appears in the tenant list. Until the first publish the host renders the Platform default.
+
+## Phase 3: Studio import
+
+Open **the tenant's own host**: `http://<id>.localhost:3000/studio`. The tenant is whatever host you are on; there is no tenant picker. Do not do this on the admin host (that would build Platform's draft).
+
+1. **Import DTCG tokens**: choose **One file per mode**, upload the light and dark files, keep **Default** as the preset to extend, and import.
+2. Read the draft: **Errors** (any error blocks publish), **Warnings**, the **unmapped** count, **Contrast** and **Preview** (the real React and Lit components in the draft's tokens).
+3. If a **Mapping** card appears, map each source path to a canonical slot and save.
+4. If contrast fails, **apply the suggested fix** per pair or **apply all fixes**. Fixes are saved as pins and recorded.
+5. Optionally upload the tenant's font (WOFF2, licence attestation required).
+
+Gate: `The draft passes the publish gate.` with no errors.
+
+## Phase 4: Publish
+
+Use the **Publish** card; the first publish is `1.0.0`. Publish order is version, font, record, then `current`, and then the tenant's `systemId` is switched to its own id once. Published versions are immutable; a mistake is a new version or a rollback from the **Versions** table.
+
+## Phase 5: Embed (chat widget)
+
+In the tenant Studio's **Embed** card:
+
+1. **Allow origin** for each origin from phase 0.
+2. **Issue a secret**. It is shown **once**; store it only in the tenant's backend. Never put it in this repository, a log, the registry, or a browser page.
+3. Give the tenant the snippet shown in the card:
+   ```html
+   <script src="<PLATFORM_ORIGIN>/embed/v1/loader.js" data-system="<id>" data-mode="system" async></script>
+   ```
+   and the contract for their page: define `window.dsChat.getToken()` calling **their own backend**, which sends `Authorization: Bearer <secret>` to `POST /api/embed/token` and returns the short-lived token. Tokens are single use.
+
+Gate: the panel's `frame-ancestors` lists exactly the allowed origins (checks below).
+
+## Phase 6: Verify and hand over
+
+Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashboard/test/github-onboarding.test.ts` and `apps/dashboard/e2e/github-onboarding.spec.ts`. Checks 6 and 7 are manual.
+
+| # | Check | How |
+|---|---|---|
+| 1 | Inputs compile with zero errors and warnings, nothing unmapped, every contrast pair passes | Studio `gate-status`, or the unit test |
+| 2 | The published tokens are the intended ones | `curl -s http://127.0.0.1:3000/ds/<id>/current.json`, then `.../ds/<id>/<version>/tokens.css` contains `[data-ds-system="<id>"]` |
+| 3 | The host renders the tenant | `curl -s -H "Host: <id>.localhost:3000" http://127.0.0.1:3000/` contains `data-ds-system="<id>"` and `/ds/<id>/<version>/tokens.css` |
+| 4 | Dark renders the dark tokens | the same request with `Cookie: ds-mode=dark` contains `data-ds-mode="dark"` |
+| 5 | The panel is framed only by allowed origins | `curl.exe -s -D - -o NUL "http://127.0.0.1:3000/embed/v1/panel.html?system=<id>"` shows `frame-ancestors <origin>` and `Cache-Control: private, no-store` |
+| 6 | The widget works on the tenant's page | Launcher visible, panel opens, signed-in state shown |
+| 7 | No regression | `pnpm smoke` (needs `pnpm platform`); for a deeper check follow `docs/regression/CHECKLIST.md` |
+
+**Hand-over record** (put it in the tenant's folder under `docs/onboarding/<tenant>/`): version published, date, who ran it, the sign-off list and its status, allowed origins, key id (never the secret), and the commit of the inputs.
+
+## Known limits (be honest with the tenant)
+
+- **Production**: the Studio has no admin authentication yet and **refuses to start in production** (`STUDIO_ENABLED=1` is rejected). In production, tenant data must be prepared in a trusted environment. See `ROADMAP.md`.
+- **Single instance**: embed sessions, the replay guard and rate limits are in process memory.
+- **One design system per tenant**: the system id equals the tenant id, the Studio keeps one draft per tenant, and the embed's `data-system` is the tenant id. Light and dark are modes of that one system. **Variants** (for example high contrast or dimmed) need a future platform change: several system ids per tenant, a selector, a draft per system. Plan it as its own phase.
+- **Storybook, the lab and the embed fixture** only know the built-in systems. A Studio tenant does not appear there, and does not need to.
+- **Importers that do not exist**: Tokens Studio legacy JSON, Figma variables via the Figma API.
+- **Recompiles**: after a canonical minor, run `pnpm studio:recompile` to rebuild every tenant.
+
+## Checklist for a new tenant
+
+- [ ] Phase 0 inputs complete, format accepted
+- [ ] Canonical files committed; sign-off list sent
+- [ ] Tenant registered on the admin host
+- [ ] Draft imported on the tenant host; no errors; gate passes
+- [ ] Published `1.0.0`; `systemId` = tenant id
+- [ ] Origins allowed; secret issued and stored only by the tenant
+- [ ] Phase 6 checks green; hand-over record written
+- [ ] Every phase logged in `progress/registry.jsonl`

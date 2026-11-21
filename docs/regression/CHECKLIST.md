@@ -35,9 +35,9 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 122 | mint and verify, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
-| `dashboard` | 103 | Studio repository, actions, publish order, locks, fonts, embed registry, startup validation |
+| `dashboard` | 123 | Studio repository, actions, publish order, locks, fonts, embed registry, startup validation, GitHub onboarding inputs and the progress-registry contract (`test/github-onboarding.test.ts`) |
 | `lab` | 14 | app shell, switchers, Settings, Token Inspector, Parity page |
-| **Total** | **748** | |
+| **Total** | **768** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
@@ -60,7 +60,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 | # | Suite | Command | Ports | Baseline |
 |---|---|---|---|---|
 | 3.1 | Lab: theming + AT-13 parity matrix (9 systems × 2 modes × 2 directions) + axe | `pnpm playwright` | 5173 | **139 passed** |
-| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals | `pnpm dashboard:e2e` | 3100–3102 | **33 passed** |
+| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub onboarding golden flow, progress registry viewer | `pnpm dashboard:e2e` | 3100–3102 | **43 passed** |
 | 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
@@ -89,9 +89,9 @@ Overall: GREEN | RED
 | Phase | Gate | Result | Evidence |
 |---|---|---|---|
 | 0 | clean slate / install / browsers | ✅ | clean; frozen lockfile |
-| 1 | tokens / typecheck / unit | ✅ | 18/18 typecheck; 748 tests; budgets 1.27 / 16.89 kB |
+| 1 | tokens / typecheck / unit | ✅ | 18/18 typecheck; 768 tests; budgets 1.27 / 16.89 kB |
 | 2 | pack:check / registry / storybook:build | ✅ | |
-| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 139 / 33 / 114 (+3 skipped) |
+| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 139 / 43 / 114 (+3 skipped) |
 | 4 | platform / smoke / visual | ✅ | 10/10 |
 
 Findings (regressions, flakes with re-run evidence, baseline changes):
