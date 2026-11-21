@@ -6,10 +6,12 @@
  * the Studio changed (an override, merged over the seed by id). Onboarding a
  * tenant needs no deploy.
  *
- * System ids: a tenant's own design system has the tenant's id. Seed tenants
- * render a built-in fixture (`acme--fluent2`) until their first Studio publish;
- * from then on they render their own id (`acme`), which never changes again, so
- * an embed snippet (`data-system`) stays valid.
+ * System ids: a tenant's own (default) design system has the tenant's id. Seed
+ * tenants render the built-in Default (`default`) until their first Studio
+ * publish; from then on they render their own id (`acme`), which never changes
+ * again, so an embed snippet (`data-system`) stays valid. A tenant may have more
+ * systems, named `<tenant>--<variant>`: `systems` lists them all, default first.
+ * A system id belongs to one tenant (the built-in `default` is shared by all).
  *
  * The host is the only input. Deployments must make `Host` trustworthy: behind
  * a reverse proxy or CDN, forward only allow-listed host names (and never
@@ -18,15 +20,17 @@
  * the default tenant, never to another tenant; the Studio never falls back
  * (see `findTenantByHost`).
  */
-import { assertValidSystemId, presetList } from '@ds/tokens';
+import { assertValidSystemId, presetList, variantSystemId } from '@ds/tokens';
 
 export interface Tenant {
   /** Stable id; also the id of the design system the Studio publishes for this tenant. */
   id: string;
   /** Host name without port, lowercase. */
   host: string;
-  /** Published design-system id served under /ds/<id>/. */
+  /** The default design system: rendered unless a visitor picks another (`default` until the first publish, then the tenant id). */
   systemId: string;
+  /** Every design system of this tenant, the default (`systemId`) first, then `<id>--<variant>` ids. Always present after normalisation. */
+  systems: string[];
   /** Display name. */
   name: string;
 }
@@ -34,13 +38,13 @@ export interface Tenant {
 /** What the repository stores: a whole tenant, or for a seed tenant only the fields that differ. */
 export type TenantRecord = Pick<Tenant, 'id'> & Partial<Omit<Tenant, 'id'>>;
 
-export const DEFAULT_TENANT: Tenant = { id: 'platform', host: 'localhost', systemId: 'default', name: 'Platform' };
+export const DEFAULT_TENANT: Tenant = { id: 'platform', host: 'localhost', systemId: 'default', systems: ['default'], name: 'Platform' };
 
 /** The tenants that ship with the platform (the registry's seed). */
 export const seedTenants: readonly Tenant[] = [
   DEFAULT_TENANT,
-  { id: 'acme', host: 'acme.localhost', systemId: 'acme--fluent2', name: 'Acme Corp' },
-  { id: 'globex', host: 'globex.localhost', systemId: 'globex--material3', name: 'Globex' },
+  { id: 'acme', host: 'acme.localhost', systemId: 'default', systems: ['default'], name: 'Acme Corp' },
+  { id: 'globex', host: 'globex.localhost', systemId: 'default', systems: ['default'], name: 'Globex' },
 ];
 
 /** Host name without port, lowercase (`Acme.LocalHost:3000` → `acme.localhost`). */
@@ -53,6 +57,34 @@ const HOST_PATTERN = new RegExp(`^${HOST_LABEL}(?:\\.${HOST_LABEL})*$`);
 const MAX_NAME = 80;
 /** Path segments under the store root that are not design systems. */
 const RESERVED_TENANT_IDS = new Set(['fonts']);
+
+const MAX_SYSTEMS = 20;
+const MAX_ID = 64;
+/** A variant name: lowercase letters and digits, single dashes between them. */
+const VARIANT_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+const isBuiltInSystem = (id: unknown) => presetList.some((p) => p.id === id);
+
+/** Why `variant` cannot name a design system of `tenantId` (the id would be invalid, too long or reserved), or undefined. */
+export function variantProblem(tenantId: string, variant: string): string | undefined {
+  if (!VARIANT_PATTERN.test(variant)) return 'Use lowercase letters, digits and single dashes.';
+  const id = variantSystemId(tenantId, variant);
+  if (id.length > MAX_ID) return 'This name is too long.';
+  try {
+    assertValidSystemId(id);
+  } catch {
+    return 'This name is not allowed.';
+  }
+  return undefined;
+}
+
+/** True for `<tenantId>--<variant>` with a valid variant name: an id this tenant may own. */
+export function isVariantOf(tenantId: string, systemId: string): boolean {
+  return systemId.startsWith(`${tenantId}--`) && variantProblem(tenantId, systemId.slice(tenantId.length + 2)) === undefined;
+}
+
+/** The variant name of a variant system id (`acme--dark` -> `dark`). */
+export const variantName = (tenantId: string, systemId: string): string => systemId.slice(tenantId.length + 2);
 
 /** Why the given fields are invalid (the first problem per field); only the fields present are checked, `id` always. */
 export function tenantProblems(tenant: TenantRecord): Partial<Record<keyof Tenant, string>> {
@@ -75,6 +107,24 @@ export function tenantProblems(tenant: TenantRecord): Partial<Record<keyof Tenan
       problems.systemId = 'Not a valid design-system id.';
     }
   }
+  if (tenant.systems !== undefined) {
+    const list: unknown = tenant.systems;
+    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_SYSTEMS) {
+      problems.systems = `A tenant has 1–${MAX_SYSTEMS} design systems.`;
+    } else if (list.some((s, i) => typeof s !== 'string' || list.indexOf(s) !== i)) {
+      problems.systems = 'Design-system ids must be unique strings.';
+    } else if (list.some((s: string, i) => i > 0 && !isVariantOf(tenant.id, s))) {
+      problems.systems = `Extra design systems must be named ${tenant.id}--<variant>.`;
+    } else if (tenant.systemId !== undefined && list[0] !== tenant.systemId) {
+      problems.systems = 'The default design system must come first.';
+    } else {
+      try {
+        for (const s of list as string[]) assertValidSystemId(s);
+      } catch {
+        problems.systems = 'Not a valid design-system id.';
+      }
+    }
+  }
   if (tenant.name !== undefined && (tenant.name.trim().length === 0 || tenant.name.length > MAX_NAME || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(tenant.name))) {
     problems.name = `Use 1–${MAX_NAME} characters without control characters.`;
   }
@@ -82,6 +132,24 @@ export function tenantProblems(tenant: TenantRecord): Partial<Record<keyof Tenan
 }
 
 const isComplete = (t: TenantRecord): t is Tenant => [t.host, t.systemId, t.name].every((v) => typeof v === 'string');
+
+/**
+ * Brings a record to the shape the registry serves: `systems` present, the default first and every id listed once, no
+ * built-in id beyond the default (a seed tenant's `default` stops being listed once it has its own system). A record
+ * without `systems` (stored before tenants had several) gets `[systemId]`. Ids are not validated here (`tenantProblems`).
+ */
+export function normalizeTenant<T extends TenantRecord>(tenant: T): T {
+  if (typeof tenant.systemId !== 'string') return tenant;
+  const listed: unknown[] = Array.isArray(tenant.systems) ? tenant.systems : [];
+  const rest = listed.filter((s, i) => s !== tenant.systemId && !isBuiltInSystem(s) && listed.indexOf(s) === i);
+  return { ...tenant, systems: [tenant.systemId, ...rest] as string[] };
+}
+
+/** The default and the system list after `systemId` was published: a variant is added; the tenant's own id becomes the default. */
+export function withSystem(tenant: Pick<Tenant, 'id' | 'systemId' | 'systems'>, systemId: string): Pick<Tenant, 'systemId' | 'systems'> {
+  const next = normalizeTenant({ id: tenant.id, systemId: systemId === tenant.id ? tenant.id : tenant.systemId, systems: [...tenant.systems, systemId] });
+  return { systemId: next.systemId as string, systems: next.systems as string[] };
+}
 
 /**
  * Seed tenants with their stored overrides, then the stored tenants. An invalid
@@ -92,20 +160,29 @@ const isComplete = (t: TenantRecord): t is Tenant => [t.host, t.systemId, t.name
 export function mergeTenants(seed: readonly Tenant[], stored: readonly TenantRecord[], log: (message: string) => void = console.error): Tenant[] {
   const byId = new Map(stored.map((r) => [r.id, r]));
   const merged = seed.map((t) => {
-    const withOverride = { ...t, ...byId.get(t.id), id: t.id };
+    const withOverride = normalizeTenant({ ...t, ...byId.get(t.id), id: t.id });
     if (Object.keys(tenantProblems(withOverride)).length === 0) return withOverride;
     log(`[studio] ignoring the invalid override of seed tenant "${t.id}"`);
     return t;
   });
   for (const record of stored) {
-    if (!seed.some((s) => s.id === record.id)) merged.push(record as Tenant);
+    if (!seed.some((s) => s.id === record.id)) merged.push(normalizeTenant(record) as Tenant);
   }
   const hosts = new Set<string>();
+  const claimed = new Map<string, string>();
   return merged.filter((t) => {
     const problems = Object.values(tenantProblems(t));
-    const ok = isComplete(t) && problems.length === 0 && !hosts.has(t.host);
-    if (ok) hosts.add(t.host);
-    else log(`[studio] ignoring tenant record "${t.id}": ${isComplete(t) ? (problems[0] ?? 'host already taken') : 'incomplete'}`);
+    const complete = isComplete(t);
+    // A design system belongs to one tenant (the built-in Default is shared).
+    const taken = complete ? t.systems.find((s) => !isBuiltInSystem(s) && claimed.has(s) && claimed.get(s) !== t.id) : undefined;
+    const ok = complete && problems.length === 0 && !hosts.has(t.host) && taken === undefined;
+    if (ok) {
+      hosts.add(t.host);
+      for (const s of t.systems) if (!isBuiltInSystem(s)) claimed.set(s, t.id);
+    } else {
+      const why = !complete ? 'incomplete' : (problems[0] ?? (taken ? `design system "${taken}" belongs to another tenant` : 'host already taken'));
+      log(`[studio] ignoring tenant record "${t.id}": ${why}`);
+    }
     return ok;
   });
 }

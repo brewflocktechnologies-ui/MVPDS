@@ -150,9 +150,9 @@ test('loads only the loader, the pointer, the tokens, the manifest and the launc
     await page.waitForLoadState('networkidle');
     page.off('request', record);
     expect(requests.map((path) => path.replace(/-[\w-]{8}\.js$/, '-[hash].js')).sort()).toEqual([
-      '/ds/acme--fluent2/0.1.0/manifest.json', // web fonts (the launcher chunk reads them)
-      '/ds/acme--fluent2/0.1.0/tokens.json',
-      '/ds/acme--fluent2/current.json',
+      '/ds/acme/1.0.0/manifest.json', // web fonts (the launcher chunk reads them)
+      '/ds/acme/1.0.0/tokens.json',
+      '/ds/acme/current.json',
       '/embed/v1/assets/chunk-[hash].js',
       '/embed/v1/assets/launcher-[hash].js',
       '/embed/v1/loader.js',
@@ -250,7 +250,7 @@ test.describe('AT-15: iframe panel', () => {
   });
 
   test('the panel runs under a strict CSP without violations', async ({ page, request }) => {
-    const response = await request.get(`${CDN}/embed/v1/panel.html?system=acme--fluent2`);
+    const response = await request.get(`${CDN}/embed/v1/panel.html?system=acme`);
     expect(response.headers()['content-security-policy']).toBe(panelCsp(`${HOST_ORIGIN} ${ACME_OTHER_ORIGIN}`));
     expect(response.headers()['content-security-policy']).toBe(
       `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors ${HOST_ORIGIN} https://acme.example`,
@@ -266,10 +266,10 @@ test.describe('AT-15: iframe panel', () => {
   });
 
   test('the CDN serves the cache policy and hides build metadata', async ({ request }) => {
-    const pointer = await request.get(`${CDN}/ds/acme--fluent2/current.json`);
+    const pointer = await request.get(`${CDN}/ds/acme/current.json`);
     expect(pointer.headers()['cache-control']).toBe('public, max-age=60, stale-while-revalidate=300');
     const { version } = (await pointer.json()) as { version: string };
-    const tokens = await request.get(`${CDN}/ds/acme--fluent2/${version}/tokens.json`);
+    const tokens = await request.get(`${CDN}/ds/acme/${version}/tokens.json`);
     expect(tokens.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(tokens.headers()['access-control-allow-origin']).toBe('*');
     expect((await request.get(`${CDN}/embed/v1/.vite/manifest.json`)).status()).toBe(404);
@@ -302,7 +302,7 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
     const sessionRequest = await check;
     expect(sessionRequest.method()).toBe('POST');
     expect(await sessionRequest.headerValue('authorization')).toBe(`Bearer ${token}`);
-    expect(JSON.parse(sessionRequest.postData()!)).toEqual({ origin: HOST_ORIGIN, system: 'acme--fluent2' });
+    expect(JSON.parse(sessionRequest.postData()!)).toEqual({ origin: HOST_ORIGIN, system: 'acme' });
     const session = (await (await sessionRequest.response())!.json()) as { sessionId: string };
     expect(session).toEqual({ sessionId: expect.stringMatching(/^[\w-]{43}$/), tenant: 'acme', sub: 'user-123', name: 'Ada Lovelace', expiresIn: expect.any(Number) });
     await expect(panelContent(page).locator('main')).toHaveAttribute('data-auth', 'authenticated');
@@ -353,7 +353,7 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
     // A stolen copy is no use either, even from outside a browser.
     const replay = await request.post(`${CDN}${SESSION_PATH}`, {
       headers: { Origin: CDN, Authorization: `Bearer ${token}` },
-      data: { origin: HOST_ORIGIN, system: 'acme--fluent2' },
+      data: { origin: HOST_ORIGIN, system: 'acme' },
     });
     expect(replay.status()).toBe(401);
   });
@@ -409,10 +409,10 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
     // frame-ancestors: the panel for acme's system may be framed only by acme's origins.
     const panel = (system: string) => request.get(`${CDN}/embed/v1/panel.html?system=${encodeURIComponent(system)}`);
     const ancestors = async (system: string) => /frame-ancestors ([^;]*)/.exec((await panel(system)).headers()['content-security-policy'])![1];
-    expect(await ancestors('acme--fluent2')).toBe(`${HOST_ORIGIN} ${ACME_OTHER_ORIGIN}`);
-    expect(await ancestors('globex--material3')).toBe('https://globex.example');
-    expect(await ancestors('initech--fluent2')).toBe("'none'");
-    expect(await ancestors("acme--fluent2 'self'")).toBe("'none'");
+    expect(await ancestors('acme')).toBe(`${HOST_ORIGIN} ${ACME_OTHER_ORIGIN}`);
+    expect(await ancestors('globex')).toBe('https://globex.example');
+    expect(await ancestors('initech')).toBe("'none'");
+    expect(await ancestors("acme 'self'")).toBe("'none'");
 
     // In the browser: the frame is blocked, the panel never asks for a session, and the widget gives up.
     await page.clock.install();
@@ -429,7 +429,7 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
     // Even with a valid acme token, a panel bound to the foreign origin would get no session.
     const response = await request.post(`${CDN}${SESSION_PATH}`, {
       headers: { Origin: CDN, Authorization: `Bearer ${await hostToken(request)}` },
-      data: { origin: FOREIGN_ORIGIN, system: 'acme--fluent2' },
+      data: { origin: FOREIGN_ORIGIN, system: 'acme' },
     });
     expect(response.status()).toBe(401);
   });
@@ -448,7 +448,7 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
 
     const foreignCaller = await request.post(`${CDN}${SESSION_PATH}`, {
       headers: { Origin: HOST_ORIGIN, Authorization: `Bearer ${await hostToken(request)}` },
-      data: { origin: HOST_ORIGIN, system: 'acme--fluent2' },
+      data: { origin: HOST_ORIGIN, system: 'acme' },
     });
     expect(foreignCaller.status()).toBe(403);
     expect(foreignCaller.headers()['access-control-allow-origin']).toBeUndefined();
@@ -468,12 +468,12 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
   });
 
   test('the panel is served only under its canonical path, uncached, and always with its CSP', async ({ request }) => {
-    const canonical = await request.get(`${CDN}/embed/v1/panel.html?system=acme--fluent2`);
+    const canonical = await request.get(`${CDN}/embed/v1/panel.html?system=acme`);
     expect(canonical.status()).toBe(200);
     expect(canonical.headers()['cache-control']).toBe('private, no-store');
     expect(canonical.headers()['content-security-policy']).toContain('frame-ancestors');
     for (const path of ['/embed/v1/%70anel.html', '/embed/v1/Panel.html', '/embed/v1/PANEL.HTML', '/embed/V1/panel.html', '/embed/v1//panel.html', '/embed/v1/panel.html%00', '/embed/v1/panel%2ehtml']) {
-      const response = await rawGet(`${CDN}${path}?system=acme--fluent2`);
+      const response = await rawGet(`${CDN}${path}?system=acme`);
       expect(response.status, path).toBe(404);
     }
   });
@@ -554,7 +554,7 @@ test.describe('robustness', () => {
       (src) =>
         new Promise<void>((resolve) => {
           const again = document.createElement('script');
-          Object.assign(again.dataset, { system: 'acme--fluent2', mode: 'system', dir: 'ltr' });
+          Object.assign(again.dataset, { system: 'acme', mode: 'system', dir: 'ltr' });
           again.src = src;
           again.onload = () => resolve();
           document.head.append(again);

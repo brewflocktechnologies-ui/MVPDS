@@ -18,8 +18,10 @@ export interface TenantKey {
 
 export interface EmbedTenant {
   tenantId: string;
-  /** The design system the tenant's embed renders, e.g. `acme--fluent2`. */
+  /** The tenant's default design system, e.g. `acme`. */
   systemId: string;
+  /** The tenant's other design systems (`acme--high-contrast`), embeddable by naming them in `data-system`: one tenant, one set of origins and keys. */
+  systemIds?: string[];
   /** Exact origins the embed may run on (https; localhost only in development). Also the panel's `frame-ancestors`. */
   allowedOrigins: string[];
   keys: TenantKey[];
@@ -27,7 +29,7 @@ export interface EmbedTenant {
 
 export interface EmbedTenantRegistry {
   byId(tenantId: string): Promise<EmbedTenant | undefined>;
-  /** The tenant whose embed renders this design system (the panel only knows its `system`). */
+  /** The tenant that owns this design system, its default or a variant (the panel only knows its `system`). */
   bySystem(systemId: string): Promise<EmbedTenant | undefined>;
 }
 
@@ -52,10 +54,17 @@ const fail = (message: string): never => {
 function parseTenant(value: unknown, index: number, dev: DevOptions): EmbedTenant {
   const where = `tenants[${index}]`;
   if (typeof value !== 'object' || value === null) return fail(`${where} is not an object`);
-  const { tenantId, systemId, allowedOrigins, keys } = value as Record<string, unknown>;
+  const { tenantId, systemId, systemIds, allowedOrigins, keys } = value as Record<string, unknown>;
   if (typeof tenantId !== 'string' || !TENANT_ID.test(tenantId) || tenantId.length > 64) return fail(`${where}.tenantId is invalid`);
   if (typeof systemId !== 'string') return fail(`${where}.systemId is invalid`);
   assertValidSystemId(systemId);
+  if (systemIds !== undefined) {
+    if (!Array.isArray(systemIds)) return fail(`${where}.systemIds must be an array`);
+    for (const id of systemIds) {
+      if (typeof id !== 'string') return fail(`${where}.systemIds contains a non-string`);
+      assertValidSystemId(id);
+    }
+  }
   if (!Array.isArray(allowedOrigins)) return fail(`${where}.allowedOrigins must be an array`);
   for (const origin of allowedOrigins) {
     if (!isAllowedOriginFormat(origin, dev)) fail(`${where}.allowedOrigins: "${String(origin)}" is not an exact https origin (localhost only with allowLocalhost)`);
@@ -67,18 +76,27 @@ function parseTenant(value: unknown, index: number, dev: DevOptions): EmbedTenan
     if (typeof sha256 !== 'string' || !SHA256_B64URL.test(sha256)) return fail(`${where}.keys[${k}].sha256 is not a base64url SHA-256`);
     return { id, sha256 };
   });
-  return { tenantId, systemId, allowedOrigins: [...new Set(allowedOrigins as string[])], keys: parsedKeys };
+  const extra = systemIds === undefined ? {} : { systemIds: [...new Set(systemIds as string[])].filter((id) => id !== systemId) };
+  return { tenantId, systemId, ...extra, allowedOrigins: [...new Set(allowedOrigins as string[])], keys: parsedKeys };
 }
+
+/** Every design system a tenant embeds: its default, then its variants, each once. */
+export const systemsOf = (tenant: EmbedTenant): string[] => [...new Set([tenant.systemId, ...(tenant.systemIds ?? [])])];
 
 /** Validates tenant configuration from JSON (or any untrusted source). Throws on the first problem. */
 export function parseEmbedTenants(value: unknown, dev: DevOptions = {}): EmbedTenant[] {
   if (!Array.isArray(value)) return fail('tenant configuration must be an array');
   const tenants = value.map((tenant, index) => parseTenant(tenant, index, dev));
-  for (const field of ['tenantId', 'systemId'] as const) {
-    const seen = new Set<string>();
-    for (const tenant of tenants) {
-      if (seen.has(tenant[field])) fail(`duplicate ${field} "${tenant[field]}"`);
-      seen.add(tenant[field]);
+  const seenTenants = new Set<string>();
+  // A design system names exactly one tenant: the panel only knows its `system`.
+  const owner = new Map<string, string>();
+  for (const tenant of tenants) {
+    if (seenTenants.has(tenant.tenantId)) fail(`duplicate tenantId "${tenant.tenantId}"`);
+    seenTenants.add(tenant.tenantId);
+    for (const system of systemsOf(tenant)) {
+      const claimedBy = owner.get(system);
+      if (claimedBy !== undefined && claimedBy !== tenant.tenantId) fail(`duplicate systemId "${system}"`);
+      owner.set(system, tenant.tenantId);
     }
   }
   return tenants;
@@ -92,7 +110,7 @@ export class InMemoryEmbedTenantRegistry implements EmbedTenantRegistry {
   constructor(tenants: unknown, dev: DevOptions = {}) {
     const parsed = parseEmbedTenants(tenants, dev);
     this.#byId = new Map(parsed.map((t) => [t.tenantId, t]));
-    this.#bySystem = new Map(parsed.map((t) => [t.systemId, t]));
+    this.#bySystem = new Map(parsed.flatMap((t) => systemsOf(t).map((s) => [s, t] as const)));
   }
 
   static fromJson(json: string, dev: DevOptions = {}): InMemoryEmbedTenantRegistry {

@@ -6,6 +6,7 @@
  * opened, from the public `/ds/...` files, so a page of many tenants stays light.
  */
 import { useState, type ToggleEvent } from 'react';
+import { cn } from '@ds/react';
 import type { DesignSystem } from '@ds/tokens';
 import type { ThemeEntry } from '../../../server/themes';
 import { DesignSystemPreview } from '../preview';
@@ -24,7 +25,8 @@ async function loadSystem(id: string, version: string): Promise<DesignSystem> {
 }
 
 export function ThemeCard({ entry, studioUrl }: { entry: ThemeEntry; studioUrl: string }) {
-  const { tenant, systemId, version, own, colors, problem } = entry;
+  const { tenant, systemId, key, version, own, colors, problem } = entry;
+  const isDefault = entry.default;
   const [preview, setPreview] = useState<Preview>({ status: 'idle' });
 
   async function onToggle(event: ToggleEvent<HTMLDetailsElement>) {
@@ -38,31 +40,31 @@ export function ThemeCard({ entry, studioUrl }: { entry: ThemeEntry; studioUrl: 
   }
 
   return (
-    <details onToggle={onToggle} className="rounded-surface border-thin border-stroke-2 bg-surface-card p-l" data-testid={`theme-card-${tenant.id}`}>
+    <details onToggle={onToggle} className={cn('rounded-surface border-thin border-stroke-2 bg-surface-card p-l', !isDefault && 'ms-l')} data-testid={`theme-card-${key}`}>
       <summary className="flex cursor-pointer flex-wrap items-center gap-x-l gap-y-xs">
-        <span className="text-400 font-semibold" data-testid={`theme-name-${tenant.id}`}>
+        <span className="text-400 font-semibold" data-testid={`theme-name-${key}`}>
           {tenant.name}
         </span>
         <span className="font-monospace text-200 text-foreground-2">{tenant.host}</span>
-        <span className="font-monospace text-200 text-foreground-2" data-testid={`theme-system-${tenant.id}`}>
+        <span className="font-monospace text-200 text-foreground-2" data-testid={`theme-system-${key}`}>
           {systemId}
           {version ? `@${version}` : ''}
         </span>
-        <span className="text-200 text-foreground-2" data-testid={`theme-status-${tenant.id}`}>
-          {problem ? 'Unavailable' : own ? 'Own design system' : 'Built-in (not published yet)'}
+        <span className="text-200 text-foreground-2" data-testid={`theme-status-${key}`}>
+          {problem ? 'Unavailable' : !isDefault ? 'Design system variant' : own ? 'Own design system' : 'Built-in (not published yet)'}
         </span>
       </summary>
 
       <div className="mt-m flex flex-col gap-m">
         {problem ? (
-          <p className="text-300 text-danger-foreground" data-testid={`theme-problem-${tenant.id}`}>
+          <p className="text-300 text-danger-foreground" data-testid={`theme-problem-${key}`}>
             {problem}
           </p>
         ) : null}
         {colors ? (
           <dl className="grid gap-m md:grid-cols-2">
             {(['light', 'dark'] as const).map((mode) => (
-              <div key={mode} className="flex flex-col gap-xs" data-testid={`theme-colors-${tenant.id}-${mode}`}>
+              <div key={mode} className="flex flex-col gap-xs" data-testid={`theme-colors-${key}-${mode}`}>
                 <dt className="text-300 font-semibold">{mode === 'light' ? 'Light' : 'Dark'}</dt>
                 <dd className="flex flex-wrap gap-m">
                   <Swatch value={colors[mode].brand} />

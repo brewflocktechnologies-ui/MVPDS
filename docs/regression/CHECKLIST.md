@@ -19,7 +19,7 @@ Commands are PowerShell on Windows; they work the same in bash. Expected counts 
 
 | # | Step | Command | Pass when |
 |---|---|---|---|
-| 1.1 | Tokens from source | `pnpm tokens` | 9 lines starting `system`, then `css    all.css  9 design systems bundled`. |
+| 1.1 | Tokens from source | `pnpm tokens` | One line `system default`, then `css    all.css  1 design systems bundled`. |
 | 1.2 | Typecheck (runs every `build`, incl. `next build`) | `pnpm typecheck` | `Tasks: 19 successful, 19 total`. |
 | 1.3 | Unit, browser-mode, conformance and contract tests, plus embed size budgets | `pnpm test --force` | `Tasks: 17 successful`, and the per-package counts below. |
 
@@ -27,18 +27,18 @@ Baseline unit test counts (`pnpm test --force`):
 
 | Package | Tests | Covers |
 |---|---|---|
-| `@ds/tokens` | 88 | canonical contract, derive rules, adapters, frozen format, store (incl. `listSystems`), WCAG for every system × mode |
-| `@ds/platform-client` | 91 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, plain-Node loading, real compiled artifacts |
-| `@ds/token-compiler` | 148 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity |
-| `@ds/engine` | 29 | core, React provider, server helpers, embed theming (jsdom + real Chromium) |
+| `@ds/tokens` | 41 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`), tenant over Default, WCAG for Default × mode |
+| `@ds/platform-client` | 101 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
+| `@ds/token-compiler` | 138 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity |
+| `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
 | `@ds/lit` | 61 | web components in Chromium: forms, labels, keyboard, scoped registries, RTL |
 | `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
-| `@ds/embed-auth` | 122 | mint and verify, secrets, keys and rotation, rate limits, replay, handlers |
+| `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
-| `dashboard` | 138 | Studio repository, actions, publish order, locks, fonts, embed registry, startup validation, GitHub onboarding inputs and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
-| `lab` | 29 | app shell, switchers, Settings, Token Inspector, Parity page, platform tenants (picker, tenant scope, notice) |
-| **Total** | **892** | |
+| `dashboard` | 167 | Studio repository, actions, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub onboarding inputs and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
+| `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
+| **Total** | **890** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
@@ -60,9 +60,9 @@ Size budgets (printed by `@ds/embed` test; gzip):
 
 | # | Suite | Command | Ports | Baseline |
 |---|---|---|---|---|
-| 3.1 | Lab: theming + AT-13 parity matrix (9 systems × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **145 passed** |
-| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub onboarding golden flow, progress registry viewer, tenant catalogue and themes gallery | `pnpm dashboard:e2e` | 3100–3102 | **48 passed** |
-| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
+| 3.1 | Lab: theming + AT-13 parity matrix (Default, a published tenant and its variant × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs, Theme selector) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **70 passed** |
+| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub onboarding golden flow, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery) | `pnpm dashboard:e2e` | 3100–3102 | **53 passed** |
+| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
 - A failure is first re-run **alone** (the single test, with `--retries=0`) to separate a load-related flake from a regression. Report both runs. A test that fails twice is a regression.
@@ -75,7 +75,7 @@ Rules:
 |---|---|---|---|
 | 4.1 | Start everything in the right order | `pnpm platform` (keep running; in the background for agents) | Prints `ready` for lab, dashboard, fixture, storybook. |
 | 4.2 | HTTP smoke | `pnpm smoke` (export `DS_CATALOG_TOKEN`, the one `pnpm platform` was started with, to also check the catalogue in the lab and both Storybooks) | `smoke: 11/11 passed` (`14/14` with the token). |
-| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Fluent 2 + Acme + Dark; dashboard `http://acme.localhost:3000/`; `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` and `:6007` (the toolbar **Tenant** menu lists the Studio tenants after a refresh); the lab **Tenant** picker; `http://localhost:3000/studio/themes` | Each renders with its design system; no console errors. |
+| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Default + Dark and in a published tenant (Tenant picker; the Theme selector appears only for a tenant with two systems); dashboard `http://acme.localhost:3000/`; `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` and `:6007` (the toolbar **Tenant** menu lists the Studio tenants after a refresh); the lab **Tenant** picker; `http://localhost:3000/studio/themes` | Each renders with its design system; no console errors. |
 | 4.4 | Stop everything | `pnpm clean:slate` | Ends with `[clean-slate] clean`, ports free. |
 
 ## Phase 5: Report
@@ -90,9 +90,9 @@ Overall: GREEN | RED
 | Phase | Gate | Result | Evidence |
 |---|---|---|---|
 | 0 | clean slate / install / browsers | ✅ | clean; frozen lockfile |
-| 1 | tokens / typecheck / unit | ✅ | 19/19 typecheck; 892 tests; budgets 1.27 / 16.89 kB |
+| 1 | tokens / typecheck / unit | ✅ | 19/19 typecheck; 890 tests; budgets 1.27 / 16.89 kB |
 | 2 | pack:check / registry / storybook:build | ✅ | |
-| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 145 / 48 / 114 (+3 skipped) |
+| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 70 / 53 / 114 (+3 skipped) |
 | 4 | platform / smoke / visual | ✅ | 11/11 (14/14 with the token) |
 
 Findings (regressions, flakes with re-run evidence, baseline changes):

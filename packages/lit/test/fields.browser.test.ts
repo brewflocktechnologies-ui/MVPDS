@@ -4,7 +4,7 @@ import '../src/define';
 import type { DsInput, DsTextarea } from '../src';
 import { mount, part, rgb, settle, systemTokens } from './fixture';
 
-const tokens = systemTokens('acme--fluent2', 'light');
+const tokens = systemTokens('default', 'light');
 
 describe.each([
   ['ds-input', 'input'],

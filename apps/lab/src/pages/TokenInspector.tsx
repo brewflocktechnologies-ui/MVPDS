@@ -19,7 +19,7 @@ const tokenMeta = new Map<string, { domain: CanonicalDomain; type: string; descr
 
 export function TokenInspectorPage() {
   const { system, mode, modePreference, tokens } = useDesignSystem();
-  const { preset: theme, tenant, presetMeta: themeMeta, tenantMeta } = useLabSelection();
+  const { tenant } = useLabSelection();
   const [filter, setFilter] = useState('');
 
   const resolved = useMemo(() => resolveTokensDetailed(system, mode), [system, mode]);
@@ -60,25 +60,20 @@ export function TokenInspectorPage() {
         <div>
           <h1 className="page__title">Token Inspector</h1>
           <p className="page__subtitle">
-            Every canonical semantic token, resolved live for the current theme, tenant and colour mode.
+            Every canonical semantic token, resolved live for the current tenant and colour mode.
           </p>
         </div>
       </div>
 
       <section className="summary-grid" aria-label="Current resolution">
         <Card className="summary">
-          <div className="kpi__label">Theme</div>
-          <div className="summary__value" data-testid="inspector-theme">
-            {themeMeta?.label ?? theme}
-          </div>
-          <div className="kpi__note">Adapter: {themeMeta?.adapter}</div>
-        </Card>
-        <Card className="summary">
           <div className="kpi__label">Tenant</div>
           <div className="summary__value" data-testid="inspector-tenant">
-            {tenantMeta?.name ?? tenant}
+            {tenant.name}
           </div>
-          <div className="kpi__note">{tenantMeta?.tagline}</div>
+          <div className="kpi__note" data-testid="inspector-system">
+            System: {system.manifest.id}
+          </div>
         </Card>
         <Card className="summary">
           <div className="kpi__label">Colour mode</div>
@@ -102,7 +97,7 @@ export function TokenInspectorPage() {
       <Card
         headingLevel={2}
         title="Contrast"
-        subtitle={`WCAG AA checks for the pairs components render, resolved for this theme, tenant and ${mode} mode. ${
+        subtitle={`WCAG AA checks for the pairs components render, resolved for this tenant and ${mode} mode. ${
           contrastFailures === 0 ? 'All pass.' : `${contrastFailures} below minimum.`
         }`}
         padding="none"

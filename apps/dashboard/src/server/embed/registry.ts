@@ -4,19 +4,27 @@
  * key hashes) from the Studio repository. Both are revalidated by file stamp on
  * every lookup, so a change made by any worker or process applies at once.
  *
- * Embedding needs the tenant's own design system (system id = tenant id): the panel
- * only knows the `system` in its URL, so it must name exactly one tenant, for good.
+ * Embedding needs the tenant's own design system (default system id = tenant id): the panel
+ * only knows the `system` in its URL, so it must name exactly one tenant, for good. A tenant's
+ * variants (`<tenant>--<variant>`) are named by their own ids and resolve to the same tenant,
+ * so origins and secrets stay per tenant.
  * A tenant gets its own system at its first Studio publish. Until then it renders a
- * built-in (`default`, `acme--fluent2`, ...) and can neither mint tokens nor open a
+ * built-in (`default`) and can neither mint tokens nor open a
  * panel. The platform tenant renders `default` and is never embeddable.
  */
 import { isAllowedOriginFormat, type EmbedTenant, type EmbedTenantRegistry } from '@ds/embed-auth';
+import { presetList } from '@ds/tokens';
 import type { Tenant, TenantRegistry } from '../../tenants';
 import type { EmbedSettings, StudioRepository } from '../studio/repository';
 
-/** The tenant that embeds `systemId`: the tenant whose own system it is, if any. */
+/**
+ * The tenant that embeds `systemId`: the tenant that owns it, as its own (default) system or one of its variants, and
+ * only once the tenant has its own system (a tenant still on the built-in Default cannot embed at all). The built-in
+ * Default belongs to no tenant. Other tenants' systems never resolve to this one: ids are unique across tenants.
+ */
 export function embedOwner(tenants: readonly Tenant[], systemId: string): Tenant | undefined {
-  return tenants.find((t) => t.id === systemId && t.systemId === systemId);
+  if (presetList.some((p) => p.id === systemId)) return undefined;
+  return tenants.find((t) => t.systemId === t.id && t.systems.includes(systemId));
 }
 
 export interface StudioEmbedRegistryOptions {
@@ -42,6 +50,7 @@ export function createStudioEmbedRegistry({ tenants, repository, allowLocalhost 
     return {
       tenantId: tenant.id,
       systemId: tenant.systemId,
+      systemIds: tenant.systems.filter((s) => s !== tenant.systemId),
       // Re-checked under the server's policy: a stored localhost origin never applies in production.
       allowedOrigins: allowedOrigins.filter((origin) => isAllowedOriginFormat(origin, { allowLocalhost })),
       keys: keys.map(({ id, sha256 }) => ({ id, sha256 })),

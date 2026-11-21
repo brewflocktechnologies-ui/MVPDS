@@ -11,10 +11,10 @@ import { mount, part, rgb, settle, systemTokens } from './fixture';
 
 describe('theming via tokens', () => {
   it.each([
-    ['acme--fluent2', 'light'],
-    ['acme--fluent2', 'dark'],
-    ['globex--material3', 'light'],
+    ['default', 'light'],
     ['default', 'dark'],
+    ['alt', 'light'],
+    ['alt', 'dark'],
   ] as const)('%s (%s): primary button and input follow the system tokens', async (system, mode) => {
     const tokens = systemTokens(system, mode);
     const wrapper = await mount<HTMLDivElement>('<div><ds-button variant="primary">Go</ds-button><ds-input label="Name"></ds-input></div>', {
@@ -32,8 +32,8 @@ describe('theming via tokens', () => {
   it('switching tokens restyles live, without re-rendering', async () => {
     const button = await mount<DsButton>('<ds-button variant="primary">Go</ds-button>');
     const control = part(button, 'control');
-    applyTokens(button.parentElement!, systemTokens('globex--fluent2', 'dark'));
-    expect(getComputedStyle(control).backgroundColor).toBe(rgb(systemTokens('globex--fluent2', 'dark')['color.brand.background']));
+    applyTokens(button.parentElement!, systemTokens('alt', 'dark'));
+    expect(getComputedStyle(control).backgroundColor).toBe(rgb(systemTokens('alt', 'dark')['color.brand.background']));
   });
 
   it('inside an embed shadow root, tokens on .ds-root beat hostile page rules', async () => {
@@ -45,7 +45,7 @@ describe('theming via tokens', () => {
       const host = await mount<HTMLElement>('<embed-host></embed-host>');
       const shadow = host.attachShadow({ mode: 'open' });
       shadow.innerHTML = `<div class="${EMBED_ROOT_CLASS}"><ds-button variant="primary">Go</ds-button></div>`;
-      const tokens = systemTokens('acme--fluent2', 'light');
+      const tokens = systemTokens('default', 'light');
       applyEmbedTokens(shadow, tokens, 'light');
       await settle(shadow);
       const control = part(shadow.querySelector('ds-button')!, 'control');
@@ -64,7 +64,7 @@ describe('RTL (logical properties)', () => {
     });
     const bubble = part(wrapper.querySelector('ds-message-bubble')!, 'bubble');
     expect(bubble.getBoundingClientRect().left).toBeCloseTo(wrapper.getBoundingClientRect().left, 0);
-    expect(getComputedStyle(bubble).borderBottomLeftRadius).toBe(systemTokens('acme--fluent2', 'light')['radius.small']);
+    expect(getComputedStyle(bubble).borderBottomLeftRadius).toBe(systemTokens('default', 'light')['radius.small']);
   });
 
   it('the composer puts send at the inline end (left) and mirrors its icon', async () => {

@@ -4,7 +4,7 @@ import '../src/define';
 import type { DsButton, DsIconButton } from '../src';
 import { mount, part, rgb, settle, systemTokens } from './fixture';
 
-const tokens = systemTokens('acme--fluent2', 'light');
+const tokens = systemTokens('default', 'light');
 
 describe('ds-button', () => {
   it('exposes a native button named by its label, styled by the variant tokens', async () => {

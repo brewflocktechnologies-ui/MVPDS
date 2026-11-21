@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { findSystem } from '@ds/tokens/catalog';
 import { applyEmbedTokens, EMBED_ROOT_CLASS } from '../src/embed';
 
-const system = findSystem('acme--fluent2')!;
+const system = findSystem('default')!;
 const HOSTILE = '#ff0000';
 
 function mountHostilePage() {

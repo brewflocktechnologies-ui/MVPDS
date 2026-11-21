@@ -78,21 +78,19 @@ describe('access', () => {
 });
 
 describe('contents', () => {
-  it('lists published systems by kind (presets, fixtures, tenants, other), sorted, at their current version', async () => {
+  it('lists published systems by kind (presets, tenants, other), sorted, at their current version', async () => {
     const { api, studio } = setup();
-    await put('material3', '1.0.0', { label: 'Material 3' });
     await put('default', '1.0.0', { label: 'Default' });
-    await put('acme--fluent2', '1.0.0', { label: 'Acme over Fluent 2', extends: 'fluent2' });
     await put('orphan', '1.0.0', { label: 'Orphan' });
     const tenant = await studio.createTenant({ id: 'github', name: 'GitHub', host: 'github.localhost' });
-    await studio.startDraft(tenant, seedInput({ primary: '#1F883D', corner: 'rounded', density: 'compact' }));
-    await studio.publish(tenant, 'minor');
-    await studio.publish(tenant, 'minor'); // 1.1.0 is now current
-    await studio.rollback(tenant, '1.0.0'); // and now 1.0.0 again
+    await studio.startDraft(tenant, tenant.id, seedInput({ primary: '#1F883D', corner: 'rounded', density: 'compact' }));
+    await studio.publish(tenant, tenant.id, 'minor');
+    await studio.publish(tenant, tenant.id, 'minor'); // 1.1.0 is now current
+    await studio.rollback(tenant, tenant.id, '1.0.0'); // and now 1.0.0 again
 
     const body = await catalog(await api(request(`Bearer ${TOKEN}`)));
     expect(body.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(body.systems.map((s) => `${s.kind}:${s.id}`)).toEqual(['preset:default', 'preset:material3', 'fixture:acme--fluent2', 'tenant:github', 'other:orphan']);
+    expect(body.systems.map((s) => `${s.kind}:${s.id}`)).toEqual(['preset:default', 'tenant:github', 'other:orphan']);
 
     const github = body.systems.find((s) => s.id === 'github')!;
     expect(github).toMatchObject({ label: 'GitHub', version: '1.0.0', extends: 'default', canonicalVersion: '1.1.0', tenant: { id: 'github', name: 'GitHub', host: 'github.localhost' } });
@@ -101,7 +99,6 @@ describe('contents', () => {
       'tokens.json': '/ds/github/1.0.0/tokens.json',
       'manifest.json': '/ds/github/1.0.0/manifest.json',
     });
-    expect(body.systems.find((s) => s.id === 'acme--fluent2')).toMatchObject({ extends: 'fluent2' });
     expect(body.systems.find((s) => s.id === 'orphan')!.tenant).toBeUndefined();
   });
 
@@ -121,8 +118,8 @@ describe('contents', () => {
     expect((await catalog(await api(request(`Bearer ${TOKEN}`)))).systems.map((s) => s.id)).toEqual(['default']);
 
     const tenant = await studio.createTenant({ id: 'newtenant', name: 'New Tenant', host: 'newtenant.localhost' });
-    await studio.startDraft(tenant, seedInput({ primary: '#1D4ED8', corner: 'rounded', density: 'compact' }));
-    await studio.publish(tenant, 'minor');
+    await studio.startDraft(tenant, tenant.id, seedInput({ primary: '#1D4ED8', corner: 'rounded', density: 'compact' }));
+    await studio.publish(tenant, tenant.id, 'minor');
     expect((await catalog(await api(request(`Bearer ${TOKEN}`)))).systems.map((s) => s.id)).toEqual(['default', 'newtenant']);
   });
 

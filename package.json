@@ -1,7 +1,7 @@
 {
   "name": "mvpds",
   "private": true,
-  "description": "Multi-tenant design system platform MVP: one canonical semantic layer rendering Default, Material 3 and Fluent 2 themes.",
+  "description": "Multi-tenant design system platform MVP: one canonical semantic layer rendering the Default design system and tenant-published systems, light and dark.",
   "packageManager": "pnpm@10.16.0",
   "scripts": {
     "dev": "turbo run dev --filter=lab",

@@ -13,4 +13,4 @@ export {
   type PlatformFileConfig,
   type PlatformScope,
 } from './config.ts';
-export { cssProblem, emptyCatalog, fetchCatalog, type CatalogKind, type CatalogStatus, type FetchCatalogOptions, type PlatformCatalog, type PlatformSystem } from './catalog.ts';
+export { cssProblem, emptyCatalog, fetchCatalog, pickDefaultSystem, type CatalogKind, type CatalogStatus, type FetchCatalogOptions, type PlatformCatalog, type PlatformSystem } from './catalog.ts';

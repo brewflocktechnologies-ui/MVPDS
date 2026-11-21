@@ -19,12 +19,12 @@ function compiledAgainst(dir: string, id: string, version: string, older: string
 async function published() {
   ctx = tempStudio();
   const tenant = await ctx.studio.createTenant({ id: initech.id, name: initech.name, host: initech.host });
-  await ctx.studio.startDraft(tenant, seedInput({ primary: '#1D4ED8', corner: 'rounded', density: 'compact' }));
-  await ctx.studio.publish(tenant, 'minor');
+  await ctx.studio.startDraft(tenant, tenant.id, seedInput({ primary: '#1D4ED8', corner: 'rounded', density: 'compact' }));
+  await ctx.studio.publish(tenant, tenant.id, 'minor');
   // The pins must survive the recompile: pin a value the generator would not produce.
-  await ctx.studio.startDraft(tenant, { ...seedInput({ primary: '#1D4ED8', corner: 'rounded', density: 'compact' }), pins: { light: { 'color.foreground.2': '#3F3F46' } } });
-  await ctx.studio.publish(tenant, 'minor');
-  await ctx.studio.rollback({ ...tenant, systemId: 'initech' }, '1.1.0');
+  await ctx.studio.startDraft(tenant, tenant.id, { ...seedInput({ primary: '#1D4ED8', corner: 'rounded', density: 'compact' }), pins: { light: { 'color.foreground.2': '#3F3F46' } } });
+  await ctx.studio.publish(tenant, tenant.id, 'minor');
+  await ctx.studio.rollback({ ...tenant, systemId: 'initech' }, 'initech', '1.1.0');
   return ctx;
 }
 
@@ -36,7 +36,7 @@ describe('recompile on a canonical minor', () => {
     const c = await published();
     compiledAgainst(c.dir, 'initech', '1.1.0', '1.0.0');
     const changed: string[] = [];
-    expect(await recompile(c, changed)).toEqual([{ tenantId: 'initech', status: 'published', from: '1.1.0', to: '1.1.1' }]);
+    expect(await recompile(c, changed)).toEqual([{ tenantId: 'initech', systemId: 'initech', status: 'published', from: '1.1.0', to: '1.1.1' }]);
     expect(await c.store.getCurrent('initech')).toBe('1.1.1');
     expect(changed).toEqual(['initech']);
     const system = parseArtifacts((await c.store.getVersion('initech', '1.1.1'))!);
@@ -50,17 +50,17 @@ describe('recompile on a canonical minor', () => {
 
   it('is idempotent: versions already on the current canonical are left alone', async () => {
     const c = await published();
-    expect(await recompile(c)).toEqual([{ tenantId: 'initech', status: 'up-to-date', version: '1.1.0' }]);
+    expect(await recompile(c)).toEqual([{ tenantId: 'initech', systemId: 'initech', status: 'up-to-date', version: '1.1.0' }]);
     expect(await c.store.listVersions('initech')).toEqual(['1.0.0', '1.1.0']);
   });
 
   it('skips tenants the Studio does not manage, and fails (without publishing) a version with no recorded input', async () => {
     const c = await published();
     // A version published straight through the compiler, outside the Studio: no input record.
-    await publish(c.store, compileInputFor(initech, '1.2.0', seedInput({ primary: '#0F766E', corner: 'pill', density: 'comfortable' })), { presets });
+    await publish(c.store, compileInputFor(initech, 'initech', '1.2.0', seedInput({ primary: '#0F766E', corner: 'pill', density: 'comfortable' })), { presets });
     compiledAgainst(c.dir, 'initech', '1.2.0', '1.0.0');
     // platform, acme and globex render built-in systems, so only initech is considered.
-    expect(await recompile(c)).toEqual([{ tenantId: 'initech', status: 'failed', from: '1.2.0', reason: 'no recorded input for the current version' }]);
+    expect(await recompile(c)).toEqual([{ tenantId: 'initech', systemId: 'initech', status: 'failed', from: '1.2.0', reason: 'no recorded input for the current version' }]);
     expect(await c.store.getCurrent('initech')).toBe('1.2.0');
   });
 });

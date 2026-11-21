@@ -1,6 +1,6 @@
 # Canonical Design System Platform
 
-One canonical semantic layer is compiled into complete **design systems**: the presets **Default**, **Material 3** and **Fluent 2**, fixture tenants layered over them, and tenant systems brought in through the token compiler (DTCG, shadcn theme CSS, a preset, or brand basics). Each comes in light and dark, and any of them can be switched at runtime without a reload.
+One canonical semantic layer is compiled into complete **design systems**: one built-in system, **Default**, and tenant systems brought in through the token compiler and the Studio (DTCG, shadcn theme CSS, or brand basics), each extending Default for whatever it does not define. A tenant has a default design system and can add more (`<tenant>--<variant>`, for example high contrast). Each comes in light and dark, and any of them can be switched at runtime without a reload.
 
 Two component runtimes render them, held to one contract by a parity matrix:
 - **React** (shadcn on Base UI, Tailwind 4) for the Next dashboard and product teams, also available as a private shadcn registry;
@@ -18,13 +18,13 @@ Windows PowerShell, Node 22 or later, pnpm 10:
 pnpm install
 pnpm playwright:install                                             # once: Chromium (e2e + Vitest browser mode)
 pnpm --filter embed-fixture exec playwright install firefox webkit   # once: for the embed e2e
-pnpm test                 # 748 unit, browser, contract and conformance tests + embed size-limit
+pnpm test                 # unit, browser, contract and conformance tests + embed size-limit (counts: docs/regression/CHECKLIST.md)
                           # full regression (clean slate → e2e → smoke): docs/regression/CHECKLIST.md, or ask Claude Code to "run regression"
 pnpm platform             # everything, in the right order: lab :5173, dashboard :3000, embed fixture :5174, Storybook :6006
-pnpm smoke                # with the platform running: 10 live HTTP checks
+pnpm smoke                # with the platform running: live HTTP checks
 pnpm clean:slate          # stop every platform server started from this repo
 pnpm dev                  # lab on http://localhost:5173
-pnpm dashboard            # dashboard + Studio on http://localhost:3000 (acme.localhost:3000, globex.localhost:3000)
+pnpm dashboard            # dashboard + Studio on http://localhost:3000 (acme.localhost:3000, globex.localhost:3000: sample tenants on Default until they publish)
 pnpm embed:fixture        # embed host pages on http://localhost:5174/clean.html, /hostile.html, /fonts.html, /strict-csp.html
 pnpm storybook            # React Storybook on :6006, composing the Lit Storybook on :6007
 pnpm playwright           # lab e2e (theming + AT-13 parity) + screenshots → apps/lab/screenshots/
@@ -38,11 +38,11 @@ Step-by-step local run, human verification and the production checklist: [localr
 
 | Layer | Where | What |
 |---|---|---|
-| External theme | `packages/tokens/sources/<preset>/*.tokens.json` | DTCG in each vendor's own vocabulary (`md.sys.color.primary`, `colorBrandBackground`, …) |
-| Adapter | `packages/tokens/src/adapters/` | `material3.ts`, `fluent2.ts`, `identity.ts`: the **only** code that knows vendor names |
+| Built-in source | `packages/tokens/sources/default/*.tokens.json` | DTCG in canonical names: the one built-in system |
+| Adapter | `packages/tokens/src/adapters/` | `identity.ts`: the **only** code that knows a source's vocabulary (a future vendor source adds its own adapter here) |
 | Canonical contract | `packages/tokens/src/canonical.ts`, `derive.ts` | 79 tokens across 11 domains (`canonicalVersion` 1.1.0); each token is derivable or a root token |
 | Design systems | `packages/tokens/src/{system,compile,contrast}.ts`, `scripts/build.ts` | Complete token set per mode with origins, generator provenance, a contrast summary and web fonts, published as `tokens.css` / `tokens.json` / `manifest.json` per immutable version through a `DesignSystemStore` |
-| Token compiler | `packages/token-compiler` | Bring your own design system: importers, sanitizer, HCT mode generator, WCAG publish gate with suggestions, `publish` to a store |
+| Token compiler | `packages/token-compiler` | Bring your own design system: importers (DTCG, DTCG Resolver, shadcn CSS, seed), sanitizer, HCT mode generator, WCAG publish gate with suggestions, `publish` to a store |
 | Token engine | `packages/engine` | `core` (framework-free), `/react` providers, `/next` server helpers, `/embed` shadow-root theming, `/init-script` |
 | React runtime | `packages/react` | `Button`, `Input`, `Card` in shadcn's shape on Base UI; token-only Tailwind theme and shadcn bridge; shadcn registry |
 | Lit runtime | `packages/lit` | `ds-button`, `ds-input`, `ds-card` and chat components; native scoped registries, with random per-page tag aliases where they are missing |
@@ -74,12 +74,13 @@ All packages are private. `@ds/react` and `@ds/lit` are publish-ready (`pnpm pac
 
 ## Design systems, tenants and modes
 
-- **Presets** are compiled from vendor sources. **Fixture tenants** (`packages/tokens/tenants/`) are partial canonical overrides compiled over every preset into `<tenant>--<preset>` systems, for example `acme--fluent2`. `platform` over a preset is the preset itself.
-- **Tenant systems** come from `@ds/token-compiler`, usually through the Studio. Missing values are generated (a whole system from a seed, dark from light or light from dark) or taken from the `extends` preset. Precedence is authored > generated > base > derived. Preset ids and ids containing `--` are reserved for built-ins.
+- **Default** is the only built-in design system, compiled by `pnpm tokens` from `packages/tokens/sources/default`. There are no vendor presets and no fixture tenants.
+- **Tenant systems** come from `@ds/token-compiler`, through the Studio. Every tenant (including the sample tenants `acme` and `globex`) is Studio data that `extends: 'default'`; they render Default until they publish, then their own system (id equal to the tenant id, kept forever). Missing values are generated (a whole system from a seed, dark from light or light from dark) or taken from Default. Precedence is authored > generated > base > derived. The compiler reserves only the built-in id (`default`).
+- **Variants.** A tenant adds more design systems in its Studio (**New design system**), each named `<tenant>--<variant>` (`variantSystemId` and `tenantOfSystemId` in `@ds/tokens`) with its own draft and versions. A **Theme** selector appears only when a tenant has more than one system: the lab header and Settings (`theme-option-<id>`), the Storybook toolbar **Theme** menu, and the dashboard Settings (`system-option-<id>`, stored in a `ds-system` cookie that can only pick the tenant's own systems). The embed's `data-system` accepts any system of the tenant.
 - **Runtime selection** is one attribute pair on `<html>` (or any element): `data-ds-system` + `data-ds-mode`. Mode is `light`, `dark` or `system` (tracks `prefers-color-scheme` live).
 - **No flash:** the lab inlines `colorModeInitScript()` in `<head>`. The dashboard renders the attributes and the `tokens.css` link on the server, plus a tiny inline script for `system` mode, and keeps the mode in a `ds-mode` cookie.
-- **Contrast gate:** 19 text and UI pairs must meet WCAG AA in every built-in system × mode and in every tenant system before it can be published. One documented vendor shortfall: Fluent 2's official dark danger text on the card surface is 4.16:1. Only the preset itself, or a system still using that preset's unmodified values, may claim it.
+- **Contrast gate:** 19 text and UI pairs must meet WCAG AA in Default (both modes) and in every tenant system before it can be published. There are no exceptions.
 
-## Adding a preset
+## Adding a built-in source
 
-Add `sources/<name>/{base,light,dark}.tokens.json`, write `src/adapters/<name>.ts` mapping it to every root canonical token (derivable tokens are filled automatically), and register it in `src/adapters/index.ts` and `presetList` in `src/index.ts`. Components don't change.
+The platform ships one built-in system. To add another source (for example a vendor's), add `sources/<name>/{base,light,dark}.tokens.json`, write `src/adapters/<name>.ts` mapping it to every root canonical token (derivable tokens are filled automatically), and register it in `themeSources` in `src/adapters/index.ts` and in `presetList` in `src/index.ts`. Components don't change. Tenants do not need this: they are Studio data.

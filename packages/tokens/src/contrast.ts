@@ -79,19 +79,8 @@ export interface VendorContrastException extends ContrastPair {
   reason: string;
 }
 
-export const vendorContrastExceptions: readonly VendorContrastException[] = [
-  // Fluent 2 webDarkTheme: colorStatusDangerForeground1 (cranberry tint30 #DC626D)
-  // on colorNeutralBackground1 (#292929) measures 4.16:1 in Fluent itself.
-  {
-    preset: 'fluent2',
-    mode: 'dark',
-    fg: 'color.status.danger.foreground',
-    bg: 'color.surface.card',
-    min: 4.5,
-    ratio: 4.16,
-    reason: 'Fluent 2 official dark palette',
-  },
-];
+/** Empty: Default, the only preset, passes every pair. The mechanism stays for a future vendor preset. */
+export const vendorContrastExceptions: readonly VendorContrastException[] = [];
 
 export interface ContrastResult extends ContrastPair {
   mode: ColorMode;

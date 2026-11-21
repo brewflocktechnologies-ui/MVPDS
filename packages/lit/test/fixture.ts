@@ -4,7 +4,7 @@ import { commands } from '@vitest/browser/context';
 import type { LitElement } from 'lit';
 import { applyTokens } from '@ds/engine';
 import { findSystem } from '@ds/tokens/catalog';
-import type { ColorMode } from '@ds/tokens';
+import type { ColorMode, DesignSystem } from '@ds/tokens';
 
 declare module '@vitest/browser/context' {
   interface BrowserCommands {
@@ -24,7 +24,7 @@ afterEach(() => {
 /** Mounts markup in a fresh container themed with a built-in design system (inline tokens). */
 export async function mount<T extends Element = HTMLElement>(
   markup: string,
-  { system = 'acme--fluent2', mode = 'light' as ColorMode, dir }: { system?: string; mode?: ColorMode; dir?: 'ltr' | 'rtl' } = {},
+  { system = 'default', mode = 'light' as ColorMode, dir }: { system?: string; mode?: ColorMode; dir?: 'ltr' | 'rtl' } = {},
 ): Promise<T> {
   const container = document.createElement('div');
   applyTokens(container, systemTokens(system, mode));
@@ -36,8 +36,19 @@ export async function mount<T extends Element = HTMLElement>(
   return container.firstElementChild as T;
 }
 
+/** A synthetic second design system: Default with a different brand, radius and font stack (tests need two distinct systems). */
+export const altSystem: DesignSystem = (() => {
+  const base = findSystem('default')!;
+  const tweak = (tokens: DesignSystem['tokens'][ColorMode], brand: string) => ({ ...tokens, 'color.brand.background': brand, 'radius.control': '2px' });
+  return {
+    ...base,
+    manifest: { ...base.manifest, id: 'alt', label: 'Alt' },
+    tokens: { light: tweak(base.tokens.light, '#B45309'), dark: tweak(base.tokens.dark, '#FBBF24') },
+  };
+})();
+
 export function systemTokens(id: string, mode: ColorMode) {
-  const system = findSystem(id);
+  const system = id === altSystem.manifest.id ? altSystem : findSystem(id);
   if (!system) throw new Error(`unknown system ${id}`);
   return system.tokens[mode];
 }

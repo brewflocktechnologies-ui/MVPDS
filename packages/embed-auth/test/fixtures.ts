@@ -7,14 +7,14 @@ export const ACME_SECRET = 'acme-secret-0123456789abcdefghijklmnopqrstuv';
 
 export const acme: EmbedTenant = {
   tenantId: 'acme',
-  systemId: 'acme--fluent2',
+  systemId: 'acme',
   allowedOrigins: [HOST, OTHER_ALLOWED],
   keys: [{ id: 'acme-1', sha256: hashTenantSecret(ACME_SECRET) }],
 };
 
 export const globex: EmbedTenant = {
   tenantId: 'globex',
-  systemId: 'globex--material3',
+  systemId: 'globex',
   allowedOrigins: [HOST],
   keys: [{ id: 'globex-1', sha256: hashTenantSecret('globex-secret') }],
 };

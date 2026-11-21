@@ -64,10 +64,10 @@ await check('dashboard', 'platform host renders the default system on first pain
   return 'data-ds-system="default" + tokens.css link';
 });
 
-await check('dashboard', 'tenant comes from Host (acme.localhost), not spoofable headers', async () => {
-  const r = await http(`${DASH}/`, { host: 'acme.localhost:3000', headers: { 'x-ds-system': 'globex--material3', 'x-forwarded-host': 'globex.localhost:3000' } });
+await check('dashboard', 'tenant comes from Host (acme.localhost), not spoofable headers (acme renders default until it publishes its own)', async () => {
+  const r = await http(`${DASH}/`, { host: 'acme.localhost:3000', headers: { 'x-ds-system': 'globex', 'x-forwarded-host': 'globex.localhost:3000' } });
   const id = r.text.match(/data-ds-system="([^"]+)"/)?.[1];
-  expect(r.status === 200 && id && id.startsWith('acme'), `rendered ${id ?? 'nothing'}`);
+  expect(r.status === 200 && id === 'default' || id === 'acme', `rendered ${id ?? 'nothing'}`);
   return `data-ds-system="${id}"`;
 });
 

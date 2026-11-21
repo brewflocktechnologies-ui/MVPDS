@@ -24,7 +24,7 @@ export type Direction = 'ltr' | 'rtl';
 
 /** The loader's `data-*` attributes. */
 export interface EmbedConfig {
-  /** Design system id, e.g. `acme--fluent2`. */
+  /** Design system id, e.g. `acme`. */
   system: string;
   /** `light`, `dark`, or `system` (follow `prefers-color-scheme`, live). Default `system`. */
   mode: ColorModePreference;

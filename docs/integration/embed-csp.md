@@ -11,7 +11,7 @@ In the examples, `https://app.example.com` is **our origin**: the platform origi
         data-system="acme" data-mode="system" async></script>
 ```
 
-`data-system` is the tenant's own design-system id, shown in the Studio's Embed card. The host also defines `window.dsChat.getToken()`, which asks the host's own backend for a token.
+`data-system` is the tenant's own design-system id, shown in the Studio's Embed card. It may also be any other design system of that tenant (`<tenant>--<variant>`, created in the Studio; embed-auth `systemIds`). The panel's `frame-ancestors` and the token check follow the tenant that owns the system, and a system no tenant owns gets none. The host also defines `window.dsChat.getToken()`, which asks the host's own backend for a token.
 
 ## Directives
 

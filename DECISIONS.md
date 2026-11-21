@@ -35,6 +35,8 @@ Source: [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries.md)
 
 ## ADR: Bring your own design system, with generated modes
 
+> **Superseded in part** by [ADR: One default design system per tenant](#adr-one-default-design-system-per-tenant-vendor-presets-removed-variants-as-tenant--variant) (2026-11-21): Material 3 and Fluent 2 are no longer presets; Default is the only one. The rest stands.
+
 **Context.** Tenants were partial overrides layered over three fixed themes. Real tenants arrive with their own systems, often incomplete or light-only.
 
 **Decision.** A tenant brings its design system in any form (DTCG, Figma, Tokens Studio, shadcn theme, Material/Fluent, or brand basics). The platform maps it to canonical, generates what is missing (any mode, or everything from a seed), contrast-gates, versions and publishes it. Precedence: authored > generated > base > derived (refined in Phase 0b: derive rules only fill tokens that neither the system nor its `extends` base provides, so authoring one token never rewrites a value the base set deliberately). Default / Material 3 / Fluent 2 become presets: templates plus a seed wizard. (§0, §2.2)
@@ -77,6 +79,8 @@ Source: [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries.md)
 - `manifest.json`: id, label, version, `canonicalVersion`, `extends`, modes, per-token origins (`authored|generated|derived|base`), and two optional fields added in Phase 1 (see [ADR: Manifest provenance and contrast summary](#adr-manifest-provenance-and-contrast-summary)): `generators` and `contrast`.
 
 Versions are stored through a `DesignSystemStore` interface. The filesystem implementation is `@ds/tokens/store`, laid out as `/ds/<id>/<version>/…` plus `current.json`.
+
+> **Superseded** by [ADR: One default design system per tenant](#adr-one-default-design-system-per-tenant-vendor-presets-removed-variants-as-tenant--variant) (2026-11-21): the next paragraph (three presets, fixture tenants and `<tenant>--<preset>` ids) no longer applies. `--` now marks a tenant's variant system `<tenant>--<variant>`.
 
 Presets are `default`, `material3`, `fluent2`. Fixture tenants are compiled over every preset as `acme--material3`, `globex--fluent2`, and so on; `platform` is the preset itself. **Deviations from the proposal:** ids carry no `preset:` prefix, because colons are invalid in Windows paths; and `platform` over a preset is the bare preset id (`fluent2`, not `platform--fluent2`), because platform has no overrides. Ids are lowercase letters, digits and dashes (max 64, no Windows reserved names); versions are strict semver.
 
@@ -122,6 +126,8 @@ Both are written by `assembleSystem` in `@ds/tokens/compile`, which the static b
 
 ## ADR: Reserved design-system ids
 
+> **Superseded in part** by [ADR: One default design system per tenant](#adr-one-default-design-system-per-tenant-vendor-presets-removed-variants-as-tenant--variant) (2026-11-21): only the preset ids (now just `default`) are reserved on the tenant path. An id containing `--` is an ordinary tenant system for the compiler, and the Studio validates that it is `<tenant>--<variant>` of the tenant that publishes it.
+
 **Context.** Tenant input must not be able to impersonate a built-in, because built-ins get privileges (vendor exceptions, `:root`).
 
 **Decision.** On the tenant path (`compileDesignSystem`, `publish`), preset ids (`default`, `material3`, `fluent2`, and any preset passed in `presets`) and any id containing `--` are reserved; they belong to the static build's catalog (`<tenant>--<preset>` fixture ids). Only `compileBuiltIn`, for repo-owned sources, may use them. Only the platform `default` system paints `:root`.
@@ -129,6 +135,8 @@ Both are written by `assembleSystem` in `@ds/tokens/compile`, which the static b
 **Consequences.** Tenant ids are plain slugs such as `acme`. A reserved id is a compile error (`reserved: …`), so it can never be published.
 
 ## ADR: `VendorTrust` for vendor contrast exceptions
+
+> **Superseded in part** by the 2026-11-21 ADR (link above): the Fluent 2 preset and its only exception were removed, so `vendorContrastExceptions` is empty. The `VendorTrust` mechanism stays for a future vendor source.
 
 **Context.** Fluent 2's official dark danger text is 4.16:1 on the card surface. We keep vendor fidelity for the preset, but a tenant must not inherit a pass for values it changed, nor claim the exception by naming itself `fluent2` in a manifest.
 
@@ -209,6 +217,8 @@ Decisions taken while building real embed auth (3b), the Studio (4), distributio
 
 ## ADR: The tenant registry is data
 
+> **Extended** by the 2026-11-21 ADR: a tenant record now also lists `systems` (its default plus `<tenant>--<variant>` systems).
+
 **Context.** Hard-coded hosts meant a deploy per tenant.
 
 **Decision.** Seed tenants ship in code (`seedTenants`: platform, acme, globex). The Studio stores created tenants, and for seed tenants only the fields it changed, merged by id. A tenant renders a built-in system until its first publish, then its own id (`acme`) forever, so an embed snippet's `data-system` stays valid across publishes and rollbacks. The id `fonts` and the built-in ids are reserved.
@@ -262,3 +272,22 @@ Decisions taken while building real embed auth (3b), the Studio (4), distributio
 **Decision.** `packages/react/public/r/` is generated by `pnpm registry` and gitignored. The sources in git are the single source of truth; CI or the deploy job builds and publishes the JSON.
 
 **Consequences.** No duplicated, drifting copies in review. See [docs/integration/shadcn-registry.md](docs/integration/shadcn-registry.md).
+
+## ADR: One default design system per tenant; vendor presets removed; variants as `<tenant>--<variant>`
+
+**Date:** 2026-11-21. **Status:** accepted and implemented.
+
+**Context.** The platform shipped three built-in presets (Default, Material 3, Fluent 2) and compiled fixture tenants over each of them (`acme--material3`, `globex--fluent2`, …). That made the lab and Storybook offer a Theme × Tenant matrix of nine built-in systems, and it forced vendor-specific machinery into the core: two adapters, the `format: 'preset'` importer, a documented Fluent 2 contrast exception with `VendorTrust`, and `--` reserved for build output. Real tenants do not work like that: each brings one design language, and sometimes a few themes of it (high contrast, dimmed). The Studio and the catalogue already treat tenants as data.
+
+**Decision.**
+- `pnpm tokens` builds **one** built-in design system, `default` (light and dark). Material 3 and Fluent 2 sources, adapters, the `format: 'preset'` importer, the fixture tenants (`packages/tokens/tenants`) and the Fluent contrast exception are removed.
+- Every tenant, including the sample tenants `acme` and `globex`, is Studio data whose system `extends: 'default'`. A tenant renders `default` until its first publish, then its own system (id equal to the tenant id) forever.
+- A tenant has a **default design system** and may add more, named `<tenant>--<variant>` (`variantSystemId`, `tenantOfSystemId` in `@ds/tokens`), through **New design system** in the Studio. Each has its own draft, versions and pins (at most 20 per tenant). The Studio checks the id (`variantProblem`); the compiler reserves only preset ids, so a `--` id is an ordinary tenant system there.
+- The lab and both Storybooks have **one Tenant picker** (Platform plus the tenants of the platform catalogue). A **Theme** selector appears only when the selected tenant has more than one system: the lab header and Settings (`theme-option-<id>`), the Storybook toolbar Theme menu, and the dashboard Settings (`system-option-<id>`, a `ds-system` cookie that can only select the tenant's own systems). The catalogue marks a tenant's default system with an optional `default` flag.
+- The embed's `data-system` accepts any system of the tenant (embed-auth `systemIds`); origins and keys stay per tenant.
+
+**Consequences.**
+- The AT-13 parity matrix runs Default plus, in the lab e2e on a stub platform, a published tenant and its variant, instead of nine built-in systems.
+- Vendor themes arrive as tenant imports (DTCG, shadcn CSS, seed), not as repo sources. A future vendor source can still be added through `themeSources` and an adapter.
+- Old ADRs and proposal 001 stay as history; the entries directly contradicted carry a "superseded" note.
+- The "variants" item is gone from the deferred list in `ROADMAP.md`.

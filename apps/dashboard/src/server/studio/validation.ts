@@ -6,7 +6,7 @@
  */
 import { assertValidVersion, colorModes, presetList, type ColorMode } from '@ds/tokens';
 import { inputLimits, sanitizeValue, type DtcgDocument, type ImportInput, type ResolverDocument, type Seed } from '@ds/token-compiler';
-import { normalizeHost, tenantProblems, type Tenant } from '../../tenants';
+import { normalizeHost, tenantProblems, variantProblem, type Tenant } from '../../tenants';
 import { cornerOptions, densityOptions, fontStacks, isOption, type FontStackId } from '../../studio/options';
 import { canonicalNames } from '../catalog';
 import { FONT_NAME_PATTERN, MAX_FONT_BYTES, woff2Problem } from './fonts';
@@ -20,6 +20,8 @@ export interface ActionState {
   fieldErrors?: Record<string, string>;
   /** A newly issued tenant secret: in this one response only, never stored or shown again. */
   secret?: string;
+  /** A design system this action just created: the form goes to its Studio. */
+  system?: string;
 }
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; state: ActionState };
@@ -255,4 +257,26 @@ export function parseOrigin(form: FormData): Parsed<string> {
 export function parseKeyId(form: FormData): Parsed<string> {
   const id = text(form, 'keyId') ?? '';
   return KEY_ID.test(id) ? ok(id) : invalid({}, 'Unknown key.');
+}
+
+// ------------------------------------------------------------------ design systems
+
+import { SYSTEM_FIELD } from './system-field';
+export { SYSTEM_FIELD };
+
+export const systemFieldOf = (form: FormData): string | undefined => text(form, SYSTEM_FIELD);
+
+const MAX_LABEL = 60;
+
+/** The "New design system" form: a variant name (becomes `<tenant>--<name>`) and a display label. */
+export function parseNewSystem(form: FormData, tenantId: string): Parsed<{ variant: string; label: string }> {
+  const variant = (text(form, 'variant') ?? '').toLowerCase();
+  const label = text(form, 'label') ?? '';
+  const errors: Record<string, string> = {};
+  const problem = variantProblem(tenantId, variant);
+  if (problem) errors.variant = problem;
+  if (label.length === 0 || label.length > MAX_LABEL || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(label)) {
+    errors.label = `Use 1–${MAX_LABEL} characters without control characters.`;
+  }
+  return Object.keys(errors).length ? invalid(errors) : ok({ variant, label });
 }

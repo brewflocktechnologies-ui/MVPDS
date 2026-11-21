@@ -2,7 +2,7 @@
  * Chat embed loader (`embed/v1/loader.js`): a small classic script.
  *
  *   <script src="https://cdn.example/embed/v1/loader.js"
- *           data-system="acme--fluent2" data-mode="system" data-dir="ltr" async></script>
+ *           data-system="acme" data-mode="system" data-dir="ltr" async></script>
  *
  * Reads its `data-*` config, finds the CDN base from its own `src`, and in
  * parallel (1) resolves the published design-system version

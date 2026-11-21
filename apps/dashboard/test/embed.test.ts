@@ -105,13 +105,13 @@ describe('startup validation', () => {
 });
 
 describe('embed registry backed by the Studio', () => {
-  const own = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: id, name: id });
-  const fresh = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: 'default', name: id });
+  const own = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: id, systems: [id], name: id });
+  const fresh = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: 'default', systems: ['default'], name: id });
 
-  it('only a tenant with its own system embeds; built-ins (default, fixtures) belong to nobody, whoever else exists', () => {
+  it('only a tenant with its own system embeds; built-ins (default) belong to nobody, whoever else exists', () => {
     const tenants = [...seedTenants, own('wonka'), fresh('newco')];
     expect(embedOwner(tenants, 'wonka')?.id).toBe('wonka');
-    expect(embedOwner(tenants, 'acme--fluent2')).toBeUndefined();
+    expect(embedOwner(tenants, 'acme')).toBeUndefined();
     expect(embedOwner(tenants, 'default')).toBeUndefined();
     // The platform tenant never becomes embeddable, alone or not.
     expect(embedOwner([seedTenants[0]], 'default')).toBeUndefined();
@@ -125,7 +125,7 @@ describe('embed registry backed by the Studio', () => {
     const tenants = { all: async () => [...seedTenants, own('wonka'), fresh('newco')] };
     const registry = createStudioEmbedRegistry({ tenants, repository: ctx.repository, allowLocalhost: false });
     const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: true });
-    expect(await registry.bySystem('wonka')).toEqual({ tenantId: 'wonka', systemId: 'wonka', allowedOrigins: [], keys: [] });
+    expect(await registry.bySystem('wonka')).toEqual({ tenantId: 'wonka', systemId: 'wonka', systemIds: [], allowedOrigins: [], keys: [] });
 
     await service.addOrigin(own('wonka'), 'https://shop.wonka.example');
     // A local origin stored in development never applies under a production policy.

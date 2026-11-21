@@ -62,7 +62,7 @@ It waits until each server answers, then prints the URLs:
   - the Studio closed to unknown hosts;
   - the token API requires a secret.
 
-  Expect `smoke: 10/10 passed`.
+  Expect all checks to pass (the count is in `docs/regression/CHECKLIST.md`, step 4.2).
 
 The per-app commands in the later sections (`pnpm dev`, `pnpm dashboard`, `pnpm embed:fixture`, `pnpm storybook`) still work on their own. The token build is safe to run concurrently: it holds a lock and skips when nothing changed. Start them one after another rather than all at once, though, because the dashboard and the fixture each rebuild the embed bundle. `pnpm platform` avoids that.
 
@@ -92,7 +92,7 @@ Run these in order. Each must pass before a change is committed. The [regression
 pnpm tokens
 ```
 
-Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: 9 lines starting with `system`, each `79 tokens × 2 modes` (`default`, `material3`, `fluent2`, then `acme--*` and `globex--*` over each preset), then `css    all.css              9 design systems bundled`.
+Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `acme` and `globex`) are Studio data, published at runtime, not built here.
 
 Direct `pnpm --filter …` commands don't build tokens first. If one fails with `Cannot find module '../dist/systems.json'`, run `pnpm tokens`.
 
@@ -110,20 +110,20 @@ Runs `tsc` in every package. Turbo's `typecheck` task depends on `build`, so thi
 pnpm test
 ```
 
-Runs 16 Turbo tasks: the builds the tests need, then every Vitest suite. `@ds/embed` also runs `size-limit`. Measured on 2026-11-20 with `pnpm test --force` (no Turbo cache): **748 tests in 50 files, all passing**.
+Runs 16 Turbo tasks: the builds the tests need, then every Vitest suite. `@ds/embed` also runs `size-limit`. Every suite must pass; the expected counts per package are the baselines in [docs/regression/CHECKLIST.md](docs/regression/CHECKLIST.md) (`pnpm test --force` bypasses the Turbo cache).
 
-| Package | Tests | What it proves |
-|---|---|---|
-| `@ds/tokens` | 85 | canonical contract and versioning, derive rules, adapters, frozen output format, filesystem store, `fontFaceRule`, WCAG AA for every built-in system × mode |
-| `@ds/token-compiler` | 148 | presets and fixture tenants byte-equal to the static build; DTCG, resolver, shadcn and preset importers; sanitizer (3,000-payload fuzz); HCT generator; 200-seed WCAG corpus; publish gate; security limits |
-| `@ds/engine` | 29 | core, React providers, Next helpers, embed theming and `adoptStyles` (jsdom), plus a real-Chromium test that a hostile host page cannot override embed tokens |
-| `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
-| `@ds/lit` | 61 | Lit primitives and chat components in real Chromium: form association, focus, theming, native scoped registries and the random-alias fallback |
-| `@ds/embed` | 90 | config validation, protocol schemas, origin rules, panel session state machine, web fonts, `@ds/embed/server` (canonical paths, `panelCsp`, headers); then `size-limit` |
-| `@ds/embed-auth` | 122 | tenant registry, hashed secrets, Ed25519 keys and JWKS, mint and verify (every claim), `tkid` revocation, single-use `jti`, sessions, rate limits, the HTTP handlers |
-| `@ds/conformance` | 60 | one implementation per component per runtime, no hardcoded colours, canonical tokens only, Tailwind and Lit rules, logical properties, no Radix, component contract |
-| `dashboard` | 103 | published-version resolver, tenant registry, Studio repository, actions, fonts, versions, recompile, embed config, startup validation and embed registry |
-| `lab` | 14 | app shell, switchers, Settings, Token Inspector, parity page |
+| Package | What it proves |
+|---|---|
+| `@ds/tokens` | canonical contract and versioning, derive rules, adapters, frozen output format, filesystem store, `fontFaceRule`, WCAG AA for Default × mode |
+| `@ds/token-compiler` | the built-in system byte-equal to the static build; DTCG, resolver and shadcn importers and the seed generator; sanitizer (3,000-payload fuzz); HCT generator; 200-seed WCAG corpus; publish gate; security limits |
+| `@ds/engine` | core, React providers, Next helpers, embed theming and `adoptStyles` (jsdom), plus a real-Chromium test that a hostile host page cannot override embed tokens |
+| `@ds/react` | Button, Input, Card behaviour and accessibility |
+| `@ds/lit` | Lit primitives and chat components in real Chromium: form association, focus, theming, native scoped registries and the random-alias fallback |
+| `@ds/embed` | config validation, protocol schemas, origin rules, panel session state machine, web fonts, `@ds/embed/server` (canonical paths, `panelCsp`, headers); then `size-limit` |
+| `@ds/embed-auth` | tenant registry, hashed secrets, Ed25519 keys and JWKS, mint and verify (every claim), `tkid` revocation, single-use `jti`, sessions, rate limits, the HTTP handlers |
+| `@ds/conformance` | one implementation per component per runtime, no hardcoded colours, canonical tokens only, Tailwind and Lit rules, logical properties, no Radix, component contract |
+| `dashboard` | published-version resolver, tenant registry, Studio repository, actions, fonts, versions, recompile, embed config, startup validation and embed registry |
+| `lab` | app shell, switchers, Settings, Token Inspector, parity page |
 
 `size-limit` budgets (part of `@ds/embed`'s `test`; or `pnpm --filter @ds/embed size` after `pnpm --filter @ds/embed build`):
 
@@ -141,19 +141,19 @@ These are long. Close any dev servers on the ports they use first.
 pnpm playwright
 ```
 
-The lab suite in Chromium: **139 tests** (13 theming, AT-4–9, and 126 AT-13 parity: 9 systems × 2 modes × LTR/RTL, plus axe). It rewrites `apps/lab/screenshots/*.png` (see section 12).
+The lab suite in Chromium (count: the checklist). It covers theming (AT-4–9 restated for one built-in system), platform tenants on a stub platform (one Tenant picker, a Theme selector only for a tenant with several systems) and the AT-13 parity matrix: Default, plus a published tenant and its variant, × 2 modes × LTR/RTL, plus axe. It rewrites `apps/lab/screenshots/*.png` (see section 12).
 
 ```powershell
 pnpm dashboard:e2e
 ```
 
-The dashboard suite in Chromium: **33 tests**. It builds `@ds/embed`, seeds a temporary store, runs `next build` and `next start` on **3100** (bound to 127.0.0.1, never reusing a server) and serves a test tenant site on 3101. It covers SSR first paint for every host, the mode cookie without JavaScript, spoofed headers, the `/ds` CDN, the Studio flows (brand basics, DTCG import and mapping, shadcn import with contrast fixes, rollback, fonts, axe, access rules, no-JS forms, the stable embed snippet), the embed end to end against the dashboard (5 tests), and the production startup refusals (on 3102).
+The dashboard suite in Chromium (count: the checklist). It builds `@ds/embed`, seeds a temporary store, runs `next build` and `next start` on **3100** (bound to 127.0.0.1, never reusing a server) and serves a test tenant site on 3101. It covers SSR first paint for every host, the mode cookie without JavaScript, spoofed headers, the `/ds` CDN, the Studio flows (brand basics, a second design system `<tenant>--<variant>` in `systems.spec.ts`, DTCG import and mapping, shadcn import with contrast fixes, rollback, fonts, axe, access rules, no-JS forms, the stable embed snippet), the embed end to end against the dashboard (5 tests), and the production startup refusals (on 3102).
 
 ```powershell
 pnpm embed:e2e
 ```
 
-The embed fixture suite in Chromium, Firefox and WebKit: **114 tests passed, 3 skipped**. The skipped ones are the WebKit variants of the AT-14 native scoped-registry runs, because WebKit has no constructible scoped registry yet (the fallback variant covers it). It covers AT-14, AT-15 with real auth, web fonts, strict-CSP hosts, robustness, keyboard and axe. It builds `@ds/embed` first and starts the fixture itself, or reuses one already running on 5174.
+The embed fixture suite in Chromium, Firefox and WebKit (count: the checklist; 3 skipped). The skipped ones are the WebKit variants of the AT-14 native scoped-registry runs, because WebKit has no constructible scoped registry yet (the fallback variant covers it). It covers AT-14, AT-15 with real auth, web fonts, strict-CSP hosts, robustness, keyboard and axe. It builds `@ds/embed` first and starts the fixture itself, or reuses one already running on 5174.
 
 ### 3.5 Distribution checks
 
@@ -181,18 +181,18 @@ Validates `packages/react/registry.json`, runs `shadcn build` and adapts the sou
 pnpm dev
 ```
 
-Open http://localhost:5173. The lab is the internal Vite app that exercises every built-in design system with `@ds/react` and `@ds/lit`.
+Open http://localhost:5173. The lab is the internal Vite app that exercises Default and the tenants of the platform catalogue with `@ds/react` and `@ds/lit`. Without a platform it offers only Platform (Default); with `pnpm platform` (which shares the catalogue token) the **Tenant** picker also lists the tenants published in the Studio, refreshed on a browser refresh.
 
 ### Human verification: lab
 
-1. **The dashboard loads.** You see the header with Theme, Tenant and Mode pickers, KPI cards and a primary button.
-2. **Switch theme.** Click Default, Material 3 and Fluent 2. The primary button changes colour and corner radius each time, and the page never reloads.
-3. **Switch tenant.** With Fluent 2 selected, click Acme Corp, then Globex. The brand colour changes (orange, then magenta). In DevTools → Elements, `<html>` shows `data-ds-system="acme--fluent2"`, then `globex--fluent2`. With Platform it is the bare preset id, for example `fluent2`.
+1. **The lab loads.** You see the header with the Tenant and Mode pickers, KPI cards and a primary button. Start the whole platform with `pnpm platform` so the Tenant picker has tenants, and publish one in the Studio first (section 6), for example Acme.
+2. **Platform is Default.** With Platform selected, `<html>` shows `data-ds-system="default"`. There is no Theme selector.
+3. **Switch tenant.** Click a published tenant (for example Acme Corp). The brand colour changes, and `<html>` shows `data-ds-system="acme"`. The picker lists published tenants only (`globex` appears after its first publish). Add a variant in the tenant's Studio (**New design system**, section 6), publish it and refresh the lab: a **Theme** selector appears (header and Settings) with "Default" and the variant, and `<html>` shows `data-ds-system="acme--<variant>"`. Choosing a tenant always selects its default system.
 4. **Switch mode.** Click Dark, then Light. The canvas, cards and text change. `<html>` shows `data-ds-mode` and `style="color-scheme: …"`.
 5. **System mode.** Click System. In DevTools → Rendering, set "Emulate CSS prefers-color-scheme" to dark, then light. The page follows live.
-6. **Persistence without a flash.** Choose Acme Corp, Fluent 2 and Dark, then reload. The page comes back in the same state with no light flash. Application → Local Storage → `mvpds` holds `{"system":"acme--fluent2","mode":"dark"}`.
+6. **Persistence without a flash.** Choose Acme Corp and Dark, then reload. The page comes back in the same state with no light flash. Application → Local Storage → `mvpds` holds `{"system":"acme","mode":"dark"}`.
 7. **Settings.** The Appearance card offers the same choices and drives the same state as the header.
-8. **Token Inspector.** The summary shows the system, mode and 79 tokens. Under Acme, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Under Fluent 2 + Dark, `color.status.danger.foreground` shows Fail at 4.16:1 (the documented vendor exception). Type `radius` in the filter: only radius tokens remain.
+8. **Token Inspector.** The summary shows the system, mode and 79 tokens. Under Acme, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Every contrast row passes in every system and mode. Type `radius` in the filter: only radius tokens remain.
 9. **Parity (AT-13).** Open **Parity**. The same specimen renders twice, in React and in Lit: every Button variant × size plus disabled, the Input with label, hint, required, error and disabled, and the Card with title, subtitle, actions and footer. Switch systems and modes: both columns change identically. Tab through both columns: the focus rings match.
 10. **RTL.** On Parity, click RTL. Both specimens mirror (labels, padding and card actions move to the other side), and still match each other. Click LTR to go back.
 
@@ -207,8 +207,10 @@ Builds tokens, `@ds/embed` and the Lit pre-bundle, seeds a local store in `apps/
 | URL | Tenant | Design system |
 |---|---|---|
 | http://localhost:3000 | Platform | `default` |
-| http://acme.localhost:3000 | Acme Corp | `acme--fluent2` (until its first Studio publish, then `acme`) |
-| http://globex.localhost:3000 | Globex | `globex--material3` |
+| http://acme.localhost:3000 | Acme Corp | `default` until its first Studio publish, then `acme` |
+| http://globex.localhost:3000 | Globex | `default` until its first Studio publish, then `globex` |
+
+A tenant with more than one design system (Studio, section 6) also gets a system picker in **Settings** (`system-option-<id>`), stored in the `ds-system` cookie and limited to that tenant's own systems.
 
 Any other host renders Platform. The Studio never falls back like that: it returns 404 for unknown hosts.
 
@@ -269,9 +271,9 @@ The recompile CLI (after a canonical minor) runs against the same store: `pnpm s
 
 The dashboard's origin (`PLATFORM_ORIGIN`, in development `http://localhost:3000`) is the embed platform. It serves the loader and panel at `/embed/v1/*`, `POST /api/embed/token`, `POST /api/embed/session` and `GET /.well-known/embed-jwks.json`. In development the signing key is ephemeral: it changes on every restart of `pnpm dashboard`, which invalidates earlier tokens.
 
-A tenant can embed only its **own** design system (system id equal to its tenant id), which it gets at its first Studio publish. The Platform tenant never can.
+A tenant can embed only **its own** design systems: its default (system id equal to its tenant id, which it gets at its first Studio publish) and any variant `<tenant>--<variant>` it added. A system the tenant does not own gets no panel. The Platform tenant never can.
 
-1. **Publish Acme's own system.** Open http://acme.localhost:3000/studio, generate a draft (for example **Use these basics**) and publish `1.0.0`. The Embed card's snippet changes from `data-system="acme--fluent2"` to `data-system="acme"`. It says that this id never changes again.
+1. **Publish Acme's own system.** Open http://acme.localhost:3000/studio, generate a draft (for example **Use these basics**) and publish `1.0.0`. The Embed card's snippet changes from `data-system="default"` to `data-system="acme"`. It says that this id never changes again.
 2. **Allowed origins.** In the **Embed** card, under **Allowed origins**, add `http://localhost:8080`. Exact origins only: https, plus `http://localhost` in development. Wildcards and paths are refused.
 3. **Secret, shown once.** Under **Backend secrets**, click **Issue a new secret**. The secret is shown once, with "store it in your backend's secret manager now". Copy it. Reload the page: only the key id and its issue date remain. The platform stores only a SHA-256 hash.
 4. **Host backend example.** **Your backend and page** shows the `curl` call your server makes and the `getToken` page snippet. Save this script **outside the repository**, for example as `C:\temp\ds-site\site.mjs`. It plays a tenant's site on http://localhost:8080 and its backend:
@@ -378,10 +380,10 @@ Runs two Storybook 10 dev servers in parallel: the React Storybook (`apps/storyb
 
 ### Human verification: Storybook
 
-1. On http://localhost:6006, use the toolbar's Theme, Tenant and Mode menus on any Button, Input or Card story. The component restyles without a reload.
-2. Open **Showcase → Themes side by side**: the **Themes side by side** story (one column per preset) and the **Light and dark** story (every preset in both modes).
+1. On http://localhost:6006, use the toolbar's Tenant and Mode menus on any Button, Input or Card story. The **Tenant** menu lists Platform plus the Studio tenants (after a browser refresh; needs `pnpm platform`). The **Theme** menu lists the non-default systems of tenants ("Acme Corp - Dark brand") and is empty when no tenant has a variant. The component restyles without a reload.
+2. Open **Showcase → Tenants side by side** (one column per tenant: Platform plus the catalogue tenants) and the **Light and dark** story (every system in both modes).
 3. **Composition.** The sidebar has a second section, **Web components (@ds/lit)**, with the Lit primitives and chat components. Its stories render from 6007.
-4. **Lit directly.** Open http://localhost:6007. It has the same Theme, Tenant and Mode toolbar. Use it on the `ds-button`, `ds-input`, `ds-card` and chat stories, and check the autodocs pages (attributes, events, slots and parts from `custom-elements.json`). In the composed view on 6006, use the Lit Storybook's own toolbar on 6007 to switch the Lit stories (see the limitation in [ROADMAP.md](ROADMAP.md)).
+4. **Lit directly.** Open http://localhost:6007. It has the same Tenant, Theme and Mode toolbar. Use it on the `ds-button`, `ds-input`, `ds-card` and chat stories, and check the autodocs pages (attributes, events, slots and parts from `custom-elements.json`). In the composed view on 6006, use the Lit Storybook's own toolbar on 6007 to switch the Lit stories (see the limitation in [ROADMAP.md](ROADMAP.md)).
 
 ## 10. Try the shadcn registry
 
@@ -470,4 +472,4 @@ Expected output (verified 2026-11-20):
 passed: true errors: 0 provenance: { authored: 0, generated: 54, base: 25, derived: 0 }
 ```
 
-With `id: 'fluent2'` or `id: 'acme--x'`, the report's `errors` say the id is reserved. Seeds take `primary` (any CSS colour), optional `secondary`, `neutral` and `fontFamily`, `corner` (`sharp`, `rounded`, `pill`) and `density` (`compact`, `comfortable`). `report.contrast`, `report.suggestions` and `report.fix` explain any gate failure. The tests are the best tour: `pnpm --filter @ds/token-compiler test`.
+With `id: 'default'`, the report's `errors` say the id is reserved (only the built-in id is). An id with `--` such as `acme--x` is accepted by the compiler; the Studio is what checks that it is a variant of the tenant that publishes it. Seeds take `primary` (any CSS colour), optional `secondary`, `neutral` and `fontFamily`, `corner` (`sharp`, `rounded`, `pill`) and `density` (`compact`, `comfortable`). `report.contrast`, `report.suggestions` and `report.fix` explain any gate failure. The tests are the best tour: `pnpm --filter @ds/token-compiler test`.

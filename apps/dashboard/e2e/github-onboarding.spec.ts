@@ -34,7 +34,6 @@ test.describe('GitHub tenant: the golden flow', () => {
     const form = page.getByRole('form', { name: 'Import DTCG tokens' });
     await form.getByLabel('Light tokens (.json)').setInputFiles(join(INPUTS, 'light.tokens.json'));
     await form.getByLabel('Dark tokens (.json)').setInputFiles(join(INPUTS, 'dark.tokens.json'));
-    await form.getByLabel('Fill gaps from').selectOption('default');
     await submit(page, 'Import DTCG tokens', 'Import tokens', /^DTCG tokens imported/);
 
     // Every name in the inputs is canonical: no mapping, no errors, no warnings, and the gate passes as is.

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTenantRegistry, findTenantByHost, mergeTenants, seedTenants, tenantForHost, tenantProblems, type Tenant } from '../src/tenants';
 
-const initech: Tenant = { id: 'initech', host: 'initech.localhost', systemId: 'initech', name: 'Initech' };
+const initech: Tenant = { id: 'initech', host: 'initech.localhost', systemId: 'initech', systems: ['initech'], name: 'Initech' };
 
 describe('tenant registry', () => {
   it('a seed tenant’s record holds only its overrides; stored tenants are added', () => {
     const merged = mergeTenants(seedTenants, [{ id: 'acme', systemId: 'acme' }, initech]);
     expect(merged.map((t) => t.id)).toEqual(['platform', 'acme', 'globex', 'initech']);
-    expect(merged[1]).toEqual({ ...seedTenants[1], systemId: 'acme' });
+    expect(merged[1]).toEqual({ ...seedTenants[1], systemId: 'acme', systems: ['acme'] });
   });
 
   it('skips incomplete, invalid or host-squatting records, and reports them', () => {
@@ -56,7 +56,7 @@ describe('tenant registry', () => {
     expect(await registry.find('hooli.localhost')).toBeUndefined();
     await registry.all();
     expect(load).toHaveBeenCalledTimes(1);
-    records.push({ ...initech, id: 'hooli', host: 'hooli.localhost', systemId: 'default', name: 'Hooli' });
+    records.push({ ...initech, id: 'hooli', host: 'hooli.localhost', systemId: 'default', systems: ['default'], name: 'Hooli' });
     stamp = 'b';
     expect((await registry.find('hooli.localhost'))?.id).toBe('hooli');
     expect(load).toHaveBeenCalledTimes(2);
@@ -78,9 +78,11 @@ describe('tenant registry', () => {
     expect(tenantProblems(initech)).toEqual({});
     expect(tenantProblems({ id: 'acme', systemId: 'acme' })).toEqual({});
     expect(Object.keys(tenantProblems({ ...initech, id: 'Acme Corp' }))).toEqual(['id']);
-    for (const id of ['default', 'material3', 'acme--fluent2', 'fonts']) {
+    for (const id of ['default', 'acme--dark', 'fonts']) {
       expect(tenantProblems({ ...initech, id }).id, id).toMatch(/reserved/);
     }
+    // Former preset names are ordinary ids now.
+    for (const id of ['material3', 'fluent2']) expect(tenantProblems({ ...initech, id }), id).toEqual({});
     for (const host of ['initech.localhost:3000', 'http://x.localhost', '-x.localhost', 'x..localhost', 'X.localhost', 'a/b']) {
       expect(tenantProblems({ ...initech, host }).host, host).toBeDefined();
     }

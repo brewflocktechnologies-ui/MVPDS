@@ -1,25 +1,29 @@
 import { Button } from '@ds/react';
 import { useDesignSystem } from '@ds/engine/react';
-import { publishedTenantName, useLabSelection } from '../selection';
-import { isTenantScoped, usePlatformCatalog } from '../platform';
+import { useLabSelection } from '../selection';
+import { usePlatformCatalog } from '../platform';
 
-/** Compact segmented preset ("theme") picker rendered in the header on every page. */
-export function ThemeSwitcher() {
-  const { preset, presets, setPreset } = useLabSelection();
+/**
+ * Compact segmented tenant picker rendered in the header on every page: `Platform` (the built-in default) and the
+ * tenants published on the platform (Studio) when the dev server could load them. In a tenant-scoped run only the
+ * published tenant is offered.
+ */
+export function TenantSwitcher() {
+  const { tenant, tenants, selectTenant } = useLabSelection();
   return (
-    <div className="segmented" role="group" aria-label="Theme">
-      <span className="segmented__label">Theme</span>
-      {presets.map((t) => (
+    <div className="segmented" role="group" aria-label="Tenant">
+      <span className="segmented__label">Tenant</span>
+      {tenants.map((t) => (
         <Button
           key={t.id}
           size="small"
-          variant={t.id === preset ? 'primary' : 'subtle'}
-          aria-pressed={t.id === preset}
-          data-testid={`theme-option-${t.id}`}
-          title={t.description}
-          onClick={() => setPreset(t.id)}
+          variant={t.id === tenant.id ? 'primary' : 'subtle'}
+          aria-pressed={t.id === tenant.id}
+          data-testid={`tenant-option-${t.id}`}
+          title={`${t.name}: ${t.description}`}
+          onClick={() => selectTenant(t.id)}
         >
-          {t.label}
+          {t.name}
         </Button>
       ))}
     </div>
@@ -27,43 +31,25 @@ export function ThemeSwitcher() {
 }
 
 /**
- * Compact segmented tenant picker rendered in the header on every page: the fixture tenants (Platform, Acme,
- * Globex) and, after them, the tenants published on the platform (Studio) when the dev server could load them.
- * One picker, one group. In a tenant-scoped run only the published tenant is offered.
+ * Segmented Theme (design system) picker for the selected tenant's own systems, e.g. GitHub's default and its
+ * high-contrast variant. Rendered only when the tenant has more than one system; nothing otherwise.
  */
-export function TenantSwitcher() {
-  const { tenant, tenants, setTenant, platformTenants, platformTenant, setPlatformTenant } = useLabSelection();
-  const scoped = isTenantScoped(usePlatformCatalog());
-  const fixtureIds = new Set(tenants.map((t) => t.id));
+export function ThemeSwitcher() {
+  const { system, themes, setSystem } = useLabSelection();
+  if (themes.length < 2) return null;
   return (
-    <div className="segmented" role="group" aria-label="Tenant">
-      <span className="segmented__label">Tenant</span>
-      {scoped
-        ? null
-        : tenants.map((t) => (
-            <Button
-              key={t.id}
-              size="small"
-              variant={t.id === tenant ? 'primary' : 'subtle'}
-              aria-pressed={t.id === tenant}
-              data-testid={`tenant-option-${t.id}`}
-              title={t.tagline}
-              onClick={() => setTenant(t.id)}
-            >
-              {t.name}
-            </Button>
-          ))}
-      {platformTenants.map((t) => (
+    <div className="segmented" role="group" aria-label="Theme" data-testid="theme-switcher">
+      <span className="segmented__label">Theme</span>
+      {themes.map((t) => (
         <Button
-          key={`published-${t.id}`}
+          key={t.id}
           size="small"
-          variant={t.id === platformTenant?.id ? 'primary' : 'subtle'}
-          aria-pressed={t.id === platformTenant?.id}
-          data-testid={`platform-tenant-option-${t.id}`}
-          title={`${t.tenant?.name ?? t.label} on ${t.tenant?.host ?? t.id}, version ${t.version}, published on the platform`}
-          onClick={() => setPlatformTenant(t.id)}
+          variant={t.id === system.manifest.id ? 'primary' : 'subtle'}
+          aria-pressed={t.id === system.manifest.id}
+          data-testid={`theme-option-${t.id}`}
+          onClick={() => setSystem(() => t.id)}
         >
-          {publishedTenantName(t, fixtureIds)}
+          {t.label}
         </Button>
       ))}
     </div>

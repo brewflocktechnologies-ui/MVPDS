@@ -1,7 +1,6 @@
 import type { ColorMode } from '@ds/tokens';
 import type { Seed } from '../generate/generator';
 import { importDtcg, type DtcgDocument, type DtcgModeSource, type TokenMapping } from './dtcg';
-import { importPreset } from './preset';
 import { resolveModes, type ResolverDocument } from './resolver';
 import { importShadcnCss } from './shadcn';
 import { checkDocuments, checkStylesheet } from '../limits';
@@ -13,7 +12,6 @@ export type ImportInput =
   | { format: 'dtcg'; modes: Partial<Record<ColorMode, DtcgModeSource>> }
   | { format: 'dtcg-resolver'; resolver: ResolverDocument; files?: Record<string, DtcgDocument> }
   | { format: 'shadcn-css'; css: string }
-  | { format: 'preset'; preset: string; modes: Partial<Record<ColorMode, DtcgModeSource>> }
   /** Brand basics only: nothing is imported, the generator makes every value. */
   | { format: 'seed'; seed: Seed };
 
@@ -48,8 +46,6 @@ function runImporter(source: ImportInput, mapping?: TokenMapping): ImportResult 
       }
     case 'shadcn-css':
       return importShadcnCss(source.css);
-    case 'preset':
-      return importPreset(source.preset, source.modes);
     case 'seed':
       return emptyImport();
     default:
@@ -59,4 +55,4 @@ function runImporter(source: ImportInput, mapping?: TokenMapping): ImportResult 
 
 export type { DtcgDocument, DtcgModeSource, ResolverDocument, TokenMapping };
 export type { ImportedMode, ImportedToken, ImportResult, Issue } from './types';
-export { importDtcg, importPreset, importShadcnCss, resolveModes };
+export { importDtcg, importShadcnCss, resolveModes };

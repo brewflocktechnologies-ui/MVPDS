@@ -35,13 +35,17 @@ describe('listThemes', () => {
   it('lists every registered tenant in registry order with the system it renders, its version and its colours per mode', async () => {
     ctx = tempStudio();
     await put('default');
-    await put('acme--fluent2', '#C2410C');
-    await put('globex--material3', '#BE185D');
+    await put('acme', '#C2410C');
+    await put('globex', '#BE185D');
+    // acme and globex have published their own systems (what a first Studio publish stores).
+    await ctx.repository.saveTenant({ id: 'acme', systemId: 'acme' });
+    await ctx.repository.saveTenant({ id: 'globex', systemId: 'globex' });
     const entries = await themes();
 
     expect(entries.map((e) => e.tenant.id)).toEqual(['platform', 'acme', 'globex']);
-    expect(entries.map((e) => `${e.systemId}@${e.version}`)).toEqual(['default@1.0.0', 'acme--fluent2@1.0.0', 'globex--material3@1.0.0']);
-    expect(entries.every((e) => !e.own && !e.problem)).toBe(true);
+    expect(entries.map((e) => `${e.systemId}@${e.version}`)).toEqual(['default@1.0.0', 'acme@1.0.0', 'globex@1.0.0']);
+    expect(entries.map((e) => e.own)).toEqual([false, true, true]);
+    expect(entries.every((e) => !e.problem)).toBe(true);
     expect(entries[1].colors).toEqual({
       light: { brand: '#C2410C', canvas: base.tokens.light['color.surface.canvas'], text: base.tokens.light['color.foreground.1'] },
       dark: { brand: '#C2410C', canvas: base.tokens.dark['color.surface.canvas'], text: base.tokens.dark['color.foreground.1'] },
@@ -56,8 +60,8 @@ describe('listThemes', () => {
     const before = (await themes()).find((e) => e.tenant.id === 'newco')!;
     expect(before).toMatchObject({ systemId: 'default', version: '1.0.0', own: false });
 
-    await ctx.studio.startDraft(tenant, seedInput({ primary: '#7C3AED', corner: 'rounded', density: 'compact' }));
-    await ctx.studio.publish(tenant, 'minor');
+    await ctx.studio.startDraft(tenant, tenant.id, seedInput({ primary: '#7C3AED', corner: 'rounded', density: 'compact' }));
+    await ctx.studio.publish(tenant, tenant.id, 'minor');
     const after = (await themes()).find((e) => e.tenant.id === 'newco')!;
     expect(after).toMatchObject({ systemId: 'newco', version: '1.0.0', own: true, tenant: { name: 'New Co', host: 'newco.localhost' } });
     const published = parseArtifacts((await ctx.store.getVersion('newco', '1.0.0'))!).tokens;
@@ -70,14 +74,14 @@ describe('listThemes', () => {
     ctx = tempStudio();
     await put('default');
     const tenant = await ctx.studio.createTenant({ id: 'newco', name: 'New Co', host: 'newco.localhost' });
-    await ctx.studio.startDraft(tenant, seedInput({ primary: '#7C3AED', corner: 'rounded', density: 'compact' }));
-    await ctx.studio.publish(tenant, 'minor');
-    await ctx.studio.startDraft(tenant, seedInput({ primary: '#0F766E', corner: 'rounded', density: 'compact' }));
-    await ctx.studio.publish(tenant, 'minor');
+    await ctx.studio.startDraft(tenant, tenant.id, seedInput({ primary: '#7C3AED', corner: 'rounded', density: 'compact' }));
+    await ctx.studio.publish(tenant, tenant.id, 'minor');
+    await ctx.studio.startDraft(tenant, tenant.id, seedInput({ primary: '#0F766E', corner: 'rounded', density: 'compact' }));
+    await ctx.studio.publish(tenant, tenant.id, 'minor');
     const second = (await themes()).find((e) => e.tenant.id === 'newco')!;
     expect(second.version).toBe('1.1.0');
 
-    await ctx.studio.rollback(tenant, '1.0.0');
+    await ctx.studio.rollback(tenant, tenant.id, '1.0.0');
     const rolledBack = (await themes()).find((e) => e.tenant.id === 'newco')!;
     expect(rolledBack.version).toBe('1.0.0');
     expect(rolledBack.colors?.light.brand).not.toBe(second.colors?.light.brand);
@@ -88,25 +92,27 @@ describe('listThemes', () => {
     const entries = await themes();
     expect(entries.map((e) => e.tenant.id)).toEqual(['platform', 'acme', 'globex']);
     expect(entries.every((e) => e.version === undefined && e.colors === undefined)).toBe(true);
-    expect(entries[1].problem).toBe('acme--fluent2 has no published version');
+    expect(entries[1].problem).toBe('default has no published version');
 
     await put('default');
+    await ctx.repository.saveTenant({ id: 'acme', systemId: 'acme' });
     const partly = await themes();
     expect(partly[0]).toMatchObject({ version: '1.0.0' });
     expect(partly[0].problem).toBeUndefined();
-    expect(partly[1].problem).toBe('acme--fluent2 has no published version');
+    expect(partly[1].problem).toBe('acme has no published version');
   });
 
   it('survives an unreadable system: that tenant says so and is logged, the rest list normally', async () => {
     ctx = tempStudio();
     await put('default');
-    await put('acme--fluent2');
-    writeFileSync(join(ctx.dir, 'ds', 'acme--fluent2', '1.0.0', 'tokens.json'), '{not json');
+    await put('acme');
+    await ctx.repository.saveTenant({ id: 'acme', systemId: 'acme' });
+    writeFileSync(join(ctx.dir, 'ds', 'acme', '1.0.0', 'tokens.json'), '{not json');
     const logged: string[] = [];
     const entries = await themes((message) => logged.push(message));
 
-    expect(entries.find((e) => e.tenant.id === 'acme')).toMatchObject({ systemId: 'acme--fluent2', problem: 'acme--fluent2 could not be read' });
+    expect(entries.find((e) => e.tenant.id === 'acme')).toMatchObject({ systemId: 'acme', problem: 'acme could not be read' });
     expect(entries.find((e) => e.tenant.id === 'platform')).toMatchObject({ version: '1.0.0' });
-    expect(logged).toEqual(['[themes] cannot read the design system of "acme"']);
+    expect(logged).toEqual(['[themes] cannot read the design system "acme" of "acme"']);
   });
 });

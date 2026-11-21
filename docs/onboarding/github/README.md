@@ -4,9 +4,9 @@ The worked example of the [golden flow](../GOLDEN-FLOW.md). GitHub sent `primer.
 
 | Item | Value |
 |---|---|
-| Tenant id / system id | `github` (the system id is `github` after the first publish) |
+| Tenant id / default system id | `github` (the system id is `github` after the first publish; `github--high-contrast` is its variant, if added) |
 | Dev host | `github.localhost` |
-| Extends preset | `default` (supplies what the export does not) |
+| Extends | `default` (supplies what the export does not; the only built-in system) |
 | Inputs to upload | [`inputs/light.tokens.json`](inputs/light.tokens.json), [`inputs/dark.tokens.json`](inputs/dark.tokens.json) |
 | Token-by-token mapping | [`mapping.md`](mapping.md) |
 
@@ -23,7 +23,7 @@ The export is **component-level** Figma output (Token Press 3.0): 884 tokens acr
 | **No core colour roles**: no page background, default text, default border, neutral scale or accent scale | Cannot be mapped 1:1 | Inferred from colours that do appear in the export (see below) |
 | Export quirks: every `fontStack.*` resolves to `Inter` (including monospace); `avatar.shadow.offsetY` aliases `offsetX`; dark has no `button.primary.bgColor.rest` | Would produce wrong values | Primer's monospace is not used; wrong aliases are not used; dark rest is extrapolated |
 
-The result authors **74 of the 79 canonical tokens** in each mode. The other five come from the Default preset: `stroke.width.thin`, `stroke.width.thick`, `focus.width`, `font.family.monospace`, `font.weight.bold`.
+The result authors **74 of the 79 canonical tokens** in each mode. The other five come from Default: `stroke.width.thin`, `stroke.width.thick`, `focus.width`, `font.family.monospace`, `font.weight.bold`.
 
 ## Compile result
 
@@ -58,14 +58,14 @@ Total: 14 inferred (10 light, 4 dark; the first light row covers four tokens) pl
 
 ## Decisions taken
 
-1. **Missing colour roles** are inferred from the export's anchors and flagged here, not blocked on and not left to the Default preset (which would not look like GitHub).
+1. **Missing colour roles** are inferred from the export's anchors and flagged here, not blocked on and not left to Default (which would not look like GitHub).
 2. **Font**: `font.family.base` is `Inter` plus a system fallback stack. No web font ships with the import. To serve Inter, upload a licensed WOFF2 through the Studio Font card later.
 3. **Shadows**: the export has one shadow set; it is used in both modes.
-4. **Variants** (high contrast, dimmed, colour-blind) are out of scope now. The platform has one design system per tenant, see "Known limits" in the [golden flow](../GOLDEN-FLOW.md).
+4. **Variants** (high contrast, dimmed, colour-blind) are not part of `primer.zip`. The platform supports them as `github--<variant>` design systems added in the Studio (see "Adding a theme variant" in the [golden flow](../GOLDEN-FLOW.md)); none is built from these inputs.
 
 ## How to re-run
 
 1. Registered tenant: `github` on `github.localhost` (golden flow phase 2).
-2. Studio on `github.localhost:3000/studio`, "Import DTCG tokens": **One file per mode**, upload the two files above, keep **Default** as the preset, import.
+2. Studio on `github.localhost:3000/studio`, "Import DTCG tokens": **One file per mode**, upload the two files above, keep **Default** in **Fill gaps from**, import.
 3. Expect no Mapping card (every name is canonical), no errors or warnings, and "The draft passes the publish gate."
 4. Publish `1.0.0`, then follow phases 5 and 6.

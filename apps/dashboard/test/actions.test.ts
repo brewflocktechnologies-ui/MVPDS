@@ -77,7 +77,7 @@ describe('access', () => {
       actions.importDtcgAction(idle, form({})),
       actions.importShadcnAction(idle, form({})),
       actions.saveMappingAction(idle, form({})),
-      actions.applyAllFixesAction(),
+      actions.applyAllFixesAction(idle, form({})),
       actions.applyFixAction(idle, form({})),
       actions.uploadFontAction(idle, form({})),
       actions.publishAction(idle, form({ bump: 'minor' })),
@@ -145,17 +145,17 @@ describe('validation', () => {
     const result = await actions.createTenantAction(idle, form({ id: 'Bad Id', name: '', host: 'http://x' }));
     expect(result.status).toBe('error');
     expect(Object.keys(result.fieldErrors!).sort()).toEqual(['host', 'id', 'name']);
-    expect(await actions.createTenantAction(idle, form({ id: 'fluent2', name: 'F', host: 'f.localhost' }))).toMatchObject({
+    expect(await actions.createTenantAction(idle, form({ id: 'fonts', name: 'F', host: 'f.localhost' }))).toMatchObject({
       fieldErrors: { id: expect.stringMatching(/reserved/) },
     });
   });
 
   it('startFromTemplate: a known preset, and a colour only when overriding the brand', async () => {
     expect((await actions.startFromTemplateAction(idle, form({ preset: 'bootstrap' }))).fieldErrors).toHaveProperty('preset');
-    expect((await actions.startFromTemplateAction(idle, form({ preset: 'fluent2', overrideBrand: 'on', brand: 'url(x)' }))).fieldErrors).toHaveProperty('brand');
+    expect((await actions.startFromTemplateAction(idle, form({ preset: 'default', overrideBrand: 'on', brand: 'url(x)' }))).fieldErrors).toHaveProperty('brand');
     expect(await draft()).toBeUndefined();
-    expect(await actions.startFromTemplateAction(idle, form({ preset: 'fluent2', brand: 'ignored' }))).toMatchObject({ status: 'success' });
-    expect(await draft()).toMatchObject({ flow: 'template', extends: 'fluent2', source: { format: 'dtcg', modes: {} } });
+    expect(await actions.startFromTemplateAction(idle, form({ preset: 'default', brand: 'ignored' }))).toMatchObject({ status: 'success' });
+    expect(await draft()).toMatchObject({ flow: 'template', extends: 'default', source: { format: 'dtcg', modes: {} } });
   });
 
   it('startFromSeed: colours, and font, corner and density from the offered options only', async () => {
@@ -201,7 +201,7 @@ describe('validation', () => {
       form({ kind: 'resolver', extends: 'default', resolver: json('tokens.resolver.json', resolver), files: [json('light.json', figmaLight()), json('dark.json', figmaDark())] }),
     );
     expect(result).toMatchObject({ status: 'success' });
-    const { result: compiled } = (await ctx.studio.compileDraft(tenant))!;
+    const { result: compiled } = (await ctx.studio.compileDraft(tenant, tenant.id))!;
     expect(compiled.system!.tokens.light['color.brand.background']).toBe('#4F46E5');
     for (const files of [[json('light.json', {}), json('light.json', {})], [json('__proto__', {})], [json('constructor', {})]]) {
       const rejected = await actions.importDtcgAction(idle, form({ kind: 'resolver', extends: 'default', resolver: json('r.json', resolver), files }));
@@ -241,11 +241,11 @@ describe('validation', () => {
       message: 'Unknown contrast pair.',
       fieldErrors: {},
     });
-    const failing = (await ctx.studio.compileDraft(tenant))!.result.report.suggestions[0];
+    const failing = (await ctx.studio.compileDraft(tenant, tenant.id))!.result.report.suggestions[0];
     const result = await actions.applyFixAction(idle, form({ mode: failing.mode, fg: failing.fg, bg: failing.bg, value: '#000000' }));
     expect(result.status).toBe('success');
     expect((await draft())!.pins![failing.mode]).toEqual({ [failing.token]: failing.suggested });
-    expect(await actions.applyAllFixesAction()).toMatchObject({ status: 'success' });
+    expect(await actions.applyAllFixesAction(idle, form({}))).toMatchObject({ status: 'success' });
   });
 
   it('uploadFont: attestation, name, fallback and a real WOFF2 file of at most 2 MB', async () => {
@@ -274,7 +274,7 @@ describe('validation', () => {
     expect((await actions.publishAction(idle, form({ bump: 'patch' }))).fieldErrors).toHaveProperty('bump');
     const blocked = await actions.publishAction(idle, form({ bump: 'minor' }));
     expect(blocked).toMatchObject({ status: 'error', message: expect.stringMatching(/^Publishing is blocked by the gate: 0 error\(s\) and \d+ contrast failure\(s\)/) });
-    await actions.applyAllFixesAction();
+    await actions.applyAllFixesAction(idle, form({}));
     expect(await actions.publishAction(idle, form({ bump: 'minor' }))).toEqual({ status: 'success', message: 'Published 1.0.0. initech.localhost now renders it.' });
   });
 
@@ -319,5 +319,114 @@ describe('validation', () => {
     expect(await actions.removeEmbedOriginAction(idle, form({ origin: 'https://shop.example.com' }))).toMatchObject({ status: 'success' });
     state.host = 'unknown.localhost:3100';
     await expect(actions.issueEmbedKeyAction()).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+});
+
+describe('design systems', () => {
+  const variantId = 'initech--dark';
+  const create = (variant = 'dark', label = 'Dark') => actions.createSystemAction(idle, form({ variant, label }));
+
+  it('createSystem: a valid name and label start the variant draft (nothing is registered or published yet)', async () => {
+    expect(await create()).toEqual({ status: 'success', message: expect.stringMatching(/Dark draft created/), system: variantId });
+    expect((await ctx.repository.getDraft(variantId))!.label).toBe('Dark');
+    expect(await draft()).toBeUndefined();
+    expect((await ctx.tenants.find('initech.localhost'))!.systems).toEqual(['default']);
+    expect(await create()).toMatchObject({ status: 'error', message: expect.stringMatching(/already exists/) });
+  });
+
+  it('createSystem: invalid names and labels are field errors; no draft is written', async () => {
+    for (const variant of ['', 'a--b', 'a b', '../x', 'x'.repeat(70)]) {
+      expect((await create(variant)).fieldErrors, variant).toHaveProperty('variant');
+    }
+    for (const label of ['', 'x'.repeat(61), 'bad\u0007label']) expect((await create('ok', label)).fieldErrors, label).toHaveProperty('label');
+    expect(await ctx.repository.getDraft('initech--ok')).toBeUndefined();
+    // Names are lowercased, not rejected: Dark is dark.
+    expect(await create('Dark', 'Dark')).toMatchObject({ status: 'success', system: variantId });
+  });
+
+  it('a form naming a design system edits that system only; without one it edits the tenant’s own', async () => {
+    await create();
+    expect(await actions.startFromSeedAction(idle, form({ ...seedFields, system: variantId }))).toMatchObject({ status: 'success' });
+    expect((await ctx.repository.getDraft(variantId))!.flow).toBe('seed');
+    expect((await ctx.repository.getDraft(variantId))!.label).toBe('Dark');
+    expect(await draft()).toBeUndefined();
+    expect(await actions.startFromSeedAction(idle, form(seedFields))).toMatchObject({ status: 'success' });
+    expect((await draft())!.flow).toBe('seed');
+    expect(await actions.startFromSeedAction(idle, form({ ...seedFields, system: 'initech' }))).toMatchObject({ status: 'success' });
+  });
+
+  it('a system the tenant does not own is refused by every system action, and nothing is written', async () => {
+    await create();
+    const refused = { status: 'error', message: 'Unknown design system.' };
+    for (const system of ['acme', 'acme--dark', 'default', 'initech--nope', 'initech--', 'initech--A', '../acme', 'initech--x/..', variantId.toUpperCase(), 'x'.repeat(100)]) {
+      const fields = { system };
+      const calls = [
+        actions.startFromTemplateAction(idle, form({ preset: 'default', ...fields })),
+        actions.startFromSeedAction(idle, form({ ...seedFields, ...fields })),
+        actions.importDtcgAction(idle, form({ kind: 'modes', extends: 'default', light: json('light.json', figmaLight()), ...fields })),
+        actions.importShadcnAction(idle, form({ extends: 'default', css: ':root{}', ...fields })),
+        actions.saveMappingAction(idle, form(fields)),
+        actions.applyAllFixesAction(idle, form(fields)),
+        actions.applyFixAction(idle, form(fields)),
+        actions.uploadFontAction(idle, form(fields)),
+        actions.publishAction(idle, form({ bump: 'minor', ...fields })),
+        actions.rollbackAction(idle, form({ version: '1.0.0', ...fields })),
+      ];
+      for (const call of calls) expect(await call, system).toEqual(refused);
+    }
+    expect(await draft()).toBeUndefined();
+    expect(await ctx.repository.getDraft('acme--dark')).toBeUndefined();
+    expect(await ctx.repository.getDraft('initech--nope')).toBeUndefined();
+  });
+
+  it('an array of system values, or a non-text one, never selects anything', async () => {
+    const data = form(seedFields);
+    data.append('system', variantId);
+    data.append('system', 'acme');
+    // The first value counts and is checked like any other: an unregistered variant without a draft is refused.
+    expect(await actions.startFromSeedAction(idle, data)).toEqual({ status: 'error', message: 'Unknown design system.' });
+    const blob = form(seedFields);
+    blob.append('system', new Blob(['acme']), 'x');
+    expect(await actions.startFromSeedAction(idle, blob)).toMatchObject({ status: 'success' });
+    expect(await draft()).toBeDefined();
+  });
+
+  it('another tenant’s Studio cannot reach this tenant’s variant', async () => {
+    await create();
+    await ctx.studio.createTenant({ id: 'hooli', name: 'Hooli', host: 'hooli.localhost' });
+    state.host = 'hooli.localhost:3100';
+    expect(await actions.startFromSeedAction(idle, form({ ...seedFields, system: variantId }))).toEqual({ status: 'error', message: 'Unknown design system.' });
+    expect(await actions.publishAction(idle, form({ bump: 'minor', system: variantId }))).toEqual({ status: 'error', message: 'Unknown design system.' });
+    expect(await ctx.repository.getDraft('hooli--dark')).toBeUndefined();
+  });
+
+  it('a variant publishes through its own action and joins the tenant’s systems', async () => {
+    await create();
+    await actions.startFromSeedAction(idle, form({ ...seedFields, system: variantId }));
+    const published = await actions.publishAction(idle, form({ bump: 'minor', system: variantId }));
+    expect(published).toMatchObject({ status: 'success', message: expect.stringContaining('Published 1.0.0') });
+    expect((await ctx.tenants.find('initech.localhost'))!.systems).toEqual(['default', variantId]);
+    expect(await ctx.store.getCurrent(variantId)).toBe('1.0.0');
+    expect(await ctx.store.getCurrent('initech')).toBeUndefined();
+    expect(await actions.rollbackAction(idle, form({ version: '1.0.0', system: variantId }))).toMatchObject({ status: 'success' });
+  });
+
+  it('the Studio page and the draft font route 404 for a system the host tenant does not own', async () => {
+    const { default: StudioPage } = await import('../src/app/studio/page');
+    for (const system of ['acme', 'acme--dark', 'initech--nope', ['initech', 'initech'], '../x']) {
+      await expect(StudioPage({ searchParams: Promise.resolve({ system }) }), String(system)).rejects.toThrow('NEXT_NOT_FOUND');
+    }
+  });
+});
+
+describe('design systems: seed preview', () => {
+  it('compiles for a system the tenant owns and refuses a foreign one (a fresh tenant: the preview limit is per tenant)', async () => {
+    await ctx.studio.createTenant({ id: 'fresh', name: 'Fresh', host: 'fresh.localhost' });
+    state.host = 'fresh.localhost:3100';
+    for (const system of ['initech', 'initech--dark', 'default', '../x']) {
+      expect(await actions.previewSeedAction(form({ ...seedFields, system })), system).toEqual({ errors: ['Unknown design system.'] });
+    }
+    expect((await actions.previewSeedAction(form({ ...seedFields, system: 'fresh' }))).system).toBeDefined();
+    expect((await actions.previewSeedAction(form(seedFields))).system).toBeDefined();
   });
 });

@@ -26,7 +26,7 @@ Progress is logged by every agent or person who works a phase, in [`progress/reg
 | 4 | Publish | n/a | Gated `publish()`; immutable version | `1.0.0` current; `systemId` = tenant id |
 | 5 | Embed | origins, a place for the secret | Origin allow-list, hashed secrets | Panel header allows only those origins; token mints |
 | 6 | Verify and hand over | final sign-off | n/a | Checklist below green; hand-over record filled |
-| 7 | Later | n/a | See "Known limits" | Out of scope for a first onboarding |
+| 7 | Later | n/a | Variants ("Adding a theme variant"), see "Known limits" | Out of scope for a first onboarding |
 
 ## What is accepted
 
@@ -38,11 +38,11 @@ Everything enters through the Studio's start forms (`apps/dashboard/src/server/s
 | **DTCG Resolver** | A Resolver document and up to 20 referenced files | `sets` and `modifiers`; exactly one modifier with `light`/`dark` contexts |
 | **shadcn theme CSS** | The `:root` and `.dark` blocks | `rem` radius becomes px; bare HSL channels accepted; translucent colours are composited |
 | **Brand basics (seed)** | Primary colour, optional secondary and neutral, font stack, corner, density | The generator makes every role in both modes |
-| **Template** | Default, Material 3 or Fluent 2, optional brand colour | |
+| **Template** | Default (the only built-in system), optional brand colour | |
 
 Rules every value passes (`values/sanitize.ts`, `limits.ts`):
 
-- **Names**: a source path equal to a canonical token name maps automatically (`color.brand.background`). Any other path is *unmapped* until you map it in the Studio. One source path per canonical slot. The platform has **79 canonical tokens**; a tenant need not author all of them, the preset you extend fills the rest.
+- **Names**: a source path equal to a canonical token name maps automatically (`color.brand.background`). Any other path is *unmapped* until you map it in the Studio. One source path per canonical slot. The platform has **79 canonical tokens**; a tenant need not author all of them, Default, which every tenant extends, fills the rest.
 - **Colours**: hex, `rgb()`, `hsl()`, `oklch()`, `oklab()` or named, and **opaque**. Translucent colours are rejected (the shadcn importer is the only one that composites).
 - **Lengths**: `px` (or `0`). `rem`, `em` and `%` are rejected.
 - **Types**: `color`, `dimension`, `duration`, `fontFamily`, `fontWeight`, `number`, `shadow`, `cubicBezier`. A source `$type` must match the canonical type (a `number` is not a `dimension`).
@@ -55,7 +55,7 @@ Rules every value passes (`values/sanitize.ts`, `limits.ts`):
 
 **Tenant provides**
 
-- Tenant **id**: lowercase letters, digits, single dashes; not a preset id; no `--`; not `fonts`.
+- Tenant **id**: lowercase letters, digits, single dashes; not `default`; no `--`; not `fonts`.
 - **Display name** (1 to 80 characters), and the **host** the tenant will be served on (`<id>.localhost` in development).
 - The **token export** (any accepted input above), and a note of what it contains.
 - The **origins** of the websites that will embed the chat (exact `scheme://host:port`).
@@ -66,7 +66,7 @@ Rules every value passes (`values/sanitize.ts`, `limits.ts`):
 ## Phase 1: Triage and convert
 
 1. Resolve the export against the canonical contract: which of the 79 tokens exist, which do not, which values are translucent, `rem`, or the wrong `$type`.
-2. Write a **coverage and gap report** and decide each gap: author it from the source, infer it from a documented anchor, or let the preset fill it. **Every inferred value goes on a sign-off list for the tenant.**
+2. Write a **coverage and gap report** and decide each gap: author it from the source, infer it from a documented anchor, or let Default fill it. **Every inferred value goes on a sign-off list for the tenant.**
 3. Produce two files with canonical names: `light.tokens.json` and `dark.tokens.json`. Put the mode-independent tokens (radius, spacing, type scale) in **both** files. Record the provenance of each token in `$description` and keep a mapping table.
 4. Commit the files. `.data/` is gitignored, so the committed inputs are what make the onboarding repeatable.
 
@@ -82,7 +82,7 @@ Gate: the new row appears in the tenant list. Until the first publish the host r
 
 Open **the tenant's own host**: `http://<id>.localhost:3000/studio`. The tenant is whatever host you are on; there is no tenant picker. Do not do this on the admin host (that would build Platform's draft).
 
-1. **Import DTCG tokens**: choose **One file per mode**, upload the light and dark files, keep **Default** as the preset to extend, and import.
+1. **Import DTCG tokens**: choose **One file per mode**, upload the light and dark files, keep **Default** in **Fill gaps from** (the only choice: a tenant fills what it does not define from Default), and import.
 2. Read the draft: **Errors** (any error blocks publish), **Warnings**, the **unmapped** count, **Contrast** and **Preview** (the real React and Lit components in the draft's tokens).
 3. If a **Mapping** card appears, map each source path to a canonical slot and save.
 4. If contrast fails, **apply the suggested fix** per pair or **apply all fixes**. Fixes are saved as pins and recorded.
@@ -125,11 +125,22 @@ Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashb
 
 **Hand-over record** (put it in the tenant's folder under `docs/onboarding/<tenant>/`): version published, date, who ran it, the sign-off list and its status, allowed origins, key id (never the secret), and the commit of the inputs.
 
+## Adding a theme variant (optional, after phase 4)
+
+On the tenant's own Studio (`http://<id>.localhost:3000/studio`):
+
+1. Use **New design system**: a lowercase name (letters, digits, single dashes, for example `high-contrast`) and a label. The Studio creates a draft `<id>--high-contrast` from the Default template and switches to it; the **system selector** (`system-option-<id>`) now shows because the tenant has more than one system. Nothing is published yet.
+2. Build the variant like phase 3 (brand basics, DTCG or shadcn import, mapping, contrast fixes). Each system has its own draft, versions and pins; the default system is untouched.
+3. Publish it (`1.0.0` of that system). Then the tenant's pages offer a system picker in Settings (`system-option-<id>`, a `ds-system` cookie limited to the tenant's own systems); the lab header and Settings show a **Theme** selector (`theme-option-<id>`) and the Storybook toolbar a **Theme** menu, after a browser refresh; the catalogue and the admin gallery list the variant.
+4. For the embed, `data-system="<id>--high-contrast"` works with the same origins and keys as the default system.
+
+Gate: the variant's own Studio page shows `The draft passes the publish gate.`, and `/ds/<id>--high-contrast/current.json` answers after publish.
+
 ## Known limits (be honest with the tenant)
 
 - **Production**: the Studio has no admin authentication yet and **refuses to start in production** (`STUDIO_ENABLED=1` is rejected). In production, tenant data must be prepared in a trusted environment. See `ROADMAP.md`.
 - **Single instance**: embed sessions, the replay guard and rate limits are in process memory.
-- **One design system per tenant**: the system id equals the tenant id, the Studio keeps one draft per tenant, and the embed's `data-system` is the tenant id. Light and dark are modes of that one system. **Variants** (for example high contrast or dimmed) need a future platform change: several system ids per tenant, a selector, a draft per system. Plan it as its own phase.
+- **Variants are supported.** A tenant's default design system has the tenant's id (the embed's `data-system` default). Extra themes (for example high contrast or dimmed) are separate design systems `<tenant>--<variant>`, added after the first publish; see "Adding a theme variant" below. Light and dark are modes of each system, not variants. The platform caps a tenant at 20 systems.
 - **The lab and both Storybooks** show Studio tenants (see [platform-catalog.md](../integration/platform-catalog.md)) when a catalogue token is configured, after a browser refresh. The **embed fixture** only knows its own fixture tenants.
 - **Importers that do not exist**: Tokens Studio legacy JSON, Figma variables via the Figma API.
 - **Recompiles**: after a canonical minor, run `pnpm studio:recompile` to rebuild every tenant.
@@ -144,3 +155,4 @@ Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashb
 - [ ] Origins allowed; secret issued and stored only by the tenant
 - [ ] Phase 6 checks green; hand-over record written
 - [ ] Every phase logged in `progress/registry.jsonl`
+- [ ] Variants, if any: each published and checked (phase 6 checks 2 to 4 with the variant's id)

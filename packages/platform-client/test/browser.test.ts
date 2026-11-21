@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DesignSystem } from '@ds/tokens';
 import { findSystem } from '@ds/tokens/catalog';
-import { fixtureTenantOf, injectPlatformStyle, platformCss, selectedPlatformSystem, tenantToolbar } from '../src/browser';
+import { catalogTenants, injectPlatformStyle, platformCss, selectedSystem, tenantOfCatalogSystem, tenantToolbar } from '../src/browser';
 import type { PlatformSystem } from '../src/catalog';
 
 const SHA = 'a'.repeat(64);
@@ -99,63 +99,58 @@ describe('injectPlatformStyle', () => {
   });
 });
 
-describe('the Tenant menu: tenantToolbar, selectedPlatformSystem and fixtureTenantOf', () => {
-  const tenants = [{ ...system('brewflock'), tenant: { id: 'brewflock', name: 'Brewflock Tech', host: 'brewflock.localhost' } }, system('github')];
-  const fixtures = [
-    { id: 'platform', name: 'Platform' },
-    { id: 'acme', name: 'Acme Corp' },
-    { id: 'globex', name: 'Globex' },
-  ];
+describe('the Tenant menu: catalogTenants, tenantOfCatalogSystem, tenantToolbar and selectedSystem', () => {
+  const brewflock = { ...system('brewflock'), tenant: { id: 'brewflock', name: 'Brewflock Tech', host: 'brewflock.localhost' } };
+  const tenants = [brewflock, system('github')];
+  const withTenant = (id: string, tenantId: string, name: string) => ({ ...system(id), tenant: { id: tenantId, name, host: `${tenantId}.localhost` } });
 
-  it('is one menu: the fixture tenants first, then each published tenant by name (or label), starting on Platform', () => {
-    expect(tenantToolbar({ systems: tenants, scope: 'all' }, fixtures)).toEqual({
+  it("is one menu: Platform first, then each published tenant by name (or label); a value is the tenant's system id, `default` for Platform", () => {
+    expect(tenantToolbar({ systems: tenants, scope: 'all' })).toEqual({
       scoped: false,
       items: [
-        { value: 'platform', title: 'Platform' },
-        { value: 'acme', title: 'Acme Corp' },
-        { value: 'globex', title: 'Globex' },
-        { value: 'published-brewflock', title: 'Brewflock Tech' },
-        { value: 'published-github', title: 'github' },
+        { value: 'default', title: 'Platform' },
+        { value: 'brewflock', title: 'Brewflock Tech' },
+        { value: 'github', title: 'github' },
       ],
-      initial: 'platform',
+      initial: 'default',
     });
   });
 
-  it('is just the fixture tenants when nothing is published', () => {
-    expect(tenantToolbar({ systems: [], scope: 'all' }, fixtures).items.map((i) => i.value)).toEqual(['platform', 'acme', 'globex']);
+  it('is just Platform when nothing is published', () => {
+    expect(tenantToolbar({ systems: [], scope: 'all' }).items).toEqual([{ value: 'default', title: 'Platform' }]);
   });
 
-  it('tells a published tenant apart from a fixture tenant with the same id (Acme after its first publish)', () => {
-    const acme = { ...system('acme'), tenant: { id: 'acme', name: 'Acme Corp', host: 'acme.localhost' } };
-    const { items } = tenantToolbar({ systems: [acme], scope: 'all' }, fixtures);
-    expect(items.filter((i) => i.title.startsWith('Acme Corp'))).toEqual([
-      { value: 'acme', title: 'Acme Corp' },
-      { value: 'published-acme', title: 'Acme Corp (published)' },
-    ]);
+  it('lists a published tenant once, however many systems it has; its default system is the one with the tenant id', () => {
+    const systems = [withTenant('github--high-contrast', 'github', 'GitHub'), withTenant('github', 'github', 'GitHub')];
+    expect(catalogTenants({ systems })).toEqual([{ id: 'github', name: 'GitHub', system: 'github' }]);
+    // Without a system of that id, the first one is the tenant's default.
+    expect(catalogTenants({ systems: [systems[0]] })).toEqual([{ id: 'github', name: 'GitHub', system: 'github--high-contrast' }]);
+    expect(tenantToolbar({ systems, scope: 'all' }).items.map((i) => i.value)).toEqual(['default', 'github']);
   });
 
   it('offers only the published tenant in a tenant-scoped run, selected', () => {
-    expect(tenantToolbar({ systems: [system('github')], scope: 'tenant', defaultSystem: 'github' }, fixtures)).toEqual({
+    expect(tenantToolbar({ systems: [system('github')], scope: 'tenant', defaultSystem: 'github' })).toEqual({
       scoped: true,
-      items: [{ value: 'published-github', title: 'github' }],
-      initial: 'published-github',
+      items: [{ value: 'github', title: 'github' }],
+      initial: 'github',
     });
   });
 
-  it('is not scoped when the scoped run found no tenant (the fixture tenants stay usable)', () => {
-    expect(tenantToolbar({ systems: [], scope: 'tenant' }, fixtures)).toMatchObject({ scoped: false, initial: 'platform' });
+  it('is not scoped when the scoped run found no tenant (Platform stays usable)', () => {
+    expect(tenantToolbar({ systems: [], scope: 'tenant' })).toMatchObject({ scoped: false, initial: 'default' });
   });
 
-  it('selects a published system only: fixture values, unknown ids and non-strings select nothing', () => {
-    expect(selectedPlatformSystem({ systems: tenants }, 'published-github')).toBe('github');
-    for (const value of ['github', 'acme', 'platform', 'published-ghost', 'published-', '', undefined, null, 3, {}]) {
-      expect(selectedPlatformSystem({ systems: tenants }, value), String(value)).toBeUndefined();
+  it("finds a system's tenant in the catalogue: Platform for the default, for unknown ids and for non-strings", () => {
+    const systems = [brewflock, withTenant('github--high-contrast', 'github', 'GitHub')];
+    expect(tenantOfCatalogSystem({ systems }, 'github--high-contrast')).toEqual({ id: 'github', name: 'GitHub', system: 'github--high-contrast' });
+    expect(tenantOfCatalogSystem({ systems }, 'brewflock')).toMatchObject({ id: 'brewflock', name: 'Brewflock Tech' });
+    for (const value of ['default', 'ghost', '', undefined, null, 3]) expect(tenantOfCatalogSystem({ systems }, value), String(value)).toMatchObject({ id: 'platform', name: 'Platform', system: 'default' });
+  });
+
+  it('selects a catalogue system, else the default: unknown ids, stale values and non-strings select Platform', () => {
+    expect(selectedSystem({ systems: tenants }, 'github')).toBe('github');
+    for (const value of ['default', 'acme', 'material3', 'published-github', '', undefined, null, 3, {}]) {
+      expect(selectedSystem({ systems: tenants }, value), String(value)).toBe('default');
     }
-  });
-
-  it('maps a menu value to the fixture tenant it stands for (a published tenant has none, so Platform)', () => {
-    expect(fixtureTenantOf('acme')).toBe('acme');
-    expect(fixtureTenantOf('platform')).toBe('platform');
-    for (const value of ['published-github', 'published-ghost', '', undefined, null, 3]) expect(fixtureTenantOf(value), String(value)).toBe('platform');
   });
 });

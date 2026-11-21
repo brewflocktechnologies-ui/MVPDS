@@ -95,9 +95,9 @@ describe('GitHub (Primer) inputs', () => {
     ctx = tempStudio();
     const { studio, store, tenants } = ctx;
     const tenant = await studio.createTenant({ id: 'github', name: 'GitHub', host: 'github.localhost' });
-    await studio.startDraft(tenant, importInput('dtcg', { format: 'dtcg', modes: { light: light(), dark: dark() } }, 'default'));
+    await studio.startDraft(tenant, tenant.id, importInput('dtcg', { format: 'dtcg', modes: { light: light(), dark: dark() } }, 'default'));
 
-    const { result } = (await studio.compileDraft(tenant))!;
+    const { result } = (await studio.compileDraft(tenant, tenant.id))!;
     const { report, system } = result;
     expect(report.errors).toEqual([]);
     expect(report.warnings).toEqual([]);
@@ -110,7 +110,7 @@ describe('GitHub (Primer) inputs', () => {
     expect(report.provenance.dark).toMatchObject({ authored: 74, generated: 0, base: 5 });
     expect(system!.manifest).toMatchObject({ id: 'github', label: 'GitHub', extends: 'default', version: '1.0.0' });
 
-    expect(await studio.publish(tenant, 'minor')).toBe('1.0.0');
+    expect(await studio.publish(tenant, tenant.id, 'minor')).toBe('1.0.0');
     expect((await tenants.find('github.localhost'))!.systemId).toBe('github');
     const published = parseArtifacts((await store.getVersion('github', '1.0.0'))!);
     expect(published.tokens.light['color.brand.background']).toBe('#1F883D');

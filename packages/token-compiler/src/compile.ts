@@ -9,9 +9,9 @@
  * The publish gate passes only with no errors (steps 1–3) and no contrast failure (step 4).
  *
  * Two entry points share one pipeline:
- *   compileDesignSystem  tenant input: preset ids and `<x>--<y>` fixture ids are reserved,
+ *   compileDesignSystem  tenant input: preset ids are reserved,
  *                        vendor exceptions apply only to unmodified `extends` values, no `:root`;
- *   compileBuiltIn       repo-owned sources only (presets, fixture tenants): built-in privileges,
+ *   compileBuiltIn       repo-owned sources only (the Default preset): built-in privileges,
  *                        byte-identical to the static build. Never route tenant input here.
  */
 import {
@@ -205,9 +205,12 @@ function provenanceSummary(system: DesignSystem): CompileReport['provenance'] {
   });
 }
 
-/** Ids the static build owns: the presets and every `<tenant>--<preset>` fixture id. */
+/**
+ * Ids the static build owns: the presets. A `<tenant>--<variant>` id is an ordinary tenant system; which
+ * tenant may publish which id is decided by the Studio, and it never gets preset privileges or `:root`.
+ */
 function isReservedId(id: string, presets: readonly DesignSystem[]): boolean {
-  return id.includes('--') || presetList.some((p) => p.id === id) || presets.some((p) => p.manifest.id === id);
+  return presetList.some((p) => p.id === id) || presets.some((p) => p.manifest.id === id);
 }
 
 function validateMeta(input: CompileInput, presets: readonly DesignSystem[], trusted: boolean, errors: Issue[]): DesignSystem | undefined {
@@ -222,7 +225,7 @@ function validateMeta(input: CompileInput, presets: readonly DesignSystem[], tru
     }
   }
   if (!trusted && typeof input.id === 'string' && isReservedId(input.id, presets)) {
-    fail('id', input.id, 'reserved: preset ids and "<tenant>--<preset>" fixture ids belong to the built-in catalog');
+    fail('id', input.id, 'reserved: preset ids belong to the built-in catalog');
   }
   if (typeof input.label !== 'string' || input.label.length === 0 || input.label.length > MAX_LABEL || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(input.label)) {
     fail('label', input.label, `label must be 1–${MAX_LABEL} characters without control or formatting characters`);

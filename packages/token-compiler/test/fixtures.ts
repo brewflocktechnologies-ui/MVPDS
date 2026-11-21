@@ -14,16 +14,10 @@ export const presetById = (id: string) => presets.find((p) => p.manifest.id === 
 
 const readJson = (rel: string) => JSON.parse(readFileSync(join(tokensRoot, rel), 'utf8')) as DtcgDocument;
 
-/** A preset's vendor source per mode: base merged under the mode file, as the static build does. */
+/** Default's source per mode: base merged under the mode file, as the static build does (canonical names). */
 export const presetSource = (id: string): Record<ColorMode, DtcgDocument[]> => ({
   light: [readJson(`sources/${id}/base.tokens.json`), readJson(`sources/${id}/light.tokens.json`)],
   dark: [readJson(`sources/${id}/base.tokens.json`), readJson(`sources/${id}/dark.tokens.json`)],
-});
-
-/** A fixture tenant's partial canonical overrides per mode. */
-export const tenantSource = (id: string): Record<ColorMode, DtcgDocument> => ({
-  light: readJson(`tenants/${id}/light.tokens.json`),
-  dark: readJson(`tenants/${id}/dark.tokens.json`),
 });
 
 /** The static build's artifacts of a built-in system. */

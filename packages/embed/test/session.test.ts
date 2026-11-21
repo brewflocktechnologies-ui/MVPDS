@@ -29,7 +29,7 @@ function setup(fetch: ReturnType<typeof server>) {
   const session = new PanelSession({
     endpoint: ENDPOINT,
     origin: ORIGIN,
-    system: 'acme--fluent2',
+    system: 'acme',
     requestToken: (refresh) => requests.push(refresh),
     onChange: (state) => states.push(state.status),
     fetch: fetch as unknown as typeof globalThis.fetch,
@@ -62,7 +62,7 @@ describe('PanelSession', () => {
     const [url, init] = fetch.mock.calls[0];
     expect(String(url)).toBe(ENDPOINT.href);
     expect(init).toMatchObject({ method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error' });
-    expect(JSON.parse(init!.body as string)).toEqual({ origin: ORIGIN, system: 'acme--fluent2' });
+    expect(JSON.parse(init!.body as string)).toEqual({ origin: ORIGIN, system: 'acme' });
     expect(String(url)).not.toContain('good');
   });
 

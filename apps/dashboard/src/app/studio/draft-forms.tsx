@@ -1,17 +1,21 @@
 'use client';
 
 /** Forms that work on the stored draft and the published versions. */
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Button, Input } from '@ds/react';
 import { fontStacks } from '../../studio/options';
 import {
   applyAllFixesAction,
   applyFixAction,
+  createSystemAction,
   createTenantAction,
   publishAction,
   rollbackAction,
   saveMappingAction,
   uploadFontAction,
 } from './actions';
+import { SystemField } from './system-context';
 import { CheckboxField, controlClass, Field, FormStatus, SelectField } from './ui';
 import { useFormAction } from './use-form-action';
 
@@ -55,6 +59,7 @@ export function MappingForm({ rows, groups, fieldPrefix }: { rows: MappingRow[];
   const { state, pending, action, onSubmit, formRef } = useFormAction(saveMappingAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Map source tokens">
+      <SystemField />
       <table className="w-full text-300">
         <caption className="sr-only">Source tokens without a canonical slot</caption>
         <thead>
@@ -122,6 +127,7 @@ export function FontForm() {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(uploadFontAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Upload a font">
+      <SystemField />
       <div className="grid gap-m md:grid-cols-3">
         <Input label="Font name" name="name" required hint="Shown as ds-<tenant>-<name> in CSS." error={errors.name} />
         <Field label="Font file (.woff2, max 2 MB)" error={errors.file}>
@@ -148,6 +154,7 @@ export function ApplyAllFixesForm() {
   const { state, pending, action, onSubmit, formRef } = useFormAction(applyAllFixesAction, { focusOnSuccess: CONTRAST_RESULTS });
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-s">
+      <SystemField />
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Apply all fixes
@@ -162,6 +169,7 @@ export function ApplyFixForm({ mode, fg, bg }: { mode: string; fg: string; bg: s
   const { state, pending, action, onSubmit, formRef } = useFormAction(applyFixAction, { focusOnSuccess: CONTRAST_RESULTS });
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">
+      <SystemField />
       <input type="hidden" name="mode" value={mode} />
       <input type="hidden" name="fg" value={fg} />
       <input type="hidden" name="bg" value={bg} />
@@ -183,6 +191,7 @@ export function PublishForm({ bumps, blocked }: { bumps: BumpOption[]; blocked?:
   const { state, pending, action, onSubmit, formRef } = useFormAction(publishAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Publish">
+      <SystemField />
       <fieldset className="flex flex-col gap-xs">
         <legend className="text-300 font-semibold">Version</legend>
         {bumps.map((b, i) => (
@@ -217,10 +226,34 @@ export function RollbackForm({ version }: { version: string }) {
   const { state, pending, action, onSubmit, formRef } = useFormAction(rollbackAction, { focusOnSuccess: VERSIONS_TABLE });
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">
+      <SystemField />
       <input type="hidden" name="version" value={version} />
       <Button type="submit" size="small" disabled={pending} data-testid={`make-current-${version}`}>
         Make {version} current
       </Button>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+/** Starts another design system for the host tenant (`<tenant>--<name>`); on success the Studio opens on its draft. */
+export function NewSystemForm({ tenantId }: { tenantId: string }) {
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(createSystemAction);
+  const router = useRouter();
+  useEffect(() => {
+    if (state.status === 'success' && state.system) router.push(`/studio?system=${encodeURIComponent(state.system)}`);
+  }, [state, router]);
+  return (
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="New design system" data-testid="new-system-form">
+      <div className="grid gap-m md:grid-cols-2">
+        <Input label="Name" name="variant" required hint={`Lowercase letters, digits and single dashes. The id is ${tenantId}--<name>.`} error={errors.variant} data-testid="new-system-name" />
+        <Input label="Label" name="label" required hint="Shown to people, e.g. High contrast." error={errors.label} data-testid="new-system-label" />
+      </div>
+      <div>
+        <Button type="submit" variant="primary" disabled={pending} data-testid="new-system-submit">
+          Create design system
+        </Button>
+      </div>
       <FormStatus state={state} />
     </form>
   );

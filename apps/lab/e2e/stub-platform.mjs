@@ -5,8 +5,11 @@
  *   GET /api/design-systems                  Authorization: Bearer <DS_CATALOG_TOKEN>  (404 when no token is configured)
  *   GET /ds/<id>/<version>/{manifest.json,tokens.json,tokens.css}
  *
- * Tenants are the Default preset's tokens under their own id with their own brand colour. Test controls:
- *   POST /__test/tenants   { id, name, brand }   publish (or replace) a tenant, as the Studio would
+ * Tenants are the Default preset's tokens under their own id with their own brand colour. A tenant's systems share its
+ * `tenant.id`: the default one has the tenant's id and `default: true`, a variant is `<tenant>--<name>`, labelled
+ * "<Tenant> - <Label>", `default: false`. Test controls:
+ *   POST /__test/tenants   { id, name, brand, variants? }   publish (or replace) a tenant, as the Studio would;
+ *                          variants: [{ name, label, brand }] are extra systems `<id>--<name>` of that tenant
  *   POST /__test/reset                           back to the starting tenants
  *   POST /__test/mode      { mode }              `ok` | `down` (503 everywhere) | `badtoken` (401 on the catalogue)
  */
@@ -20,13 +23,20 @@ const base = JSON.parse(readFileSync(createRequire(import.meta.url).resolve('@ds
 const cssVar = (name) => `--ds-${name.replace(/\./g, '-')}`;
 
 const START = [
-  { id: 'github', name: 'GitHub', brand: '#1F883D' },
+  { id: 'github', name: 'GitHub', brand: '#1F883D', variants: [{ name: 'high-contrast', label: 'High contrast', brand: '#0B4A1F' }] },
   { id: 'brewflock', name: 'Brewflock Tech', brand: '#8B5E3C' },
 ];
 let tenants = START.map((t) => ({ ...t }));
 let mode = 'ok';
 
-function filesOf({ id, name, brand }) {
+/** Every system the platform serves: each tenant's default, then its variants. */
+const systemsOf = (t) => [
+  { id: t.id, label: t.name, brand: t.brand, tenant: t, default: true },
+  ...(t.variants ?? []).map((v) => ({ id: `${t.id}--${v.name}`, label: `${t.name} - ${v.label}`, brand: v.brand, tenant: t, default: false })),
+];
+const allSystems = () => tenants.flatMap(systemsOf);
+
+function filesOf({ id, label: name, brand }) {
   const tokens = { light: { ...base.tokens.light, 'color.brand.background': brand }, dark: { ...base.tokens.dark, 'color.brand.background': brand } };
   const manifest = { ...base.manifest, id, label: name, version: '1.0.0' };
   const block = (m) => `[data-ds-system="${id}"][data-ds-mode="${m}"] {\n${Object.entries(tokens[m]).map(([n, v]) => `  ${cssVar(n)}: ${v};`).join('\n')}\n}`;
@@ -62,20 +72,21 @@ createServer(async (request, response) => {
     if (pathname === '/api/design-systems') {
       if (!TOKEN) return send(404, 'Not found', 'text/plain');
       if (mode === 'badtoken' || request.headers.authorization !== `Bearer ${TOKEN}`) return send(401, 'Unauthorized', 'text/plain');
-      const systems = tenants.map((t) => ({
+      const systems = allSystems().map((t) => ({
         id: t.id,
-        label: t.name,
+        label: t.label,
+        default: t.default,
         version: '1.0.0',
         canonicalVersion: base.manifest.canonicalVersion,
         extends: 'default',
         kind: 'tenant',
-        tenant: { id: t.id, name: t.name, host: `${t.id}.localhost` },
+        tenant: { id: t.tenant.id, name: t.tenant.name, host: `${t.tenant.id}.localhost` },
         assets: {},
       }));
       return send(200, { generatedAt: new Date().toISOString(), systems });
     }
     const match = /^\/ds\/([^/]+)\/1\.0\.0\/(manifest\.json|tokens\.json|tokens\.css)$/.exec(pathname);
-    const tenant = match && tenants.find((t) => t.id === match[1]);
+    const tenant = match && allSystems().find((t) => t.id === match[1]);
     if (!tenant) return send(404, 'Not found', 'text/plain');
     return send(200, filesOf(tenant)[match[2]], match[2] === 'tokens.css' ? 'text/css' : 'application/json');
   } catch (error) {

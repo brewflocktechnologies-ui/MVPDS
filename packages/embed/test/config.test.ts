@@ -5,7 +5,7 @@ const list = (...origins: string[]) => Object.assign([...origins], { contains: (
 
 describe('loader config (data-* attributes)', () => {
   it('reads system, mode and dir, defaulting mode to system', () => {
-    expect(readEmbedConfig({ system: 'acme--fluent2' })).toEqual({ system: 'acme--fluent2', mode: 'system', dir: undefined });
+    expect(readEmbedConfig({ system: 'acme' })).toEqual({ system: 'acme', mode: 'system', dir: undefined });
     expect(readEmbedConfig({ system: 'default', mode: 'dark', dir: 'rtl' })).toEqual({ system: 'default', mode: 'dark', dir: 'rtl' });
   });
 

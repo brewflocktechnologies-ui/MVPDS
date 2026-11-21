@@ -4,7 +4,7 @@ import '../src/define';
 import type { DsChatComposer, DsChatLauncher, DsMessageList, DsQuickReplies } from '../src';
 import { mount, part, rgb, settle, systemTokens } from './fixture';
 
-const tokens = systemTokens('acme--fluent2', 'light');
+const tokens = systemTokens('default', 'light');
 
 describe('ds-chat-launcher', () => {
   it('is a named toggle button that reports aria-expanded and ds-open-change', async () => {

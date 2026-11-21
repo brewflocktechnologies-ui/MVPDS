@@ -23,6 +23,8 @@ export default async function ThemesPage() {
   const requestHost = (await headers()).get('host') ?? '';
   const protocol = (await headers()).get('x-forwarded-proto') === 'https' ? 'https' : 'http';
   const entries = await listThemes({ tenants: tenantRegistry, store });
+  const tenantCount = new Set(entries.map((e) => e.tenant.id)).size;
+  const variantCount = entries.filter((e) => !e.default).length;
 
   return (
     <>
@@ -31,7 +33,8 @@ export default async function ThemesPage() {
       <div className="flex flex-col gap-xs">
         <h1 className="text-700 leading-600">Tenant themes</h1>
         <p className="text-400 text-foreground-2" data-testid="themes-count">
-          {entries.length} {entries.length === 1 ? 'tenant' : 'tenants'}. Open a card for its light and dark preview.
+          {tenantCount} {tenantCount === 1 ? 'tenant' : 'tenants'}
+          {variantCount ? `, ${variantCount} extra design ${variantCount === 1 ? 'system' : 'systems'}` : ''}. Open a card for its light and dark preview.
         </p>
         <p className="text-300">
           <a href="/studio" className="text-brand-foreground underline">
@@ -41,7 +44,11 @@ export default async function ThemesPage() {
       </div>
       <div className="flex flex-col gap-m" data-testid="theme-list">
         {entries.map((entry) => (
-          <ThemeCard key={entry.tenant.id} entry={entry} studioUrl={`${protocol}://${entry.tenant.host}${portOf(requestHost)}/studio`} />
+          <ThemeCard
+            key={entry.key}
+            entry={entry}
+            studioUrl={`${protocol}://${entry.tenant.host}${portOf(requestHost)}/studio${entry.default ? '' : `?system=${encodeURIComponent(entry.systemId)}`}`}
+          />
         ))}
       </div>
     </>

@@ -23,8 +23,10 @@ export interface CatalogEntry {
   extends?: string;
   canonicalVersion: string;
   kind: CatalogKind;
-  /** The registry tenant this system is the own system of (kind `tenant`). */
+  /** The registry tenant this system belongs to (kind `tenant`): its own system or one of its variants `<tenant>--<variant>`. */
   tenant?: Pick<Tenant, 'id' | 'name' | 'host'>;
+  /** Kind `tenant` only: true for the tenant's default system (its own id), false for a variant. Additive: older readers ignore it. */
+  default?: boolean;
   /** Public artifact URLs, relative to the platform origin. */
   assets: { 'tokens.css': string; 'tokens.json': string; 'manifest.json': string };
 }
@@ -79,7 +81,7 @@ export function createCatalogApi({ store, tenants, token, builtIns, now = () => 
       ...(manifest.extends ? { extends: manifest.extends } : {}),
       canonicalVersion: manifest.canonicalVersion,
       kind: builtIn ?? (owner ? 'tenant' : 'other'),
-      ...(owner ? { tenant: { id: owner.id, name: owner.name, host: owner.host } } : {}),
+      ...(owner ? { tenant: { id: owner.id, name: owner.name, host: owner.host }, default: owner.systemId === id } : {}),
       assets: {
         'tokens.css': store.assetUrl(id, version, 'tokens.css'),
         'tokens.json': store.assetUrl(id, version, 'tokens.json'),
@@ -93,7 +95,8 @@ export function createCatalogApi({ store, tenants, token, builtIns, now = () => 
     if (!expected) return notFound();
     if (!authorized(request, expected)) return unauthorized();
 
-    const owners = new Map((await tenants.all()).map((t) => [t.systemId, t] as const));
+    // Every system of every tenant (its default and its variants) maps to its tenant.
+    const owners = new Map((await tenants.all()).flatMap((t) => t.systems.map((s) => [s, t] as const)));
     const found = await Promise.all(
       (await store.listSystems()).map((id) =>
         // One unreadable system must not take the whole catalogue down.

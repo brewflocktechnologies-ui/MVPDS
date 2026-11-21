@@ -57,3 +57,20 @@ export function tokensStylesheetHref(baseUrl: string, systemId: string, version:
   assertValidVersion(version);
   return `${baseUrl.replace(/\/$/, '')}/${systemId}/${version}/tokens.css`;
 }
+
+/** Cookie holding the visitor's chosen design system (one of the tenant's systems). */
+export const SYSTEM_COOKIE = 'ds-system';
+
+/**
+ * The design system the cookie names, only when it is one of `allowed` (the tenant's systems); otherwise `fallback`.
+ * The cookie is visitor-controlled, so it never selects anything the server does not list.
+ */
+export function systemFromCookie(value: string | undefined, allowed: readonly string[], fallback: string): string {
+  return value !== undefined && allowed.includes(value) ? value : fallback;
+}
+
+/** `Set-Cookie` / `document.cookie` value persisting a design-system choice for a year, site-wide (as the mode cookie). */
+export function serializeSystemCookie(systemId: string, { secure = false }: { secure?: boolean } = {}): string {
+  assertValidSystemId(systemId);
+  return `${SYSTEM_COOKIE}=${systemId}; Path=/; Max-Age=${MODE_COOKIE_MAX_AGE}; SameSite=Lax${secure ? '; Secure' : ''}`;
+}

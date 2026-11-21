@@ -1,12 +1,16 @@
 /**
- * The client's checks against what the platform really publishes: the compiled artifacts of every built-in design
- * system (`pnpm tokens` output, produced by the same emitter as a Studio publish). A check that is stricter than the
- * real format would reject real tenants; this fails first, with the system and the reason.
+ * The client's checks against what the platform really publishes: the compiled artifacts of the built-in Default
+ * (`pnpm tokens` output) and of a tenant system compiled here with the emitter a Studio publish uses
+ * (`@ds/tokens/compile`). A check that is stricter than the real format would reject real tenants; this fails
+ * first, with the system and the reason.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { DesignSystem } from '@ds/tokens';
+import { findSystem } from '@ds/tokens/catalog';
+import { artifactsFor, assembleSystem, modeRecord } from '@ds/tokens/compile';
 import { fetchCatalog } from '../src/catalog';
 import { config, entry } from './helpers';
 
@@ -20,27 +24,46 @@ const read = (id: string, file: string) => {
   return { version, text: readFileSync(join(dist, id, version, file), 'utf8') };
 };
 
+/** A Studio-shaped tenant: `extends` Default, one authored brand colour per mode, compiled and emitted as a tenant publish does (no `:root`). */
+async function compileTenant(id: string) {
+  const base = findSystem('default') as DesignSystem;
+  const brand = { light: '#1f883d', dark: '#2ea043' } as const;
+  const layers = modeRecord((m) => ({ authored: { 'color.brand.background': brand[m] }, base: base.tokens[m] }));
+  const system = assembleSystem({ id, label: 'GitHub', version: '1.0.0', extends: 'default' }, layers, { kind: 'extends', preset: 'default' });
+  return { system, artifacts: await artifactsFor(system) };
+}
+
 describe('real compiled artifacts', () => {
-  it('there are built-in systems to check', () => {
-    expect(existsSync(dist)).toBe(true);
-    expect(ids).toEqual(expect.arrayContaining(['default', 'material3', 'fluent2']));
+  let tenant: Awaited<ReturnType<typeof compileTenant>>;
+  beforeAll(async () => {
+    tenant = await compileTenant('github');
   });
 
-  it("every built-in system but Default loads through fetchCatalog with no warning (css, tokens and manifest pass the client's checks)", async () => {
-    // Default alone also paints `:root` (so an unattributed page is themed): a privilege of the built-in, never a tenant's.
-    const checked = ids.filter((id) => id !== 'default');
-    const list = { systems: checked.map((id) => entry(id, { version: read(id, 'manifest.json').version })) };
+  it('there is exactly one built-in system to check: Default', () => {
+    expect(existsSync(dist)).toBe(true);
+    expect(ids).toEqual(['default']);
+  });
+
+  it('a compiled tenant has the real shape: its own blocks, the OS-dark @media wrapper, no :root', () => {
+    const css = tenant.artifacts['tokens.css'];
+    expect(css).toContain('[data-ds-system="github"][data-ds-mode="light"]');
+    expect(css).toContain('@media (prefers-color-scheme: dark)');
+    expect(css).not.toContain(':root');
+  });
+
+  it("a real compiled tenant loads through fetchCatalog with no warning (css, tokens and manifest pass the client's checks)", async () => {
+    const list = { systems: [entry('github', { version: '1.0.0' })] };
     const send: typeof fetch = async (input) => {
       const url = String(input);
       if (url.endsWith('/api/design-systems')) return new Response(JSON.stringify(list));
-      const match = /\/ds\/([^/]+)\/[^/]+\/(manifest\.json|tokens\.json|tokens\.css)$/.exec(url);
-      return match ? new Response(read(match[1], match[2]).text) : new Response('missing', { status: 404 });
+      const match = /\/ds\/github\/[^/]+\/(manifest\.json|tokens\.json|tokens\.css)$/.exec(url);
+      return match ? new Response(tenant.artifacts[match[1] as 'tokens.css']) : new Response('missing', { status: 404 });
     };
     const catalog = await fetchCatalog(config(), { fetch: send });
     expect(catalog.error).toBeUndefined();
     expect(catalog.warnings).toEqual([]);
-    expect(catalog.systems.map((s) => s.id).sort()).toEqual([...checked].sort());
-    expect(checked.length).toBeGreaterThanOrEqual(8); // Material 3, Fluent 2 and every fixture tenant over each preset
+    expect(catalog.systems.map((s) => s.id)).toEqual(['github']);
+    expect(catalog.systems[0].system.manifest.extends).toBe('default');
   });
 
   it('refuses a tenant system that paints :root, as only the built-in Default does (it would restyle the whole page it is injected into)', async () => {

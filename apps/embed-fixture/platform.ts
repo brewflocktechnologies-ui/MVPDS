@@ -37,8 +37,8 @@ export const ISSUER = CDN_ORIGIN;
 const key = (tenant: string, secret: string) => [{ id: `${tenant}-fixture`, sha256: hashTenantSecret(secret) }];
 
 export const fixtureTenants = () => [
-  { tenantId: 'acme', systemId: 'acme--fluent2', allowedOrigins: [HOST_ORIGIN, ACME_OTHER_ORIGIN], keys: key('acme', TENANT_SECRETS.acme) },
-  { tenantId: 'globex', systemId: 'globex--material3', allowedOrigins: ['https://globex.example'], keys: key('globex', 'fixture-globex-tenant-secret-test-only') },
+  { tenantId: 'acme', systemId: 'acme', allowedOrigins: [HOST_ORIGIN, ACME_OTHER_ORIGIN], keys: key('acme', TENANT_SECRETS.acme) },
+  { tenantId: 'globex', systemId: 'globex', allowedOrigins: ['https://globex.example'], keys: key('globex', 'fixture-globex-tenant-secret-test-only') },
   { tenantId: 'fontdemo', systemId: FONT_SYSTEM, allowedOrigins: [HOST_ORIGIN], keys: key('fontdemo', TENANT_SECRETS.fontdemo) },
 ];
 

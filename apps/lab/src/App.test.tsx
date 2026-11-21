@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DesignSystemProvider } from '@ds/engine/react';
 import { builtInSystems } from '@ds/tokens/catalog';
-import { colorModeList, contrastPairs, presetList, tenantList } from '@ds/tokens';
+import { colorModeList, contrastPairs } from '@ds/tokens';
 import { App } from './App';
 
 function renderApp(path = '/') {
@@ -24,49 +24,36 @@ describe('lab app', () => {
     cleanup();
   });
 
-  it('renders the dashboard with header switchers', () => {
+  it('renders the dashboard with the Tenant picker (and no Theme picker)', () => {
     renderApp();
     expect(screen.getByTestId('page-dashboard')).toBeInTheDocument();
     expect(screen.getByTestId('primary-action')).toBeInTheDocument();
     expect(screen.getByTestId('tenant-name')).toHaveTextContent('Platform');
-    for (const t of presetList) expect(screen.getByTestId(`theme-option-${t.id}`)).toBeInTheDocument();
-    for (const t of tenantList) expect(screen.getByTestId(`tenant-option-${t.id}`)).toBeInTheDocument();
+    expect(screen.getByTestId('tenant-option-platform')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('theme-option-default')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Theme' })).toBeNull();
+    // Without a platform catalogue Platform is the only tenant.
+    expect(within(screen.getByRole('group', { name: 'Tenant' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Platform']);
   });
 
-  it('switches the design system on <html> when a theme option is clicked', () => {
+  it('renders the default design system on <html>', () => {
     renderApp();
     expect(document.documentElement.dataset.dsSystem).toBe('default');
-    fireEvent.click(screen.getByTestId('theme-option-material3'));
-    expect(document.documentElement.dataset.dsSystem).toBe('material3');
-    expect(screen.getByTestId('theme-option-material3')).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByTestId('theme-option-fluent2'));
-    expect(document.documentElement.dataset.dsSystem).toBe('fluent2');
   });
 
-  it('theme and tenant picked in the same tick compose (no stale selection)', () => {
+  it('picking Platform again keeps the default system', () => {
     renderApp();
-    // One act() = no re-render between the clicks, as with a script or a very fast double pick.
-    act(() => {
-      screen.getByTestId('theme-option-fluent2').click();
-      screen.getByTestId('tenant-option-acme').click();
-    });
-    expect(document.documentElement.dataset.dsSystem).toBe('acme--fluent2');
-  });
-
-  it('switches tenant and updates the header name', () => {
-    renderApp();
-    fireEvent.click(screen.getByTestId('theme-option-fluent2'));
-    fireEvent.click(screen.getByTestId('tenant-option-acme'));
-    // Tenant × preset compiles to one design system: acme over Fluent 2.
-    expect(document.documentElement.dataset.dsSystem).toBe('acme--fluent2');
-    expect(screen.getByTestId('tenant-name')).toHaveTextContent('Acme Corp');
-    expect(screen.getByTestId('theme-option-fluent2')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('tenant-option-platform'));
+    expect(document.documentElement.dataset.dsSystem).toBe('default');
+    expect(screen.getByTestId('tenant-name')).toHaveTextContent('Platform');
   });
 
   it('navigates to settings and token inspector', () => {
     renderApp();
     fireEvent.click(screen.getByTestId('nav-settings'));
     expect(screen.getByTestId('page-settings')).toBeInTheDocument();
+    expect(screen.getByTestId('settings-tenant-platform')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByTestId('settings-theme-default')).toBeNull();
     fireEvent.click(screen.getByTestId('nav-tokens'));
     expect(screen.getByTestId('page-tokens')).toBeInTheDocument();
     expect(screen.getByTestId('token-row-color.brand.background')).toBeInTheDocument();

@@ -30,6 +30,8 @@ export interface PlatformSystem {
   version: string;
   kind: CatalogKind;
   tenant?: { id: string; name: string; host: string };
+  /** True for a tenant's default system (the platform says so; absent when it did not, then the id decides). */
+  default?: boolean;
   system: DesignSystem;
 }
 
@@ -47,7 +49,7 @@ export interface PlatformCatalog {
   systems: PlatformSystem[];
   /** Every system's `tokens.css`. Add web fonts and inject into a page with `@ds/platform-client/browser`. */
   css: string;
-  /** Selected by default in `scope: tenant`. */
+  /** Selected by default in `scope: tenant`: that tenant's default system. */
   defaultSystem?: string;
   fetchedAt: string;
   /** True when this is the last good catalogue, kept because the platform could not be reached just now. */
@@ -133,6 +135,13 @@ interface ListEntry {
   version: string;
   kind: CatalogKind;
   tenant?: { id: string; name: string; host: string };
+  /** The platform's additive `default` flag; anything but a boolean is ignored. */
+  default?: boolean;
+}
+
+/** The tenant's default system among its systems: the one flagged `default`, else the one whose id is the tenant's, else the first. */
+export function pickDefaultSystem<T extends { id: string; default?: boolean; tenant?: { id: string } }>(systems: readonly T[], tenantId?: string): T | undefined {
+  return systems.find((s) => s.default === true) ?? systems.find((s) => s.id === (tenantId ?? s.tenant?.id)) ?? systems[0];
 }
 
 function readList(text: string): ListEntry[] {
@@ -148,7 +157,7 @@ function readList(text: string): ListEntry[] {
       continue;
     }
     const tenant = isRecord(raw.tenant) && typeof raw.tenant.id === 'string' && typeof raw.tenant.name === 'string' && typeof raw.tenant.host === 'string' ? { id: raw.tenant.id, name: raw.tenant.name, host: raw.tenant.host } : undefined;
-    entries.push({ id: raw.id, label: typeof raw.label === 'string' ? raw.label : raw.id, version: raw.version, kind: raw.kind as CatalogKind, ...(tenant ? { tenant } : {}) });
+    entries.push({ id: raw.id, label: typeof raw.label === 'string' ? raw.label : raw.id, version: raw.version, kind: raw.kind as CatalogKind, ...(tenant ? { tenant } : {}), ...(typeof raw.default === 'boolean' ? { default: raw.default } : {}) });
   }
   return entries;
 }
@@ -223,8 +232,10 @@ async function loadSystem(entry: ListEntry, config: PlatformConfig, send: typeof
   const problem = tokensProblem(tokens, manifest) ?? cssProblem(cssText, entry.id);
   if (problem) throw new LoadError(problem);
 
+  // A tenant's default system is labelled with the tenant's name; a variant keeps its own "<Tenant> - <Variant>" label.
+  const label = entry.tenant ? (entry.label.startsWith(`${entry.tenant.name} - `) ? entry.label : entry.tenant.name) : entry.label;
   return {
-    system: { id: entry.id, label: entry.tenant?.name ?? entry.label, version: entry.version, kind: entry.kind, ...(entry.tenant ? { tenant: entry.tenant } : {}), system: { manifest, tokens: tokens as DesignSystem['tokens'] } },
+    system: { id: entry.id, label, version: entry.version, kind: entry.kind, ...(entry.tenant ? { tenant: entry.tenant } : {}), ...(entry.default !== undefined ? { default: entry.default } : {}), system: { manifest, tokens: tokens as DesignSystem['tokens'] } },
     css: cssText.trim(),
   };
 }
@@ -262,7 +273,7 @@ export async function fetchCatalog(config: PlatformConfig, { fetch: send = fetch
       scope: config.scope,
       systems: ok.map((l) => l.system),
       css: ok.map((l) => l.css).join('\n'),
-      ...(config.scope === 'tenant' && ok[0] ? { defaultSystem: ok[0].system.id } : {}),
+      ...(config.scope === 'tenant' && ok[0] ? { defaultSystem: pickDefaultSystem(ok.map((l) => l.system), config.tenant)!.id } : {}),
       fetchedAt: now().toISOString(),
     };
   } catch (error) {

@@ -1,10 +1,9 @@
 /**
- * Static design-system build (presets + fixture tenants), in the frozen format.
+ * Static design-system build (the Default system), in the frozen format.
  *
- *   sources/<preset>/base.tokens.json + <mode>.tokens.json   vendor vocabulary, DTCG
+ *   sources/default/base.tokens.json + <mode>.tokens.json   DTCG, canonical names
  *     → adapter map → derive rules → complete canonical set per mode
- *   tenants/<tenant>/<mode>.tokens.json                      partial canonical overrides
- *     → compiled over every preset → design system `<tenant>--<preset>`
+ *   Tenant systems are not built here: they are Studio data that `extends` Default.
  *
  * Compilation and emission live in `@ds/tokens/compile` (shared with
  * `@ds/token-compiler`); this script only reads sources and orchestrates.
@@ -12,7 +11,7 @@
  * contrast exceptions, `:root` for `default`) and skip the compiler's sanitizer and
  * generators. `@ds/token-compiler` (which depends on this package, so cannot be
  * called from here) proves parity: its trusted `compileBuiltIn` path compiles the
- * same sources to byte-identical artifacts, presets and fixture tenants alike.
+ * same sources to byte-identical artifacts.
  * Each design system is published through the DesignSystemStore into
  * dist/ds/<id>/<version>/{tokens.css,tokens.json,manifest.json} (+ current.json).
  * Also emitted: dist/css/all.css (every system, for no-flash boot) and
@@ -25,16 +24,14 @@ import { fileURLToPath } from 'node:url';
 import { canonicalTokenNames, canonicalVersion, colorModes } from '../src/canonical.ts';
 import { artifactsFor, assembleSystem, builtInPrivileges, modeRecord } from '../src/compile.ts';
 import { FsDesignSystemStore } from '../src/store-fs.ts';
-import { fixtureSystemId, type DesignSystem } from '../src/system.ts';
-import { flattenDtcg, mergeDtcg, tenantSources, themeSources, type DtcgTree } from '../src/adapters/index.ts';
+import type { DesignSystem } from '../src/system.ts';
+import { mergeDtcg, themeSources, type DtcgTree } from '../src/adapters/index.ts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const distDir = join(root, 'dist');
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')) as { version: string };
 
 const readJson = async (rel: string) => JSON.parse(await readFile(join(root, rel), 'utf8')) as DtcgTree;
-const flatStrings = (tree: DtcgTree) =>
-  Object.fromEntries(Object.entries(flattenDtcg(tree)).map(([k, v]) => [k, String(v)]));
 
 async function compilePresets(): Promise<DesignSystem[]> {
   const presets: DesignSystem[] = [];
@@ -47,22 +44,6 @@ async function compilePresets(): Promise<DesignSystem[]> {
   return presets;
 }
 
-async function compileFixtureTenants(presets: DesignSystem[]): Promise<DesignSystem[]> {
-  const systems: DesignSystem[] = [];
-  for (const tenant of tenantSources) {
-    const overrides = modeRecord(() => ({}) as Record<string, string>);
-    for (const mode of colorModes) Object.assign(overrides[mode], flatStrings(await readJson(`${tenant.dir}/${mode}.tokens.json`)));
-    if (Object.values(overrides).every((o) => Object.keys(o).length === 0)) continue; // platform = the presets themselves
-    for (const preset of presets) {
-      const { id: presetId, label: presetLabel } = preset.manifest;
-      const meta = { id: fixtureSystemId(tenant.id, presetId), label: `${tenant.name} on ${presetLabel}`, version, extends: presetId };
-      const layers = modeRecord((m) => ({ authored: overrides[m], base: preset.tokens[m] }));
-      systems.push(assembleSystem(meta, layers, builtInPrivileges(meta.id, presetId).trust));
-    }
-  }
-  return systems;
-}
-
 // ---------------------------------------------------------------------------
 // Safe to run concurrently (every dev server's root script starts with `pnpm tokens`):
 // builds are serialised by a lock file, and a build whose inputs are unchanged since
@@ -70,7 +51,7 @@ async function compileFixtureTenants(presets: DesignSystem[]): Promise<DesignSys
 // `--force` rebuilds regardless.
 // ---------------------------------------------------------------------------
 const FORCE = process.argv.includes('--force');
-const INPUTS = ['package.json', 'sources', 'tenants', 'src', 'scripts'];
+const INPUTS = ['package.json', 'sources', 'src', 'scripts'];
 const stampFile = join(distDir, '.inputs.sha256');
 const lockFile = join(root, '.build.lock');
 const LOCK_STALE_MS = 120_000;
@@ -130,8 +111,7 @@ async function build() {
   await rm(join(root, 'build'), { recursive: true, force: true });
   await rm(distDir, { recursive: true, force: true });
   const store = new FsDesignSystemStore(join(distDir, 'ds'));
-  const presets = await compilePresets();
-  const systems = [...presets, ...(await compileFixtureTenants(presets))];
+  const systems = await compilePresets();
 
   const allCss: string[] = [];
   for (const system of systems) {

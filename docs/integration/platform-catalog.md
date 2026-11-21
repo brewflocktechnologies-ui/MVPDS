@@ -12,9 +12,10 @@ Studio publish ─► design-system store + tenant registry          (apps/dashb
                         │
    @ds/platform-client          Node: fetch, validate, build the catalogue
    └─ Vite plugin               virtual:ds-platform-catalog        refreshed on every page load
-        ├─ lab (apps/lab)            published tenants inside the Tenant picker
-        ├─ React Storybook           published tenants inside the Tenant menu
-        └─ Lit Storybook             the same menu
+        ├─ lab (apps/lab)            published tenants inside the Tenant picker, plus a Theme
+        │                              picker when the tenant has several systems
+        ├─ React Storybook           published tenants inside the Tenant menu, variants in a Theme menu
+        └─ Lit Storybook             the same menus
    Admin gallery: /studio/themes     reads the store directly, every tenant, light and dark
 ```
 
@@ -58,7 +59,7 @@ For a tenant-branded Storybook or lab:
 $env:DS_SCOPE = 'tenant'; $env:DS_TENANT = 'github'; pnpm storybook
 ```
 
-Only that tenant is offered (the Tenant picker holds just it) and selected by default, and the Theme picker is hidden. Light, dark and system stay available.
+Only that tenant is offered (the Tenant picker holds just it) and selected by default, and its default system is the one selected. The scoped catalogue holds **all** of that tenant's systems, so a tenant with a variant still shows the Theme picker (and the Theme menu in Storybook). Light, dark and system stay available.
 
 ### Static builds
 
@@ -66,8 +67,8 @@ Only that tenant is offered (the Tenant picker holds just it) and selected by de
 
 ## What you see
 
-- **Lab:** published tenants are buttons in the existing **Tenant** picker (header and Settings), after the fixture tenants; selecting one renders the whole lab (dashboard, settings, Token Inspector) in its tokens. A published tenant is a system of its own, so no Theme button is pressed while it is selected. A tenant with a fixture tenant's id (Acme after its first publish) is labelled "Acme Corp (published)".
-- **Storybooks:** published tenants are items in the existing **Tenant** toolbar menu, after the fixture tenants (their values carry a `published-` prefix, so they never collide with a fixture id). The menu is computed when the preview loads, so a browser refresh shows tenants published since.
+- **Lab:** published tenants are buttons in the one **Tenant** picker (header and Settings), after Platform; selecting one selects the tenant's default system and renders the whole lab (dashboard, settings, Token Inspector) in its tokens. When the selected tenant has **more than one system**, a **Theme** picker appears (header and Settings, `theme-option-<systemId>` and `settings-theme-<systemId>`) listing that tenant's systems: "Default" for the default one, otherwise the system's label without its "<Tenant> - " prefix. Picking a tenant always selects that tenant's default system; a stored system that is no longer published falls back to Platform's Default. Tenants with one system never show a Theme picker.
+- **Storybooks:** published tenants are items in the **Tenant** toolbar menu, after Platform (the value is the id of the tenant's default system). A separate **Theme** toolbar menu lists the *non-default* systems of every tenant ("GitHub - High contrast"); because a toolbar global cannot depend on another global, the decorator uses the Theme value only when it names a system of the selected Tenant, otherwise the tenant's default (a stale value falls back). The menus are computed when the preview loads, so a browser refresh shows tenants published since.
 - **Admin gallery** (`/studio/themes`, admin host only): every registered tenant with the system it renders (its own after its first publish, otherwise a built-in), version, brand, canvas and text colours per mode, a link to its Studio, and a full light and dark preview loaded when the card is opened.
 - **Problems** are shown, not hidden: a banner in the lab and a line in Storybook say why tenants are missing ("the platform rejected DS_CATALOG_TOKEN", "could not connect…", "HTTP 503"); the built-in systems keep working, and the last good tenants stay selectable (marked as the last that loaded).
 
@@ -100,6 +101,10 @@ Not covered: a page that is already open does not change by itself (no push); re
 
 ## Adding another app
 
-In a Vite app's config, `plugins: [platformCatalog()]` from `@ds/platform-client/vite`. In its entry, `import catalog from 'virtual:ds-platform-catalog'` (add `/// <reference types="@ds/platform-client/virtual" />`), call `injectPlatformStyle(catalog)` from `@ds/platform-client/browser`, and pass `catalog.systems.map((s) => s.system)` to `DesignSystemProvider` beside any built-ins. Do not import the package root in browser code (it reads files); `tenantToolbar`, `selectedPlatformSystem` and `fixtureTenantOf` in the browser entry are the shared Storybook Tenant-menu logic (fixture tenants and published tenants in one menu).
+In a Vite app's config, `plugins: [platformCatalog()]` from `@ds/platform-client/vite`. In its entry, `import catalog from 'virtual:ds-platform-catalog'` (add `/// <reference types="@ds/platform-client/virtual" />`), call `injectPlatformStyle(catalog)` from `@ds/platform-client/browser`, and pass `catalog.systems.map((s) => s.system)` to `DesignSystemProvider` beside any built-ins. Do not import the package root in browser code (it reads files). The browser entry also holds the shared picker logic: `catalogTenants` (one entry per tenant, with its default system), `tenantOfCatalogSystem` (a system id to its tenant, Platform when unknown), `tenantToolbar` (the Tenant menu), `selectedSystem` (a menu value to a system id, `default` when stale), and for several systems per tenant `tenantSystems`, `variantLabel`, `themeToolbarItems` (the Storybook Theme menu) and `previewSystem` (Tenant plus Theme value to one system id).
+
+### Several systems per tenant and the `default` flag
+
+A tenant's systems are separate entries of `GET /api/design-systems`, all with the same `tenant.id`: the default system's id is the tenant id, a variant's is `<tenant>--<variant>` (`variantSystemId`, `tenantOfSystemId` in `@ds/tokens`), and a variant's label is "<Tenant name> - <Variant label>". Entries carry an additive, optional boolean `default` (true for the tenant's default system). `@ds/platform-client` validates it (anything but a boolean is ignored, it is never required) and exposes it as `PlatformSystem.default`. A tenant's default system is the one flagged `default`, else the one whose id is the tenant's id, else the first (`pickDefaultSystem`); in a tenant-scoped run `defaultSystem` is that system and the catalogue holds every system of the tenant.
 
 Two rules for code that a Vite config imports, because Vite loads workspace packages in plain Node: relative imports carry their `.ts` extension, and the only runtime imports from `@ds/tokens` are its self-contained `ids` and `canonical` entries. A test (`packages/platform-client/test/node-native.test.ts`) fails if either is broken.

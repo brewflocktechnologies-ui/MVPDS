@@ -38,8 +38,8 @@ test.describe('catalogue and themes gallery', () => {
     expect(system.system.tokens.light['color.brand.background']).toBe(published.light['color.brand.background']);
     expect(system.system.tokens.dark['color.surface.canvas']).toBe(published.dark['color.surface.canvas']);
     expect(catalog.css).toContain('[data-ds-system="catalogco"][data-ds-mode="dark"]');
-    // The built-in presets and fixtures are the apps' own, so the catalogue's tenant list does not repeat them.
-    expect(catalog.systems.some((s) => ['default', 'material3', 'fluent2', 'acme--fluent2'].includes(s.id))).toBe(false);
+    // The built-in preset is the apps' own, so the catalogue's tenant list does not repeat them.
+    expect(catalog.systems.some((s) => ['default'].includes(s.id))).toBe(false);
   });
 
   test('the raw catalogue needs the token, is never cached, and sends no CORS headers', async ({ page, request }) => {
@@ -60,7 +60,7 @@ test.describe('catalogue and themes gallery', () => {
     const body = (await ok.json()) as { systems: { id: string; kind: string }[] };
     expect(body.systems.find((s) => s.id === 'catalogco')?.kind).toBe('tenant');
     expect(body.systems.find((s) => s.id === 'default')?.kind).toBe('preset');
-    expect(body.systems.find((s) => s.id === 'acme--fluent2')?.kind).toBe('fixture');
+    expect(body.systems.some((s) => s.kind === 'fixture')).toBe(false);
 
     // A page on another origin cannot read it, even holding the token: the browser blocks the cross-origin read.
     await page.goto(`${host('catalogco')}/`);
@@ -89,7 +89,7 @@ test.describe('catalogue and themes gallery', () => {
     await expect(page.getByTestId('theme-name-catalogco')).toHaveText('Catalog Co');
     await expect(page.getByTestId('theme-system-catalogco')).toHaveText('catalogco@1.0.0');
     await expect(page.getByTestId('theme-status-catalogco')).toHaveText('Own design system');
-    // Seed tenants render their built-in fixture; the platform tenant renders Default.
+    // Seed tenants render the built-in Default until they publish; the platform tenant renders Default.
     await expect(page.getByTestId('theme-system-platform')).toContainText('default@');
     await expect(page.getByTestId('theme-status-acme')).toHaveText('Built-in (not published yet)');
 
@@ -120,7 +120,7 @@ test.describe('catalogue and themes gallery', () => {
     await expect(page.getByTestId('theme-status-laterco')).toHaveText('Own design system');
     await expect(page.getByTestId('theme-system-draftco')).toHaveText(/^default@\d+\.\d+\.\d+$/);
     await expect(page.getByTestId('theme-status-draftco')).toHaveText('Built-in (not published yet)');
-    await expect(page.getByTestId('themes-count')).toContainText(`${await page.locator('[data-testid^="theme-card-"]').count()} tenants`);
+    await expect(page.getByTestId('themes-count')).toContainText(`${await page.locator('[data-testid^="theme-card-"]:not([data-testid*="--"])').count()} tenants`);
   });
 
   test('only the admin host can open the gallery', async ({ page, request }) => {

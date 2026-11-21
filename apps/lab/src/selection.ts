@@ -1,45 +1,59 @@
 import { useDesignSystem } from '@ds/engine/react';
-import { fixtureSystemId, parseFixtureSystemId, presetList, tenantList } from '@ds/tokens';
-import type { PlatformSystem } from '@ds/platform-client';
-import { usePlatformCatalog } from './platform';
+import { catalogTenants, PLATFORM_TENANT, tenantOfCatalogSystem, tenantSystems, variantLabel, type TenantEntry } from '@ds/platform-client/browser';
+import { isTenantScoped, usePlatformCatalog } from './platform';
 
-/** A published tenant's name in the Tenant picker. A tenant with a fixture tenant's id (Acme after its first publish) says so, to tell the two apart. */
-export function publishedTenantName(t: PlatformSystem, fixtureTenantIds: ReadonlySet<string>): string {
-  const name = t.tenant?.name ?? t.label;
-  return fixtureTenantIds.has(t.id) ? `${name} (published)` : name;
+export interface LabTheme {
+  /** The system id. */
+  id: string;
+  /** The system's label without the "<Tenant> - " prefix, or `Default` for the tenant's default system. */
+  label: string;
+}
+
+export interface LabTenant extends TenantEntry {
+  /** One line for the picker's title and the Settings list. */
+  description: string;
 }
 
 /**
- * The lab's selection over the engine's single design-system id. Two kinds of system can be selected:
- *   - fixture systems, a preset × tenant pair compiled as `<tenant>--<preset>` (platform = the preset);
- *   - platform tenants, published in the Studio and loaded from the platform: one system whose id is
- *     the tenant's id (never a fixture id, so it must not be parsed as one).
- * `preset` and `tenant` describe the fixture selection and are undefined while a platform tenant is selected.
+ * The lab's selection over the engine's single design-system id. The Tenant picker lists `Platform` (the built-in
+ * Default system) and the tenants published on the platform catalogue; picking one selects the tenant's default
+ * system. The tenant of the current system is derived from the catalogue (a system's `tenant.id`, or Platform for
+ * the built-in `default`), so the id is the only state, and a tenant's other systems are selectable through
+ * `setSystem` (updater form: two changes in one tick compose from the latest id).
+ * The Theme selector lists the selected tenant's systems and exists only when it has more than one.
+ * In a tenant-scoped run (DS_SCOPE=tenant) only that tenant is offered.
  */
 export function useLabSelection() {
   const { system, setSystem } = useDesignSystem();
-  const { systems: platformTenants } = usePlatformCatalog();
-  const isPlatformTenant = (id: string) => platformTenants.some((t) => t.id === id);
+  const catalog = usePlatformCatalog();
+  const scoped = isTenantScoped(catalog);
 
-  const platformTenant = platformTenants.find((t) => t.id === system.manifest.id);
-  const fixture = platformTenant ? undefined : parseFixtureSystemId(system.manifest.id);
-  const presetMeta = presetList.find((p) => p.id === fixture?.preset);
-  const tenantMeta = tenantList.find((t) => t.id === fixture?.tenant);
+  const published: LabTenant[] = catalogTenants(catalog).map((t) => {
+    const s = catalog.systems.find((x) => x.id === t.system);
+    return { ...t, description: `${s?.tenant?.host ?? t.id}, version ${s?.version ?? ''}, published on the platform` };
+  });
+  const tenants: LabTenant[] = scoped ? published : [{ ...PLATFORM_TENANT, description: 'The built-in default design system' }, ...published];
+
+  const current = tenantOfCatalogSystem(catalog, system.manifest.id);
+  const own = tenantSystems(catalog, current.id);
+  /** The selected tenant's systems for the Theme selector (empty unless the tenant has more than one). */
+  const themes: LabTheme[] = own.length > 1 ? own.map((s) => ({ id: s.id, label: variantLabel(s, s.id === current.system) })) : [];
   return {
-    preset: fixture?.preset,
-    tenant: fixture?.tenant,
-    presetMeta,
-    tenantMeta,
-    tenantName: platformTenant ? (platformTenant.tenant?.name ?? platformTenant.label) : (tenantMeta?.name ?? fixture!.tenant),
-    presets: presetList,
-    tenants: tenantList,
-    /** Tenants published on the platform (empty when the catalogue is off or unreachable). */
-    platformTenants,
-    platformTenant,
-    // Updaters, not render-time values: two picks in one tick (theme then tenant) compose.
-    // From a platform tenant, picking a preset or a fixture tenant starts from the platform tenant / Default preset.
-    setPreset: (id: string) => setSystem((current) => fixtureSystemId(isPlatformTenant(current) ? 'platform' : parseFixtureSystemId(current).tenant, id)),
-    setTenant: (id: string) => setSystem((current) => fixtureSystemId(id, isPlatformTenant(current) ? 'default' : parseFixtureSystemId(current).preset)),
-    setPlatformTenant: (id: string) => setSystem(id),
+    themes,
+    system,
+    /** The tenant the selected system belongs to. */
+    tenant: current,
+    tenantName: current.name,
+    /** Platform (unless scoped), then the published tenants. */
+    tenants,
+    /** True when the selected system is a published tenant's (not the Platform default). */
+    isPublished: current.id !== PLATFORM_TENANT.id,
+    /** Selects a tenant's default system. */
+    selectTenant: (id: string) => {
+      const target = tenants.find((t) => t.id === id);
+      if (target) setSystem(() => target.system);
+    },
+    /** Selects any system id (updater form: `setSystem((current) => next)`). */
+    setSystem,
   };
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { documentAttributes, systemModeScript, tokensStylesheetHref } from '@ds/engine/next';
 import { resolvePublished } from '../server/design-systems';
 import { publishedFontFaces } from '../server/published-font';
-import { requestModePreference, requestTenant } from '../server/request';
+import { requestModePreference, requestSystemId, requestTenant } from '../server/request';
 import { findStudioTenant } from '../server/studio-access';
 import { ColorModeProvider } from './color-mode';
 import { NavLink } from './nav-link';
@@ -23,7 +23,7 @@ export const metadata: Metadata = {
  */
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [tenant, preference] = await Promise.all([requestTenant(), requestModePreference()]);
-  const published = await resolvePublished(tenant.systemId);
+  const published = await resolvePublished(await requestSystemId(tenant));
   const { systemId, version } = published;
   const [fontFaces, studioTenant] = await Promise.all([publishedFontFaces(published), findStudioTenant()]);
 

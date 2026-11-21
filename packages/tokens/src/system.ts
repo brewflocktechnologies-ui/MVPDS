@@ -173,14 +173,18 @@ export function systemWithoutModeSelector(id: string): string {
   return `[${SYSTEM_ATTRIBUTE}="${id}"]:not([${MODE_ATTRIBUTE}])`;
 }
 
-/** Fixture systems compile a tenant over a preset. `platform` has no overrides, so it is the preset itself. */
-export function fixtureSystemId(tenant: string, preset: string): string {
-  return tenant === 'platform' ? preset : `${tenant}--${preset}`;
+/**
+ * A tenant's extra design systems are named `<tenant>--<variant>`; its default system is the tenant id itself.
+ * `--` cannot occur in a tenant id, so a variant id never collides with another tenant.
+ */
+export function variantSystemId(tenant: string, variant: string): string {
+  return `${tenant}--${variant}`;
 }
 
-export function parseFixtureSystemId(id: string): { tenant: string; preset: string } {
+/** The tenant a system id belongs to (`github--high-contrast` -> `github`; `github` -> `github`). */
+export function tenantOfSystemId(id: string): string {
   const at = id.indexOf('--');
-  return at === -1 ? { tenant: 'platform', preset: id } : { tenant: id.slice(0, at), preset: id.slice(at + 2) };
+  return at === -1 ? id : id.slice(0, at);
 }
 
 export function parseArtifacts(artifacts: DesignSystemArtifacts): DesignSystem {

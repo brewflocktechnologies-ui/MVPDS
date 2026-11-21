@@ -1,9 +1,9 @@
 /**
  * Filesystem StudioRepository (Node only), beside the design-system store:
  *   <root>/tenants.json                      { "tenants": TenantRecord[] }
- *   <root>/drafts/<tenant>.json              StudioDraft      (mutable)
- *   <root>/versions/<tenant>/<version>.json  VersionRecord    (immutable)
- *   <root>/embed/<tenant>.json               EmbedSettings    (mutable, written under a lock)
+ *   <root>/drafts/<system>.json              StudioDraft      (mutable; a tenant's default system id is the tenant id)
+ *   <root>/versions/<system>/<version>.json  VersionRecord    (immutable)
+ *   <root>/embed/<tenant>.json               EmbedSettings    (mutable, written under a lock; per tenant)
  *   <root>/locks/<name>.lock                 exclusive locks  (`wx`, removed on release)
  * Ids and versions are checked with the store's rules before any path is built.
  * Files are written to a temporary sibling and renamed into place, so a crash
@@ -19,7 +19,7 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assertValidSystemId, assertValidVersion } from '@ds/tokens';
-import { tenantProblems, type TenantRecord } from '../../tenants';
+import { normalizeTenant, tenantProblems, withSystem, type Tenant, type TenantRecord } from '../../tenants';
 import { emptyEmbedSettings, LockTimeoutError, type EmbedSettings, type StudioDraft, type StudioRepository, type VersionRecord } from './repository';
 
 async function readJson<T>(file: string): Promise<T | undefined> {
@@ -74,15 +74,15 @@ export class FsStudioRepository implements StudioRepository {
     this.#staleLockMs = staleLockMs;
   }
 
-  #draftFile(tenantId: string) {
-    assertValidSystemId(tenantId);
-    return join(this.root, 'drafts', `${tenantId}.json`);
+  #draftFile(systemId: string) {
+    assertValidSystemId(systemId);
+    return join(this.root, 'drafts', `${systemId}.json`);
   }
 
-  #versionFile(tenantId: string, version: string) {
-    assertValidSystemId(tenantId);
+  #versionFile(systemId: string, version: string) {
+    assertValidSystemId(systemId);
     assertValidVersion(version);
-    return join(this.root, 'versions', tenantId, `${version}.json`);
+    return join(this.root, 'versions', systemId, `${version}.json`);
   }
 
   get #tenantsFile() {
@@ -108,24 +108,37 @@ export class FsStudioRepository implements StudioRepository {
     });
   }
 
-  async getDraft(tenantId: string) {
-    return readJson<StudioDraft>(this.#draftFile(tenantId));
+  async registerSystem(tenant: Tenant, systemId: string): Promise<void> {
+    await this.#locked('registry', async () => {
+      const tenants = await this.listTenants();
+      const existing = tenants.find((t) => t.id === tenant.id);
+      const others = tenants.filter((t) => t !== existing);
+      const next = withSystem(normalizeTenant({ ...tenant, ...existing }) as Tenant, systemId);
+      const record: TenantRecord = { ...existing, id: tenant.id, ...next };
+      const problems = Object.values(tenantProblems(record));
+      if (problems.length) throw new Error(`Invalid tenant record: ${problems.join(' ')}`);
+      await writeJson(this.#tenantsFile, { tenants: [...others, record] });
+    });
   }
 
-  async saveDraft(tenantId: string, draft: StudioDraft) {
-    return writeJson(this.#draftFile(tenantId), draft);
+  async getDraft(systemId: string) {
+    return readJson<StudioDraft>(this.#draftFile(systemId));
   }
 
-  async getVersion(tenantId: string, version: string) {
-    return readJson<VersionRecord>(this.#versionFile(tenantId, version));
+  async saveDraft(systemId: string, draft: StudioDraft) {
+    return writeJson(this.#draftFile(systemId), draft);
   }
 
-  async saveVersion(tenantId: string, record: VersionRecord) {
+  async getVersion(systemId: string, version: string) {
+    return readJson<VersionRecord>(this.#versionFile(systemId, version));
+  }
+
+  async saveVersion(systemId: string, record: VersionRecord) {
     try {
-      await writeJson(this.#versionFile(tenantId, record.version), record, { exclusive: true });
+      await writeJson(this.#versionFile(systemId, record.version), record, { exclusive: true });
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'EEXIST') {
-        throw new Error(`${tenantId}@${record.version} already has a version record (versions are immutable)`);
+        throw new Error(`${systemId}@${record.version} already has a version record (versions are immutable)`);
       }
       throw err;
     }
@@ -153,9 +166,9 @@ export class FsStudioRepository implements StudioRepository {
     });
   }
 
-  async withLock<T>(tenantId: string, work: () => Promise<T>): Promise<T> {
-    assertValidSystemId(tenantId);
-    return this.#locked(`tenant-${tenantId}`, work);
+  async withLock<T>(systemId: string, work: () => Promise<T>): Promise<T> {
+    assertValidSystemId(systemId);
+    return this.#locked(`tenant-${systemId}`, work);
   }
 
   /** In-process FIFO per name, then the cross-process lock file. */

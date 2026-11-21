@@ -1,9 +1,10 @@
 import { Card } from '@ds/react';
 import { canonicalTokens, colorModes, parseArtifacts, presetList, type ColorMode } from '@ds/tokens';
 import type { CompileReport, Issue } from '@ds/token-compiler';
-import type { Tenant } from '../../tenants';
+import { notFound } from 'next/navigation';
+import { isVariantOf, variantName, type Tenant } from '../../tenants';
 import { presets } from '../../server/catalog';
-import { embedRegistry, embedSettings, resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
+import { embedRegistry, embedSettings, repository, resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
 import { platformOrigin } from '../../server/embed/config';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { draftFontFaceCss, fontFamilyName } from '../../server/studio/fonts';
@@ -12,10 +13,11 @@ import type { StudioDraft } from '../../server/studio/repository';
 import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
 import { nextVersion, publishBumps } from '../../server/studio/versions';
 import { fontStacks } from '../../studio/options';
-import { ApplyAllFixesForm, ApplyFixForm, FontForm, MappingForm, PublishForm, RollbackForm, TenantForm, type CanonicalGroup } from './draft-forms';
+import { ApplyAllFixesForm, ApplyFixForm, FontForm, MappingForm, NewSystemForm, PublishForm, RollbackForm, TenantForm, type CanonicalGroup } from './draft-forms';
 import { AddOriginForm, IssueKeyForm, RemoveOriginForm, RevokeKeyForm } from './embed-forms';
 import { DesignSystemPreview } from './preview';
 import { DtcgImportForm, SeedWizard, ShadcnImportForm, TemplateForm, type ColorDefaults } from './start-forms';
+import { SystemProvider } from './system-context';
 import { Swatch } from './ui';
 
 const presetOptions = presetList.map((p) => ({ value: p.id, label: p.label }));
@@ -33,9 +35,11 @@ const canonicalGroups: CanonicalGroup[] = [...new Set(canonicalTokens.map((t) =>
 }));
 
 /** The colour pickers start from the tenant's published brand (or the default preset's, if that cannot be read). */
-async function colorDefaults(tenant: Tenant): Promise<ColorDefaults> {
-  const { systemId, version } = await resolvePublished(tenant.systemId);
-  const artifacts = await store.getVersion(systemId, version).catch(() => undefined);
+async function colorDefaults(tenant: Tenant, systemId: string): Promise<ColorDefaults> {
+  // A variant starts from its own published brand once it has one, else from the tenant's default system.
+  const published = await resolvePublished(tenant.systems.includes(systemId) ? systemId : tenant.systemId);
+  const { systemId: shownId, version } = published;
+  const artifacts = await store.getVersion(shownId, version).catch(() => undefined);
   const light = artifacts ? parseArtifacts(artifacts).tokens.light : presets.find((p) => p.manifest.id === 'default')!.tokens.light;
   return { primary: light['color.brand.background'], secondary: light['color.brand.foreground'], neutral: light['color.foreground.2'] };
 }
@@ -169,7 +173,7 @@ async function TenantsSection() {
                 </th>
                 <td className="py-xs pe-m font-monospace">{t.host}</td>
                 <td className="py-xs pe-m font-monospace">{t.id}</td>
-                <td className="py-xs pe-m font-monospace">{t.systemId}</td>
+                <td className="py-xs pe-m font-monospace">{t.systems.join(', ')}</td>
               </tr>
             ))}
           </tbody>
@@ -185,13 +189,13 @@ async function TenantsSection() {
   );
 }
 
-async function DraftSections({ tenant }: { tenant: Tenant }) {
+async function DraftSections({ tenant, systemId }: { tenant: Tenant; systemId: string }) {
   let compiled: Awaited<ReturnType<typeof studio.compileDraft>>;
   try {
-    compiled = await studio.compileDraft(tenant);
+    compiled = await studio.compileDraft(tenant, systemId);
   } catch (error) {
     // A draft that no longer compiles (or a store that cannot be read) must not take the Studio down.
-    console.error(`[studio] cannot compile the draft of "${tenant.id}"`, error);
+    console.error(`[studio] cannot compile the draft of "${systemId}"`, error);
     return (
       <Card headingLevel={2} title="Draft">
         <p className="text-300 text-danger-foreground" data-testid="draft-broken">
@@ -213,7 +217,7 @@ async function DraftSections({ tenant }: { tenant: Tenant }) {
   const { report, system } = result;
   const mappingRows = sourcePaths(draft.source).other;
   const choices = mappingChoices(draft.mapping);
-  const existing = await store.listVersions(tenant.id);
+  const existing = await store.listVersions(systemId);
   const bumps = publishBumps.map((bump) => ({
     bump,
     label: bump === 'minor' ? 'Minor (default)' : 'Major',
@@ -246,7 +250,7 @@ async function DraftSections({ tenant }: { tenant: Tenant }) {
         </Card>
       ) : null}
 
-      {draft.font ? <style>{draftFontFaceCss(tenant.id, draft.font)}</style> : null}
+      {draft.font ? <style>{draftFontFaceCss(systemId, draft.font)}</style> : null}
       {system ? (
         <>
           <Card headingLevel={2} title="Contrast" subtitle="WCAG AA for every pair the components render, per mode." data-testid="contrast-report">
@@ -264,7 +268,7 @@ async function DraftSections({ tenant }: { tenant: Tenant }) {
         <div className="flex flex-col gap-m">
           {draft.font ? (
             <p className="text-300" data-testid="draft-font">
-              Current: {draft.font.name}, CSS family <span className="font-monospace">{fontFamilyName(tenant.id, draft.font.name)}</span>, falling back to{' '}
+              Current: {draft.font.name}, CSS family <span className="font-monospace">{fontFamilyName(systemId, draft.font.name)}</span>, falling back to{' '}
               {fontStacks[draft.font.fallback].label}.
             </p>
           ) : null}
@@ -272,21 +276,25 @@ async function DraftSections({ tenant }: { tenant: Tenant }) {
         </div>
       </Card>
 
-      <Card headingLevel={2} title="Publish" subtitle={`Publishing makes the draft the design system of ${tenant.host}.`}>
+      <Card headingLevel={2} title="Publish" subtitle={
+          systemId === tenant.id
+            ? `Publishing makes the draft the design system of ${tenant.host}.`
+            : `Publishing makes ${systemId} available on ${tenant.host}: visitors choose it in Settings, and it can be embedded with data-system.`
+        }>
         <PublishForm bumps={bumps} blocked={blockedMessage(report)} />
       </Card>
     </>
   );
 }
 
-async function VersionsSection({ tenant }: { tenant: Tenant }) {
-  const versions = await studio.versions(tenant);
+async function VersionsSection({ tenant, systemId }: { tenant: Tenant; systemId: string }) {
+  const versions = await studio.versions(tenant, systemId);
   return (
     <Card headingLevel={2} title="Versions" subtitle="Published versions are immutable. Making an older one current is a rollback.">
       {versions.length ? (
         // Focus returns here after a rollback (the row that was clicked changes).
         <table id="versions-table" tabIndex={-1} className="w-full text-300 focus:outline-hidden" data-testid="versions">
-          <caption className="sr-only">Published versions of {tenant.id}</caption>
+          <caption className="sr-only">Published versions of {systemId}</caption>
           <thead>
             <tr className="text-200 text-foreground-2">
               {['Version', 'Published', 'Canonical', 'Status'].map((h) => (
@@ -321,6 +329,7 @@ async function EmbedSection({ tenant }: { tenant: Tenant }) {
   // The embed auth API's own registry decides, so the card never disagrees with the token endpoint.
   const [settings, embeddable] = await Promise.all([embedSettings.get(tenant), embedRegistry.byId(tenant.id).then(Boolean)]);
   const own = tenant.systemId === tenant.id;
+  const variants = tenant.systems.filter((s) => isVariantOf(tenant.id, s));
   const tokenExample = [
     `curl -X POST ${origin}/api/embed/token \\`,
     '  -H "Authorization: Bearer $DS_EMBED_SECRET" \\',
@@ -357,6 +366,20 @@ async function EmbedSection({ tenant }: { tenant: Tenant }) {
               ? `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`
               : `Until the first publish, ${tenant.host} renders the built-in ${tenant.systemId}. Publishing switches it, once, to its own id "${tenant.id}", which then never changes: update the snippet after the first publish.`}
           </p>
+          {variants.length ? (
+            <div className="flex flex-col gap-xs" data-testid="embed-variants">
+              <p className="text-300 text-foreground-2">
+                This tenant&apos;s other design systems embed the same way: use one of these ids as data-system. Origins and secrets below apply to all of them.
+              </p>
+              <ul className="flex flex-col gap-xxs font-monospace text-300">
+                {variants.map((v) => (
+                  <li key={v} data-testid={`embed-variant-${v}`}>
+                    data-system=&quot;{v}&quot;
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
 
         <section aria-labelledby="embed-origins-heading" className="flex flex-col gap-s">
@@ -416,10 +439,66 @@ async function EmbedSection({ tenant }: { tenant: Tenant }) {
   );
 }
 
-export default async function StudioPage() {
+/** The label a design system shows in the selector: the tenant's name for its own, the variant's label (or name) otherwise. */
+async function systemChoices(tenant: Tenant, current: string): Promise<{ id: string; label: string }[]> {
+  const ids = [tenant.id, ...tenant.systems.filter((s) => isVariantOf(tenant.id, s))];
+  // A variant being created (a draft, not yet registered) is listed too, so it can be reached again.
+  if (!ids.includes(current)) ids.push(current);
+  return Promise.all(
+    ids.map(async (id) => ({
+      id,
+      label: id === tenant.id ? tenant.name : ((await repository.getDraft(id))?.label ?? variantName(tenant.id, id)),
+    })),
+  );
+}
+
+async function SystemsSection({ tenant, systemId }: { tenant: Tenant; systemId: string }) {
+  const choices = await systemChoices(tenant, systemId);
+  return (
+    <Card
+      headingLevel={2}
+      title="Design systems"
+      subtitle={`${tenant.name} can have several design systems, each with light and dark. Visitors of ${tenant.host} choose one in Settings once there is more than one.`}
+    >
+      <div className="flex flex-col gap-l">
+        {choices.length > 1 ? (
+          <nav aria-label="Design systems" className="flex flex-wrap gap-s" data-testid="system-selector">
+            {choices.map((c) => (
+              <a
+                key={c.id}
+                href={c.id === tenant.id ? '/studio' : `/studio?system=${encodeURIComponent(c.id)}`}
+                aria-current={c.id === systemId ? 'page' : undefined}
+                className={
+                  c.id === systemId
+                    ? 'rounded-control bg-brand px-m py-xs text-300 font-semibold text-on-brand'
+                    : 'rounded-control border-thin border-stroke-2 px-m py-xs text-300 text-brand-foreground underline'
+                }
+                data-testid={`system-option-${c.id}`}
+              >
+                {c.label}
+              </a>
+            ))}
+          </nav>
+        ) : null}
+        <section aria-labelledby="new-system-heading" className="flex flex-col gap-m">
+          <h3 id="new-system-heading">New design system</h3>
+          <NewSystemForm tenantId={tenant.id} />
+        </section>
+      </div>
+    </Card>
+  );
+}
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export default async function StudioPage({ searchParams }: { searchParams: SearchParams }) {
   // The layout checks too, but a page must never rely on its layout for access control.
   const tenant = await studioTenant();
-  const [colors, admin] = await Promise.all([colorDefaults(tenant), isStudioAdminRequest()]);
+  // `?system=` is never trusted: the Studio resolves it against this host's tenant (a 404 for anything else).
+  const requested = (await searchParams).system;
+  const systemId = Array.isArray(requested) ? undefined : await studio.resolveSystem(tenant, requested);
+  if (!systemId) notFound();
+  const [colors, admin] = await Promise.all([colorDefaults(tenant, systemId), isStudioAdminRequest()]);
 
   return (
     <>
@@ -430,33 +509,42 @@ export default async function StudioPage() {
         <p className="text-400 text-foreground-2">
           {tenant.name} on <span className="font-monospace">{tenant.host}</span>, rendering <span className="font-monospace">{tenant.systemId}</span>.
         </p>
+        {systemId !== tenant.id ? (
+          <p className="text-300 text-foreground-2" data-testid="editing-system">
+            Editing the design system <span className="font-monospace">{systemId}</span>.
+          </p>
+        ) : null}
       </div>
 
       {admin ? <TenantsSection /> : null}
 
-      <Card headingLevel={2} title="Start a draft" subtitle="Each start replaces the current draft's source; an uploaded font is kept.">
-        <div className="flex flex-col gap-xl">
-          <section aria-labelledby="start-template" className="flex flex-col gap-m">
-            <h3 id="start-template">From a template</h3>
-            <TemplateForm presets={presetOptions} colors={colors} />
-          </section>
-          <section aria-labelledby="start-seed" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
-            <h3 id="start-seed">From brand basics</h3>
-            <SeedWizard colors={colors} />
-          </section>
-          <section aria-labelledby="start-dtcg" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
-            <h3 id="start-dtcg">Import DTCG tokens (Figma, Tokens Studio)</h3>
-            <DtcgImportForm presets={presetOptions} />
-          </section>
-          <section aria-labelledby="start-shadcn" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
-            <h3 id="start-shadcn">Import a shadcn theme</h3>
-            <ShadcnImportForm presets={presetOptions} />
-          </section>
-        </div>
-      </Card>
+      <SystemsSection tenant={tenant} systemId={systemId} />
 
-      <DraftSections tenant={tenant} />
-      <VersionsSection tenant={tenant} />
+      <SystemProvider systemId={systemId}>
+        <Card headingLevel={2} title="Start a draft" subtitle="Each start replaces the current draft's source; an uploaded font is kept.">
+          <div className="flex flex-col gap-xl">
+            <section aria-labelledby="start-template" className="flex flex-col gap-m">
+              <h3 id="start-template">From a template</h3>
+              <TemplateForm presets={presetOptions} colors={colors} />
+            </section>
+            <section aria-labelledby="start-seed" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
+              <h3 id="start-seed">From brand basics</h3>
+              <SeedWizard colors={colors} />
+            </section>
+            <section aria-labelledby="start-dtcg" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
+              <h3 id="start-dtcg">Import DTCG tokens (Figma, Tokens Studio)</h3>
+              <DtcgImportForm presets={presetOptions} />
+            </section>
+            <section aria-labelledby="start-shadcn" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
+              <h3 id="start-shadcn">Import a shadcn theme</h3>
+              <ShadcnImportForm presets={presetOptions} />
+            </section>
+          </div>
+        </Card>
+
+        <DraftSections tenant={tenant} systemId={systemId} />
+        <VersionsSection tenant={tenant} systemId={systemId} />
+      </SystemProvider>
       <EmbedSection tenant={tenant} />
     </>
   );

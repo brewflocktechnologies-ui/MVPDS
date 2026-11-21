@@ -1,5 +1,7 @@
 # Proposal 001 (v3): Bring-your-own design system on React (shadcn) and Lit
 
+> **Note (2026-11-21):** the Material 3 and Fluent 2 presets, fixture tenants and the Fluent contrast exception described below were later removed; see the ADR "One default design system per tenant" in [DECISIONS.md](../../DECISIONS.md). This document is kept as written.
+
 **Status:** v3, accepted and **fully implemented** (phases 0a–5, plus the dashboard as the embed platform and the production hardening; see §11, "Implementation log") · **Date:** 2026-11-20
 **Inputs:** research on Lit, shadcn and the repo's constraints, plus a fact-check (v1–v2). For v3, an independent plan review against the repo and a primary-source verification of every external claim (§11).
 **Convention:** *unverified* marks claims we could not confirm from a primary source.

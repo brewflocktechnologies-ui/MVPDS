@@ -4,7 +4,7 @@ import '../src/define';
 import { initialsOf, type DsAvatar, type DsCard } from '../src';
 import { mount, part, rgb, settle, systemTokens } from './fixture';
 
-const tokens = systemTokens('acme--fluent2', 'light');
+const tokens = systemTokens('default', 'light');
 
 describe('ds-card', () => {
   it('renders heading, subheading, body, actions and footer on the card tokens', async () => {

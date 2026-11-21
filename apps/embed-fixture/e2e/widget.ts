@@ -1,20 +1,20 @@
 /** Page helpers for the chat embed: locating the widget, its panel, and their styles. */
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { expect, type Frame, type Locator, type Page } from '@playwright/test';
+import { GENERATED_ROOT } from '../font-system';
 import { canonicalTokenNames, cssVarName, type CanonicalTokenMap, type ColorMode } from '@ds/tokens/canonical';
 
 /** `native`: scoped custom element registries. `fallback`: the API hidden, as in pre-2026 browsers. */
 export type Registry = 'native' | 'fallback';
 
-export const SYSTEM = 'acme--fluent2';
+export const SYSTEM = 'acme';
 export const CANONICAL_VARS = canonicalTokenNames.map(cssVarName);
 export const PANEL_PATH = '/embed/v1/panel.html';
 export { CDN_ORIGIN as CDN } from '../ports';
 
-/** The published tokens the fixture pages use, read from the token CDN's files. */
+/** The published tokens the fixture pages use, read from the fixture CDN's files (`generated/ds`). */
 export function publishedTokens(mode: ColorMode): CanonicalTokenMap {
-  const dir = fileURLToPath(new URL(`../../../packages/tokens/dist/ds/${SYSTEM}/`, import.meta.url));
+  const dir = `${GENERATED_ROOT}ds/${SYSTEM}/`;
   const { version } = JSON.parse(readFileSync(`${dir}current.json`, 'utf8')) as { version: string };
   return (JSON.parse(readFileSync(`${dir}${version}/tokens.json`, 'utf8')) as Record<ColorMode, CanonicalTokenMap>)[mode];
 }

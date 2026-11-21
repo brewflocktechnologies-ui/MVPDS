@@ -31,7 +31,9 @@ import {
   parseRollback,
   parseSeed,
   parseShadcnImport,
+  parseNewSystem,
   parseTemplate,
+  systemFieldOf,
   type ActionState,
   type Parsed,
 } from '../../server/studio/validation';
@@ -53,15 +55,26 @@ function failure(error: unknown): ActionState {
   return { status: 'error', message: 'Something went wrong. Reload the Studio to see the current state before you try again.' };
 }
 
-/** Validates, runs `work` for the request's tenant and refreshes every page (the published system may have changed). */
-async function run<T>(parse: () => Parsed<T> | Promise<Parsed<T>>, work: (tenant: Tenant, value: T) => Promise<string>): Promise<ActionState> {
+/**
+ * Validates, runs `work` for the request's tenant and design system and refreshes every page (the published system
+ * may have changed). The system comes from the form's hidden `system` field and is resolved by the Studio against the
+ * host tenant (`resolveSystem`): absent means the tenant's own; anything the tenant does not own is refused. Pass a
+ * null `form` for actions that are about the tenant, not a system (tenants, embed settings).
+ */
+async function run<T>(
+  form: FormData | null,
+  parse: (tenant: Tenant) => Parsed<T> | Promise<Parsed<T>>,
+  work: (tenant: Tenant, value: T, systemId: string) => Promise<string>,
+): Promise<ActionState> {
   const tenant = await studioTenant();
   // Defence in depth (production refuses to start with the Studio on): no mutation without admin auth.
   if (!studioMutationsAllowed(process.env)) return { status: 'error', message: 'The Studio cannot change anything in production until admin authentication exists.' };
-  const input = await parse();
+  const systemId = form ? await studio.resolveSystem(tenant, systemFieldOf(form)) : tenant.id;
+  if (!systemId) return { status: 'error', message: 'Unknown design system.' };
+  const input = await parse(tenant);
   if (!input.ok) return input.state;
   try {
-    const message = await work(tenant, input.value);
+    const message = await work(tenant, input.value, systemId);
     revalidatePath('/', 'layout');
     return { status: 'success', message };
   } catch (error) {
@@ -70,7 +83,7 @@ async function run<T>(parse: () => Parsed<T> | Promise<Parsed<T>>, work: (tenant
 }
 
 export async function createTenantAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseCreateTenant(form), async (tenant, fields) => {
+  return run(null, () => parseCreateTenant(form), async (_tenant, fields) => {
     if (!(await isStudioAdminRequest())) throw new StudioError('Tenants are managed from the platform admin host only.');
     const created = await studio.createTenant(fields);
     return `${created.name} is registered on ${created.host}. Open its Studio there to build its design system.`;
@@ -78,72 +91,72 @@ export async function createTenantAction(_prev: ActionState, form: FormData): Pr
 }
 
 export async function startFromTemplateAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseTemplate(form), async (tenant, { preset, brand }) => {
-    await studio.startDraft(tenant, templateInput(preset, brand));
+  return run(form, () => parseTemplate(form), async (tenant, { preset, brand }, systemId) => {
+    await studio.startDraft(tenant, systemId, templateInput(preset, brand));
     return 'Draft created from the template.';
   });
 }
 
 export async function startFromSeedAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseSeed(form), async (tenant, seed) => {
-    await studio.startDraft(tenant, seedInput(seed));
+  return run(form, () => parseSeed(form), async (tenant, seed, systemId) => {
+    await studio.startDraft(tenant, systemId, seedInput(seed));
     return 'Draft generated from your brand basics.';
   });
 }
 
 export async function importDtcgAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseDtcgImport(form), async (tenant, { extends: base, source }) => {
-    await studio.startDraft(tenant, importInput('dtcg', source, base));
+  return run(form, () => parseDtcgImport(form), async (tenant, { extends: base, source }, systemId) => {
+    await studio.startDraft(tenant, systemId, importInput('dtcg', source, base));
     return 'DTCG tokens imported. Review the diagnostics and map any unmapped tokens.';
   });
 }
 
 export async function importShadcnAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseShadcnImport(form), async (tenant, { extends: base, source }) => {
-    await studio.startDraft(tenant, importInput('shadcn', source, base));
+  return run(form, () => parseShadcnImport(form), async (tenant, { extends: base, source }, systemId) => {
+    await studio.startDraft(tenant, systemId, importInput('shadcn', source, base));
     return 'shadcn theme imported. Review the diagnostics below.';
   });
 }
 
 export async function saveMappingAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseMapping(form), async (tenant, choices) => {
-    await studio.setMapping(tenant, choices);
+  return run(form, () => parseMapping(form), async (tenant, choices, systemId) => {
+    await studio.setMapping(tenant, systemId, choices);
     return 'Mapping saved.';
   });
 }
 
-/** No form fields: the values come from the compiler's fix plan for the stored draft. */
-export async function applyAllFixesAction(): Promise<ActionState> {
-  return run(() => ({ ok: true, value: null }), async (tenant) => {
-    await studio.applyAllFixes(tenant);
+/** No fields but the system: the values come from the compiler's fix plan for the stored draft. */
+export async function applyAllFixesAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(form, () => ({ ok: true, value: null }), async (tenant, _value, systemId) => {
+    await studio.applyAllFixes(tenant, systemId);
     return 'All suggested fixes are pinned.';
   });
 }
 
 export async function applyFixAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseFix(form), async (tenant, pair) => {
-    await studio.applyFix(tenant, pair);
+  return run(form, () => parseFix(form), async (tenant, pair, systemId) => {
+    await studio.applyFix(tenant, systemId, pair);
     return `Fix pinned for ${pair.fg} on ${pair.bg} (${pair.mode}).`;
   });
 }
 
 export async function uploadFontAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseFontUpload(form), async (tenant, font) => {
-    await studio.setFont(tenant, font);
+  return run(form, () => parseFontUpload(form), async (tenant, font, systemId) => {
+    await studio.setFont(tenant, systemId, font);
     return `${font.name} is the draft's base font.`;
   });
 }
 
 export async function publishAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parsePublish(form), async (tenant, bump) => {
-    const version = await studio.publish(tenant, bump);
+  return run(form, () => parsePublish(form), async (tenant, bump, systemId) => {
+    const version = await studio.publish(tenant, systemId, bump);
     return `Published ${version}. ${tenant.host} now renders it.`;
   });
 }
 
 export async function rollbackAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseRollback(form), async (tenant, version) => {
-    await studio.rollback(tenant, version);
+  return run(form, () => parseRollback(form), async (tenant, version, systemId) => {
+    await studio.rollback(tenant, systemId, version);
     return `${version} is now current.`;
   });
 }
@@ -157,10 +170,12 @@ export interface SeedPreview {
 export async function previewSeedAction(form: FormData): Promise<SeedPreview> {
   const tenant = await studioTenant();
   if (!previewLimit(tenant.id)) return { errors: ['Too many preview requests. Wait a moment, then change a field again.'] };
+  const systemId = await studio.resolveSystem(tenant, systemFieldOf(form));
+  if (!systemId) return { errors: ['Unknown design system.'] };
   const parsed = parseSeed(form);
   if (!parsed.ok) return { errors: Object.values(parsed.state.fieldErrors ?? {}) };
   try {
-    const { system, report } = await studio.preview(tenant, seedInput(parsed.value));
+    const { system, report } = await studio.preview(tenant, systemId, seedInput(parsed.value));
     return { ...(system ? { system } : {}), errors: report.errors.map((e) => `${e.token}: ${e.reason}`) };
   } catch (error) {
     return { errors: [failure(error).message!] };
@@ -170,14 +185,14 @@ export async function previewSeedAction(form: FormData): Promise<SeedPreview> {
 // ------------------------------------------------------------------ embed settings
 
 export async function addEmbedOriginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseOrigin(form), async (tenant, origin) => {
+  return run(null, () => parseOrigin(form), async (tenant, origin) => {
     await embedSettings.addOrigin(tenant, origin);
     return `${origin} can now embed the chat.`;
   });
 }
 
 export async function removeEmbedOriginAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseOrigin(form), async (tenant, origin) => {
+  return run(null, () => parseOrigin(form), async (tenant, origin) => {
     await embedSettings.removeOrigin(tenant, origin);
     return `${origin} can no longer embed the chat.`;
   });
@@ -186,7 +201,7 @@ export async function removeEmbedOriginAction(_prev: ActionState, form: FormData
 /** Issues a tenant secret. It is in this response only: the Studio never shows it again. */
 export async function issueEmbedKeyAction(): Promise<ActionState> {
   let issued: { id: string; secret: string } | undefined;
-  const state = await run(() => ({ ok: true, value: null }), async (tenant) => {
+  const state = await run(null, () => ({ ok: true, value: null }), async (tenant) => {
     issued = await embedSettings.issueKey(tenant);
     return `Key ${issued.id} is active. Copy its secret now: it is shown only once.`;
   });
@@ -194,8 +209,23 @@ export async function issueEmbedKeyAction(): Promise<ActionState> {
 }
 
 export async function revokeEmbedKeyAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(() => parseKeyId(form), async (tenant, keyId) => {
+  return run(null, () => parseKeyId(form), async (tenant, keyId) => {
     await embedSettings.revokeKey(tenant, keyId);
     return `Key ${keyId} is revoked: its secret no longer mints tokens.`;
   });
+}
+
+// ------------------------------------------------------------------ design systems
+
+/**
+ * Starts a new design system of the host tenant (`<tenant>--<variant>`) with a draft from the Default template. It is
+ * registered with the tenant, and served, only when its first version is published.
+ */
+export async function createSystemAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  let created: string | undefined;
+  const state = await run(null, (tenant) => parseNewSystem(form, tenant.id), async (tenant, { variant, label }) => {
+    created = await studio.createSystem(tenant, variant, label);
+    return `${label} draft created. Build it below, then publish it.`;
+  });
+  return created && state.status === 'success' ? { ...state, system: created } : state;
 }

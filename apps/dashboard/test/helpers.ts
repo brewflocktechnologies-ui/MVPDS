@@ -41,7 +41,7 @@ export function woff2Bytes(size = 64, seed = 0): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-export const initech: Tenant = { id: 'initech', host: 'initech.localhost', systemId: 'default', name: 'Initech' };
+export const initech: Tenant = { id: 'initech', host: 'initech.localhost', systemId: 'default', systems: ['default'], name: 'Initech' };
 
 export function tempStudio({ wrapRepository = (r: StudioRepository) => r, dir = mkdtempSync(join(tmpdir(), 'ds-studio-')) } = {}) {
   const store = new FsDesignSystemStore(join(dir, 'ds'));

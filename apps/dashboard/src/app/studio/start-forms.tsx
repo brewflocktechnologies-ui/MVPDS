@@ -13,12 +13,19 @@ import {
   type SeedPreview,
 } from './actions';
 import { DesignSystemPreview } from './preview';
+import { SystemField } from './system-context';
 import { CheckboxField, controlClass, Field, FormStatus, SelectField } from './ui';
 import { useFormAction } from './use-form-action';
 
 export interface PresetOption {
   value: string;
   label: string;
+}
+
+/** The preset choice; with a single preset there is nothing to choose, so it is submitted as a hidden field. */
+function PresetField({ label, name, options, error }: { label: string; name: string; options: PresetOption[]; error?: string }) {
+  if (options.length === 1) return <input type="hidden" name={name} value={options[0].value} />;
+  return <SelectField label={label} name={name} options={options} error={error} />;
 }
 
 /** Colours the colour pickers start from (the tenant's published brand), so no colour is hardcoded here. */
@@ -63,7 +70,8 @@ export function TemplateForm({ presets, colors }: { presets: PresetOption[]; col
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(startFromTemplateAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Start from a template">
-      <SelectField label="Template" name="preset" options={presets} error={errors.preset} />
+      <SystemField />
+      <PresetField label="Template" name="preset" options={presets} error={errors.preset} />
       <OptionalColorField label="Brand colour" toggleLabel="Replace the brand colour" name="brand" toggle="overrideBrand" defaultValue={colors.primary} error={errors.brand} />
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
@@ -106,6 +114,7 @@ export function SeedWizard({ colors }: { colors: ColorDefaults }) {
   return (
     <div className="flex flex-col gap-l">
       <form ref={form} action={action} onSubmit={onSubmit} onChange={refresh} className="flex flex-col gap-m" aria-label="Brand basics">
+      <SystemField />
         <div className="flex flex-wrap gap-l">
           <ColorField label="Brand colour" name="primary" defaultValue={colors.primary} error={errors.primary} />
           <OptionalColorField label="Secondary colour" toggleLabel="Use a secondary colour" name="secondary" toggle="useSecondary" defaultValue={colors.secondary} error={errors.secondary} />
@@ -155,6 +164,7 @@ export function DtcgImportForm({ presets }: { presets: PresetOption[] }) {
   const [kind, setKind] = useState<'modes' | 'resolver'>('modes');
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import DTCG tokens">
+      <SystemField />
       <fieldset className="flex flex-col gap-xs">
         <legend className="text-300 font-semibold">Files</legend>
         {(['modes', 'resolver'] as const).map((value) => (
@@ -175,7 +185,7 @@ export function DtcgImportForm({ presets }: { presets: PresetOption[] }) {
           <FileField label="Referenced files (.json)" name="files" multiple error={errors.files} hint="Matched to $ref by file name." />
         </div>
       )}
-      <SelectField label="Fill gaps from" name="extends" options={presets} error={errors.extends} />
+      <PresetField label="Fill gaps from" name="extends" options={presets} error={errors.extends} />
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Import tokens
@@ -190,10 +200,11 @@ export function ShadcnImportForm({ presets }: { presets: PresetOption[] }) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(importShadcnAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import a shadcn theme">
+      <SystemField />
       <Field label="Theme CSS" error={errors.css} hint="Paste the :root and .dark blocks from your globals.css. It is parsed, never passed through.">
         {(control) => <textarea {...control} name="css" rows={10} spellCheck={false} className={cn(controlClass, 'py-s font-monospace')} />}
       </Field>
-      <SelectField label="Fill gaps from" name="extends" options={presets} error={errors.extends} />
+      <PresetField label="Fill gaps from" name="extends" options={presets} error={errors.extends} />
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Import theme
