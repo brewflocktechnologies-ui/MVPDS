@@ -36,6 +36,7 @@ Everything enters through the Studio's start forms (`apps/dashboard/src/server/s
 |---|---|---|
 | **DTCG per mode** | One JSON file for `light` and/or `dark` | Missing mode is generated from the other. Preferred for a design-system export. |
 | **DTCG Resolver** | A Resolver document and up to 20 referenced files | `sets` and `modifiers`; exactly one modifier with `light`/`dark` contexts |
+| **Material Theme Builder export** | A zip of per-scheme `m3.json` folders plus `shared/` and a font theme (Token Press / Figma variables, DTCG) | Not uploaded as is: convert a light and a dark scheme folder with `scripts/onboard/m3-to-canonical.mjs` into the two canonical files (see phase 1 and [`google/README.md`](google/README.md)) |
 | **shadcn theme CSS** | The `:root` and `.dark` blocks | `rem` radius becomes px; bare HSL channels accepted; translucent colours are composited |
 | **Brand basics (seed)** | Primary colour, optional secondary and neutral, font stack, corner, density | The generator makes every role in both modes |
 | **Template** | Default (the only built-in system), optional brand colour | |
@@ -70,7 +71,7 @@ Rules every value passes (`values/sanitize.ts`, `limits.ts`):
 3. Produce two files with canonical names: `light.tokens.json` and `dark.tokens.json`. Put the mode-independent tokens (radius, spacing, type scale) in **both** files. Record the provenance of each token in `$description` and keep a mapping table.
 4. Commit the files. `.data/` is gitignored, so the committed inputs are what make the onboarding repeatable.
 
-Example: GitHub's export needed alias resolution, alpha compositing, number to px conversion and inferred neutrals; see [`github/README.md`](github/README.md).
+Examples: GitHub's export needed alias resolution, alpha compositing, number to px conversion and inferred neutrals (one-off conversion; see [`github/README.md`](github/README.md)). Google's Material 3 export needed no inferred values and is converted by a committed, reusable script (`node scripts/onboard/m3-to-canonical.mjs --zip <file> --light <scheme> --dark <scheme> --label <Name> --out <dir> --mapping <file>`, `--check` to verify committed files); see [`google/README.md`](google/README.md). Prefer a committed converter when the export format is one a second tenant could send too.
 
 ## Phase 2: Register the tenant
 
@@ -130,7 +131,7 @@ Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashb
 On the tenant's own Studio (`http://<id>.localhost:3000/studio`):
 
 1. Use **New design system**: a lowercase name (letters, digits, single dashes, for example `high-contrast`) and a label. The Studio creates a draft `<id>--high-contrast` from the Default template and switches to it; the **system selector** (`system-option-<id>`) now shows because the tenant has more than one system. Nothing is published yet.
-2. Build the variant like phase 3 (brand basics, DTCG or shadcn import, mapping, contrast fixes). Each system has its own draft, versions and pins; the default system is untouched.
+2. Build the variant like phase 3 (brand basics, DTCG or shadcn import, mapping, contrast fixes). Each system has its own draft, versions and pins; the default system is untouched. For a Material Theme Builder export, run the converter on another scheme pair of the same zip (for example `--light light-high-contrast --dark dark-high-contrast` for `google--high-contrast`) and import those two files; see [`google/README.md`](google/README.md).
 3. Publish it (`1.0.0` of that system). Then the tenant's pages offer a system picker in Settings (`system-option-<id>`, a `ds-system` cookie limited to the tenant's own systems); the lab header and Settings show a **Theme** selector (`theme-option-<id>`) and the Storybook toolbar a **Theme** menu, after a browser refresh; the catalogue and the admin gallery list the variant.
 4. For the embed, `data-system="<id>--high-contrast"` works with the same origins and keys as the default system.
 

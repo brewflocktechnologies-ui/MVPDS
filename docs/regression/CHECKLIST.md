@@ -36,9 +36,9 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
-| `dashboard` | 167 | Studio repository, actions, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub onboarding inputs and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
+| `dashboard` | 181 | Studio repository, actions, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub and Google (Material 3) onboarding inputs, the reusable Material 3 converter and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
-| **Total** | **890** | |
+| **Total** | **904** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
@@ -61,7 +61,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 | # | Suite | Command | Ports | Baseline |
 |---|---|---|---|---|
 | 3.1 | Lab: theming + AT-13 parity matrix (Default, a published tenant and its variant × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs, Theme selector) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **70 passed** |
-| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub onboarding golden flow, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery) | `pnpm dashboard:e2e` | 3100–3102 | **53 passed** |
+| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub and Google onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery) | `pnpm dashboard:e2e` | 3100–3102 | **57 passed** |
 | 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
@@ -90,9 +90,9 @@ Overall: GREEN | RED
 | Phase | Gate | Result | Evidence |
 |---|---|---|---|
 | 0 | clean slate / install / browsers | ✅ | clean; frozen lockfile |
-| 1 | tokens / typecheck / unit | ✅ | 19/19 typecheck; 890 tests; budgets 1.27 / 16.89 kB |
+| 1 | tokens / typecheck / unit | ✅ | 19/19 typecheck; 904 tests; budgets 1.27 / 16.89 kB |
 | 2 | pack:check / registry / storybook:build | ✅ | |
-| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 70 / 53 / 114 (+3 skipped) |
+| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 70 / 57 / 114 (+3 skipped) |
 | 4 | platform / smoke / visual | ✅ | 11/11 (14/14 with the token) |
 
 Findings (regressions, flakes with re-run evidence, baseline changes):
