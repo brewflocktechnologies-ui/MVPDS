@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -268,6 +268,48 @@ describe('DesignSystemStore (filesystem)', () => {
     expect(await store.getDraft('acme')).toEqual(artifacts);
     expect(await store.getVersion('acme', '2.0.0')).toBeUndefined();
     expect(store.assetUrl('acme', '1.0.0', 'tokens.css')).toBe('https://cdn.example/ds/acme/1.0.0/tokens.css');
+  });
+});
+
+describe('DesignSystemStore.listSystems', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-list-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new FsDesignSystemStore(dir);
+  const artifactsFor = (id: string, version: string) => ({
+    'tokens.css': ':root{}',
+    'tokens.json': '{}',
+    'manifest.json': JSON.stringify({ id, version }),
+  });
+
+  it('is empty for a store that does not exist or holds nothing', async () => {
+    expect(await new FsDesignSystemStore(join(dir, 'missing')).listSystems()).toEqual([]);
+    expect(await store.listSystems()).toEqual([]);
+  });
+
+  it('lists only systems with a published current version, sorted, and ignores everything else in the store root', async () => {
+    for (const id of ['github', 'acme--fluent2', 'brewflock']) {
+      await store.publishVersion(id, '1.0.0', artifactsFor(id, '1.0.0'));
+      await store.setCurrent(id, '1.0.0');
+    }
+    // Published but never made current, a draft, the fonts folder, a half-written temp dir and an invalid id.
+    await store.publishVersion('pending', '1.0.0', artifactsFor('pending', '1.0.0'));
+    await store.saveDraft('drafty', artifactsFor('drafty', '0.0.0'));
+    mkdirSync(join(dir, 'fonts', 'github'), { recursive: true });
+    mkdirSync(join(dir, 'github.tmp-1234'), { recursive: true });
+    writeFileSync(join(dir, 'github.tmp-1234', 'current.json'), '{}');
+    mkdirSync(join(dir, 'Not_An_Id'), { recursive: true });
+    writeFileSync(join(dir, 'Not_An_Id', 'current.json'), '{}');
+    writeFileSync(join(dir, 'stray.txt'), 'x');
+
+    expect(await store.listSystems()).toEqual(['acme--fluent2', 'brewflock', 'github']);
+  });
+
+  it('a rollback or a new version does not change the listing, and a newly published system appears', async () => {
+    await store.publishVersion('github', '1.1.0', artifactsFor('github', '1.1.0'));
+    await store.setCurrent('github', '1.1.0');
+    await store.publishVersion('newtenant', '1.0.0', artifactsFor('newtenant', '1.0.0'));
+    await store.setCurrent('newtenant', '1.0.0');
+    expect(await store.listSystems()).toEqual(['acme--fluent2', 'brewflock', 'github', 'newtenant']);
   });
 });
 

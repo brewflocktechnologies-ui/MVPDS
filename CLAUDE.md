@@ -4,16 +4,17 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A multi-tenant design-system platform (spec: `BUILD-MVP.md`, `ARCHITECTURE.md`, `ACCEPTANCE-TESTS.md`, `HUMAN-VALIDATION.md`; plan and decisions: `docs/proposals/001-lit-and-shadcn-component-libraries.md`, `DECISIONS.md`, `ROADMAP.md`; integration guides: `docs/integration/`). One **canonical semantic token layer** is compiled into complete **design systems** (presets Default / Material 3 / Fluent 2, fixture tenants, and bring-your-own tenant systems), each in light and dark, selected at runtime without reload. Two component runtimes consume it: `@ds/react` (shadcn on Base UI, Tailwind 4) and `@ds/lit` (Lit 3 web components). The Next dashboard hosts the tenant app, the **Design System Studio** and the **chat embed platform** (loader, panel, embed auth API). All phases of proposal 001 are implemented; known deferred items are in `ROADMAP.md`.
+A multi-tenant design-system platform (spec: `BUILD-MVP.md`, `ARCHITECTURE.md`, `ACCEPTANCE-TESTS.md`, `HUMAN-VALIDATION.md`; plan and decisions: `docs/proposals/001-lit-and-shadcn-component-libraries.md`, `DECISIONS.md`, `ROADMAP.md`; integration guides: `docs/integration/`). One **canonical semantic token layer** is compiled into complete **design systems** (presets Default / Material 3 / Fluent 2, fixture tenants, and bring-your-own tenant systems), each in light and dark, selected at runtime without reload. Two component runtimes consume it: `@ds/react` (shadcn on Base UI, Tailwind 4) and `@ds/lit` (Lit 3 web components). The Next dashboard hosts the tenant app, the **Design System Studio** and the **chat embed platform** (loader, panel, embed auth API). Tenants published in the Studio reach the lab, both Storybooks and an admin gallery through a **platform catalogue** (`@ds/platform-client`, `docs/integration/platform-catalog.md`). All phases of proposal 001 are implemented; known deferred items are in `ROADMAP.md`.
 
 pnpm + Turbo monorepo, React 19.3, Next 16.4, Vite 6, Vitest 3 (+ browser mode), Playwright 1.65 (Chromium; Firefox and WebKit for the embed), Storybook 10.6, Style Dictionary 5.8, Tailwind 4.3, Lit 3.3, jose 6. Windows dev environment.
 
 ## Commands
 
 ```powershell
-pnpm platform            # start EVERYTHING in the right order (tokens → embed → dashboard prep → all servers); Ctrl+C stops
+pnpm platform            # start EVERYTHING in the right order (tokens → embed → dashboard prep → all servers); Ctrl+C stops.
+                         # Also gives the dashboard, lab and Storybooks one DS_CATALOG_TOKEN, so Studio tenants show in the lab and Storybook after a refresh
 pnpm clean:slate         # stop every platform server/orphan from this repo (--outputs also deletes build outputs)
-pnpm smoke               # 10 HTTP checks against a running `pnpm platform`
+pnpm smoke               # 11 HTTP checks against a running `pnpm platform` (14 with DS_CATALOG_TOKEN exported: also the lab and Storybook catalogue)
 pnpm dev                 # tokens, then the lab (Vite) on :5173 (apps/lab)
 pnpm dashboard           # tokens + embed build + Lit pre-bundle + seeded .data/ store, then next dev on 127.0.0.1:3000
 pnpm embed:fixture       # tokens + embed build, then host pages on :5174 and "our origin" on :5175
@@ -70,10 +71,13 @@ packages/embed           loader.js (classic IIFE) → launcher chunk (<ds-chat-w
                          /protocol, /origin, /session (panel state machine), /server (canonical paths, panelCsp, headers; Node)
 packages/embed-auth      server only: tenant registry, hashed secrets, Ed25519 keys + JWKS, mint/verify, sessions,
                          rate limits, token / session / JWKS handlers (createEmbedAuthApi)
+packages/platform-client Node-side client of the dashboard's tenant catalogue + Vite plugin (virtual:ds-platform-catalog) for the
+                         lab and both Storybooks; /browser (css, fonts, Storybook toolbar helpers) is the only browser entry
 packages/conformance     registry-driven architecture, Tailwind, Lit and contract tests (src/libraries.ts)
 apps/lab                 internal Vite lab: Dashboard, Settings, Token Inspector, /parity (AT-13, React vs Lit, LTR/RTL)
 apps/dashboard           Next 16: tenant from Host, SSR first paint, /ds CDN, /fonts, Studio (/studio), embed platform
-                         (/embed/v1/*, /api/embed/{token,session}, /.well-known/embed-jwks.json)
+                         (/embed/v1/*, /api/embed/{token,session}, /.well-known/embed-jwks.json), the tenant catalogue
+                         (/api/design-systems) and the admin themes gallery (/studio/themes)
 apps/embed-fixture       hostile/clean/fonts/strict-CSP host pages (:5174, host backend) + our origin (:5175)
 apps/storybook           React Storybook; composes packages/lit's Storybook via refs
 ```
@@ -85,6 +89,7 @@ apps/storybook           React Storybook; composes packages/lit's Storybook via 
 - **Token compiler**: `compileDesignSystem(input, { presets })`; `publish(store, input, options)` compiles and gates itself (throws `PublishBlockedError`; `beforeCurrent` hook for the Studio's publish order); `compileBuiltIn` for repo sources only. Input limits apply before importing; importers never throw.
 - **Dashboard tenants**: from the `Host` header only (`src/tenants.ts`). The registry is data: seed tenants in code plus Studio records, revalidated by file stamp. Rendering falls back to Platform for unknown hosts; the Studio never does. A tenant renders a built-in until its first publish, then its own id forever (`acme`).
 - **Studio** (`src/app/studio`, `src/server/studio`): `FsStudioRepository` (`STUDIO_DATA_ROOT`, default `studio/` beside `DS_STORE_ROOT`) with drafts, immutable version records, pins, fonts and embed settings; per-tenant locks (in-process queue + `wx` lock file); publish order version → font → record → current → tenant. Access: `STUDIO_ENABLED=1`, `Host` exactly a registered tenant host, tenant management only on `STUDIO_ADMIN_HOST`. `proxy.ts` 404s `/studio` and every Server Action POST (`next-action` header) early for other hosts; it never sets a tenant. Lit previews use the esbuild pre-bundle `public/vendor/ds-lit.js` (`scripts/build-lit.mjs`).
+- **Platform catalogue** (`src/server/catalog-api.ts`, `packages/platform-client`): `GET /api/design-systems` lists published systems by kind (`preset`, `fixture`, `tenant`, `other`) behind `Authorization: Bearer DS_CATALOG_TOKEN` (404 when unset, 401 when wrong, no CORS, `no-store`, refused in production). The lab's and Storybooks' dev servers read it in Node through `platformCatalog()` and expose `virtual:ds-platform-catalog` (refetched on every page document). Config: `design-platform.config.json` plus `DS_PLATFORM_URL`, `DS_SCOPE`/`DS_TENANT`, `DS_CATALOG_IN_BUILD`, `DS_CATALOG_REQUIRED`, `DS_CATALOG_TOKEN`. Static builds exclude tenants unless opted in. `DesignSystemStore.listSystems()` feeds it, and the admin gallery (`src/server/themes.ts`) reads the store directly.
 - **Embed runtime**: tokens and resets on an inner `.ds-root` (starts from `all: initial`), never `:host`. One global tag, `ds-chat-widget-v1`. Fonts: `@font-face` from the version manifest into the host document and the panel document (`adoptStyles`). The panel checks its claimed parent origin against `ancestorOrigins` (or the referrer), then exchanges the host's JWT at the session endpoint.
 
 ## Security model
@@ -121,7 +126,9 @@ Playwright `data-testid` hooks: lab `theme-option-*`, `tenant-option-*`, `mode-o
 - **E2E ports**: dashboard 3100 (+3101 tenant site, +3102 startup test; `DASHBOARD_E2E_PORT`, `DASHBOARD_E2E_HOST_PORT`), never reused; fixture 5174/5175 (`EMBED_HOST_PORT`, `EMBED_CDN_PORT`), **reused if running**: a fixture server left running elsewhere (another checkout or worktree) makes the embed e2e test that server's code. Check the ports are free, or run with other ports, before trusting a failure.
 - **Lab screenshots**: `pnpm playwright` rewrites `apps/lab/screenshots/*.png`; anti-aliasing noise is common. Revert with `git checkout -- apps/lab/screenshots` when nothing visible changed.
 - **MCU 0.4.0** has extensionless ESM imports: `packages/token-compiler/vitest.config.ts` inlines it (`server.deps.inline`); use tsx or a bundler, not plain node.
-- **Vite configs** load in plain Node: don't import `@ds/tokens` there; resolve `@ds/tokens/systems.json` via `createRequire().resolve`.
+- **Vite configs** load in plain Node: don't import `@ds/tokens` there; resolve `@ds/tokens/systems.json` via `createRequire().resolve`. Workspace packages a config imports (`@ds/engine/init-script`, `@ds/platform-client/vite`) are loaded as TypeScript source by Node itself: relative imports need their `.ts` extension, and the only runtime imports from `@ds/tokens` may be its self-contained `@ds/tokens/ids` and `/canonical`. `packages/platform-client/test/node-native.test.ts` guards this.
+- **Dev servers don't pick up a changed Vite config or a new virtual module**: after pulling changes to `apps/lab/vite.config.ts` or the Storybook configs, restart `pnpm platform` (the lab otherwise shows "Failed to resolve import virtual:ds-platform-catalog"). Never kill one child of `pnpm platform` (it stops all the others).
+- **Lab e2e port**: `pnpm playwright` reuses a lab on 5173 if one is running, which tests that server's code. Run it with `LAB_E2E_PORT=5275` (any free port) while `pnpm platform` holds 5173. The platform-tenant lab specs use their own ports (5273, 5274) and a stub platform (5280).
 - **npm packaging**: `@ds/react` / `@ds/lit` sources import `./x.ts`; `rewriteRelativeImportExtensions` emits `.js`. The workspace exports source; `publishConfig.exports` point at `dist`. Check with `pnpm pack:check`.
 - **Windows PowerShell 5.1**: `Set-Content -Encoding utf8` / `Out-File` write a BOM that breaks `JSON.parse`; edit token files with the Edit tool and write commit messages to a BOM-free file for `git commit -F <file>`. PowerShell `;` keeps going after a failed command, so gate pushes on success (`git commit …; if ($LASTEXITCODE -eq 0) { git push … }`): an unguarded push after a failed commit publishes the previous commit.
 - Component and engine Vitest suites don't enable globals: call RTL `cleanup()` in `afterEach` when a file renders more than once.

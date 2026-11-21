@@ -174,6 +174,11 @@ async function TenantsSection() {
             ))}
           </tbody>
         </table>
+        <p className="text-300">
+          <a href="/studio/themes" className="text-brand-foreground underline" data-testid="themes-link">
+            View every tenant&apos;s theme, light and dark
+          </a>
+        </p>
         <TenantForm />
       </div>
     </Card>

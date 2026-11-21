@@ -49,6 +49,7 @@
   "devDependencies": {
     "@custom-elements-manifest/analyzer": "^0.11.0",
     "@ds/engine": "workspace:*",
+    "@ds/platform-client": "workspace:*",
     "@ds/tokens": "workspace:*",
     "@storybook/addon-docs": "^10.6.7",
     "@storybook/web-components-vite": "^10.6.7",

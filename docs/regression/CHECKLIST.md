@@ -20,14 +20,15 @@ Commands are PowerShell on Windows; they work the same in bash. Expected counts 
 | # | Step | Command | Pass when |
 |---|---|---|---|
 | 1.1 | Tokens from source | `pnpm tokens` | 9 lines starting `system`, then `css    all.css  9 design systems bundled`. |
-| 1.2 | Typecheck (runs every `build`, incl. `next build`) | `pnpm typecheck` | `Tasks: 18 successful, 18 total`. |
-| 1.3 | Unit, browser-mode, conformance and contract tests, plus embed size budgets | `pnpm test --force` | `Tasks: 16 successful`, and the per-package counts below. |
+| 1.2 | Typecheck (runs every `build`, incl. `next build`) | `pnpm typecheck` | `Tasks: 19 successful, 19 total`. |
+| 1.3 | Unit, browser-mode, conformance and contract tests, plus embed size budgets | `pnpm test --force` | `Tasks: 17 successful`, and the per-package counts below. |
 
 Baseline unit test counts (`pnpm test --force`):
 
 | Package | Tests | Covers |
 |---|---|---|
-| `@ds/tokens` | 85 | canonical contract, derive rules, adapters, frozen format, store, WCAG for every system × mode |
+| `@ds/tokens` | 88 | canonical contract, derive rules, adapters, frozen format, store (incl. `listSystems`), WCAG for every system × mode |
+| `@ds/platform-client` | 91 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, plain-Node loading, real compiled artifacts |
 | `@ds/token-compiler` | 148 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity |
 | `@ds/engine` | 29 | core, React provider, server helpers, embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
@@ -35,9 +36,9 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 122 | mint and verify, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
-| `dashboard` | 123 | Studio repository, actions, publish order, locks, fonts, embed registry, startup validation, GitHub onboarding inputs and the progress-registry contract (`test/github-onboarding.test.ts`) |
-| `lab` | 14 | app shell, switchers, Settings, Token Inspector, Parity page |
-| **Total** | **768** | |
+| `dashboard` | 138 | Studio repository, actions, publish order, locks, fonts, embed registry, startup validation, GitHub onboarding inputs and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
+| `lab` | 29 | app shell, switchers, Settings, Token Inspector, Parity page, platform tenants (picker, tenant scope, notice) |
+| **Total** | **892** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
@@ -59,8 +60,8 @@ Size budgets (printed by `@ds/embed` test; gzip):
 
 | # | Suite | Command | Ports | Baseline |
 |---|---|---|---|---|
-| 3.1 | Lab: theming + AT-13 parity matrix (9 systems × 2 modes × 2 directions) + axe | `pnpm playwright` | 5173 | **139 passed** |
-| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub onboarding golden flow, progress registry viewer | `pnpm dashboard:e2e` | 3100–3102 | **43 passed** |
+| 3.1 | Lab: theming + AT-13 parity matrix (9 systems × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **145 passed** |
+| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub onboarding golden flow, progress registry viewer, tenant catalogue and themes gallery | `pnpm dashboard:e2e` | 3100–3102 | **48 passed** |
 | 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
@@ -73,8 +74,8 @@ Rules:
 | # | Step | Command | Pass when |
 |---|---|---|---|
 | 4.1 | Start everything in the right order | `pnpm platform` (keep running; in the background for agents) | Prints `ready` for lab, dashboard, fixture, storybook. |
-| 4.2 | HTTP smoke | `pnpm smoke` | `smoke: 10/10 passed`. |
-| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Fluent 2 + Acme + Dark; dashboard `http://acme.localhost:3000/`; `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` | Each renders with its design system; no console errors. |
+| 4.2 | HTTP smoke | `pnpm smoke` (export `DS_CATALOG_TOKEN`, the one `pnpm platform` was started with, to also check the catalogue in the lab and both Storybooks) | `smoke: 11/11 passed` (`14/14` with the token). |
+| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Fluent 2 + Acme + Dark; dashboard `http://acme.localhost:3000/`; `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` and `:6007` (the toolbar **Tenant** menu lists the Studio tenants after a refresh); the lab **Tenant** picker; `http://localhost:3000/studio/themes` | Each renders with its design system; no console errors. |
 | 4.4 | Stop everything | `pnpm clean:slate` | Ends with `[clean-slate] clean`, ports free. |
 
 ## Phase 5: Report
@@ -89,10 +90,10 @@ Overall: GREEN | RED
 | Phase | Gate | Result | Evidence |
 |---|---|---|---|
 | 0 | clean slate / install / browsers | ✅ | clean; frozen lockfile |
-| 1 | tokens / typecheck / unit | ✅ | 18/18 typecheck; 768 tests; budgets 1.27 / 16.89 kB |
+| 1 | tokens / typecheck / unit | ✅ | 19/19 typecheck; 892 tests; budgets 1.27 / 16.89 kB |
 | 2 | pack:check / registry / storybook:build | ✅ | |
-| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 139 / 43 / 114 (+3 skipped) |
-| 4 | platform / smoke / visual | ✅ | 10/10 |
+| 3 | lab e2e / dashboard e2e / embed e2e | ✅ | 145 / 48 / 114 (+3 skipped) |
+| 4 | platform / smoke / visual | ✅ | 11/11 (14/14 with the token) |
 
 Findings (regressions, flakes with re-run evidence, baseline changes):
 - …

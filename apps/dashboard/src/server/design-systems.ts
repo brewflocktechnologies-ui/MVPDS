@@ -1,9 +1,11 @@
 import 'server-only';
 import { DEFAULT_TENANT } from '../tenants';
-import { presets } from './catalog';
+import { builtInKinds, presets } from './catalog';
+import { createCatalogApi } from './catalog-api';
+import { catalogToken } from './config';
 import { createPublishedResolver } from './published';
 import { CURRENT_TTL_SECONDS, embedRegistry, fonts, pointerStamp, repository, store, tenantRegistry } from './storage';
-import { embedAllowsLocalhost } from './embed/config';
+import { embedAllowsLocalhost, studioMutationsAllowed } from './embed/config';
 import { createEmbedSettingsService } from './studio/embed-settings';
 import { createStudio } from './studio/studio';
 
@@ -28,4 +30,15 @@ export const studio = createStudio({
   tenants: tenantRegistry,
   // This worker renders the new version on its next request; others see the pointer's new stamp.
   onCurrentChanged: (systemId) => resolvePublished.invalidate(systemId),
+});
+
+/**
+ * The all-tenants catalogue (`GET /api/design-systems`). Off unless `DS_CATALOG_TOKEN` is set, and
+ * never in production: it is gated like the unauthenticated Studio (see startup.ts).
+ */
+export const catalogApi = createCatalogApi({
+  store,
+  tenants: tenantRegistry,
+  token: () => (studioMutationsAllowed(process.env) ? catalogToken(process.env) : undefined),
+  builtIns: builtInKinds,
 });

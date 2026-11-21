@@ -16,6 +16,9 @@ const baseURL = `http://localhost:${E2E_PORT}`;
 export const E2E_PLATFORM_ORIGIN = `http://127.0.0.1:${E2E_PORT}`;
 export const E2E_EMBED_HOST_PORT = Number(process.env.DASHBOARD_E2E_HOST_PORT ?? E2E_PORT + 1);
 
+/** The all-tenants catalogue's token in this run (GET /api/design-systems; loopback e2e build only). */
+export const E2E_CATALOG_TOKEN = 'dashboard-e2e-catalog-token-0123456789abcdef';
+
 /** The only host that may manage tenants in this run. */
 export const E2E_ADMIN_HOST = `localhost:${E2E_PORT}`;
 
@@ -55,6 +58,8 @@ export default defineConfig({
       EMBED_ALLOW_LOCALHOST: '1',
       EMBED_EPHEMERAL_SIGNING_KEY: '1',
       STUDIO_E2E_UNAUTHENTICATED: '1',
+      // The all-tenants catalogue (GET /api/design-systems): on, like the Studio, only in this loopback build.
+      DS_CATALOG_TOKEN: E2E_CATALOG_TOKEN,
     },
   },
 });

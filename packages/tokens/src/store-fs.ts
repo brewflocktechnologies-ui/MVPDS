@@ -19,6 +19,16 @@ import {
   type DesignSystemStore,
 } from './system';
 
+/** True when `name` is a valid design-system id (the validator throws otherwise). */
+function isSystemId(name: string): boolean {
+  try {
+    assertValidSystemId(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const exists = (path: string) =>
   access(path).then(
     () => true,
@@ -106,6 +116,17 @@ export class FsDesignSystemStore implements DesignSystemStore {
       .filter((e) => e.isDirectory() && !e.name.includes('.tmp-'))
       .map((e) => e.name)
       .sort();
+  }
+
+  async listSystems() {
+    if (!(await exists(this.root))) return [];
+    const entries = await readdir(this.root, { withFileTypes: true });
+    const ids = entries
+      .filter((e) => e.isDirectory() && !e.name.startsWith('_') && !e.name.includes('.tmp-') && isSystemId(e.name))
+      // The store root also holds non-system folders (the fonts store); only a published `current` makes a system.
+      .map((e) => e.name);
+    const published = await Promise.all(ids.map(async (id) => ((await exists(join(this.root, id, 'current.json'))) ? id : undefined)));
+    return published.filter((id): id is string => id !== undefined).sort();
   }
 
   async getCurrent(id: string) {

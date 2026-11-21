@@ -21,6 +21,22 @@ export function studioEnabled(env: Env = process.env): boolean {
   return env.STUDIO_ENABLED === '1';
 }
 
+/** A catalogue token shorter than this is refused: it is the endpoint's only credential. */
+export const CATALOG_TOKEN_MIN_LENGTH = 32;
+
+/** Why `DS_CATALOG_TOKEN` is unusable, or undefined when it is unset or fine. Start-up validation throws on it. */
+export function catalogTokenProblem(env: Env = process.env): string | undefined {
+  const token = env.DS_CATALOG_TOKEN?.trim();
+  if (!token) return undefined;
+  return token.length >= CATALOG_TOKEN_MIN_LENGTH ? undefined : `DS_CATALOG_TOKEN must be at least ${CATALOG_TOKEN_MIN_LENGTH} characters`;
+}
+
+/** The catalogue token, or undefined when the catalogue is off (unset, or too short to be safe). */
+export function catalogToken(env: Env = process.env): string | undefined {
+  const token = env.DS_CATALOG_TOKEN?.trim();
+  return token && !catalogTokenProblem(env) ? token : undefined;
+}
+
 /** True only when `host` (the raw `Host` header, with port) is exactly the configured admin host. */
 export function isStudioAdminHost(host: string | null | undefined, env: Env = process.env): boolean {
   const admin = env.STUDIO_ADMIN_HOST?.trim().toLowerCase();

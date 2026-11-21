@@ -1,6 +1,7 @@
 import { Button } from '@ds/react';
 import { useDesignSystem } from '@ds/engine/react';
-import { useLabSelection } from '../selection';
+import { publishedTenantName, useLabSelection } from '../selection';
+import { isTenantScoped, usePlatformCatalog } from '../platform';
 
 /** Compact segmented preset ("theme") picker rendered in the header on every page. */
 export function ThemeSwitcher() {
@@ -25,25 +26,63 @@ export function ThemeSwitcher() {
   );
 }
 
-/** Compact segmented tenant picker rendered in the header on every page. */
+/**
+ * Compact segmented tenant picker rendered in the header on every page: the fixture tenants (Platform, Acme,
+ * Globex) and, after them, the tenants published on the platform (Studio) when the dev server could load them.
+ * One picker, one group. In a tenant-scoped run only the published tenant is offered.
+ */
 export function TenantSwitcher() {
-  const { tenant, tenants, setTenant } = useLabSelection();
+  const { tenant, tenants, setTenant, platformTenants, platformTenant, setPlatformTenant } = useLabSelection();
+  const scoped = isTenantScoped(usePlatformCatalog());
+  const fixtureIds = new Set(tenants.map((t) => t.id));
   return (
     <div className="segmented" role="group" aria-label="Tenant">
       <span className="segmented__label">Tenant</span>
-      {tenants.map((t) => (
+      {scoped
+        ? null
+        : tenants.map((t) => (
+            <Button
+              key={t.id}
+              size="small"
+              variant={t.id === tenant ? 'primary' : 'subtle'}
+              aria-pressed={t.id === tenant}
+              data-testid={`tenant-option-${t.id}`}
+              title={t.tagline}
+              onClick={() => setTenant(t.id)}
+            >
+              {t.name}
+            </Button>
+          ))}
+      {platformTenants.map((t) => (
         <Button
-          key={t.id}
+          key={`published-${t.id}`}
           size="small"
-          variant={t.id === tenant ? 'primary' : 'subtle'}
-          aria-pressed={t.id === tenant}
-          data-testid={`tenant-option-${t.id}`}
-          title={t.tagline}
-          onClick={() => setTenant(t.id)}
+          variant={t.id === platformTenant?.id ? 'primary' : 'subtle'}
+          aria-pressed={t.id === platformTenant?.id}
+          data-testid={`platform-tenant-option-${t.id}`}
+          title={`${t.tenant?.name ?? t.label} on ${t.tenant?.host ?? t.id}, version ${t.version}, published on the platform`}
+          onClick={() => setPlatformTenant(t.id)}
         >
-          {t.name}
+          {publishedTenantName(t, fixtureIds)}
         </Button>
       ))}
+    </div>
+  );
+}
+
+/** Why platform tenants are missing or incomplete (unreachable platform, wrong token, skipped systems). Silent when all is well or the feature is off. */
+export function CatalogNotice() {
+  const { status, error, warnings, systems } = usePlatformCatalog();
+  if (status !== 'error' && warnings.length === 0) return null;
+  return (
+    <div className="catalog-notice" role="status" data-testid="catalog-notice">
+      {status === 'error' ? <p>Platform tenants are unavailable: {error}</p> : null}
+      {warnings.length > 0 ? (
+        <p>
+          Skipped {warnings.length} platform system(s): {warnings.join('; ')}
+        </p>
+      ) : null}
+      {status === 'error' && systems.length > 0 ? <p>Showing the last tenants that loaded.</p> : null}
     </div>
   );
 }

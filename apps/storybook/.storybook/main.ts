@@ -41,10 +41,13 @@ const config: StorybookConfig = {
     if (dev) await waitForRef(url);
     return { lit: { title: 'Web components (@ds/lit)', url } };
   },
-  // @ds/react styles are Tailwind 4: compile them with the Vite plugin.
+  // @ds/react styles are Tailwind 4: compile them with the Vite plugin. The platform's tenant design systems
+  // (Studio) come in as `virtual:ds-platform-catalog`, loaded here in Node and refreshed on every page load,
+  // so a tenant published since shows after a browser refresh (see docs/integration/platform-catalog.md).
   async viteFinal(viteConfig) {
     const { default: tailwindcss } = await import('@tailwindcss/vite');
-    return { ...viteConfig, plugins: [...(viteConfig.plugins ?? []), tailwindcss()] };
+    const { platformCatalog } = await import('@ds/platform-client/vite');
+    return { ...viteConfig, plugins: [...(viteConfig.plugins ?? []), tailwindcss(), platformCatalog()] };
   },
 };
 

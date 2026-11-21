@@ -61,24 +61,27 @@ function ReactSpecimen() {
   );
 }
 
+// Once /vendor/ds-lit.js has registered the tags (it can run before React hydrates, e.g. after a client
+// navigation or a cached script), Lit upgrades the server-rendered elements and reflects defaults such as
+// size="medium" onto them. That is expected, so these elements opt out of the hydration attribute check.
 function LitSpecimen() {
   return (
     <Specimen runtime="Lit">
       <div className="flex flex-wrap gap-s">
-        <ds-button variant="primary" data-testid="preview-lit-primary">
+        <ds-button variant="primary" data-testid="preview-lit-primary" suppressHydrationWarning>
           Continue
         </ds-button>
-        <ds-button>Cancel</ds-button>
+        <ds-button suppressHydrationWarning>Cancel</ds-button>
       </div>
-      <ds-input label="Email" placeholder="you@example.com" hint="We reply within a day." />
-      <ds-card heading="Order summary" subheading="Surface, stroke and radius">
+      <ds-input label="Email" placeholder="you@example.com" hint="We reply within a day." suppressHydrationWarning />
+      <ds-card heading="Order summary" subheading="Surface, stroke and radius" suppressHydrationWarning>
         <p>Two items, ready to ship.</p>
       </ds-card>
       <div className="flex flex-col gap-xs" aria-label="Chat (Lit)" role="group">
-        <ds-message-bubble sender="other" author="Support">
+        <ds-message-bubble sender="other" author="Support" suppressHydrationWarning>
           Hi! How can we help?
         </ds-message-bubble>
-        <ds-message-bubble sender="own" author="You">
+        <ds-message-bubble sender="own" author="You" suppressHydrationWarning>
           Where is my order?
         </ds-message-bubble>
       </div>

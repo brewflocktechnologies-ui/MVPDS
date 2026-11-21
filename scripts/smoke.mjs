@@ -118,6 +118,52 @@ await check('dashboard', 'Studio: open on the admin host, 404 for unknown hosts'
   return 'admin 200, unknown 404';
 });
 
+// The catalogue of tenants published in the Studio (docs/integration/platform-catalog.md). Closed without the token;
+// with DS_CATALOG_TOKEN (the one `pnpm platform` was started with) the lab and both Storybooks are checked against it.
+const CATALOG_TOKEN = process.env.DS_CATALOG_TOKEN?.trim();
+const VIRTUAL_MODULE = '/@id/__x00__virtual:ds-platform-catalog';
+
+await check('dashboard', 'the all-tenants catalogue is closed without the token and sends no CORS headers', async () => {
+  const r = await http(`${DASH}/api/design-systems`);
+  expect(r.status === 401 || r.status === 404, `status ${r.status}`);
+  expect(!r.headers['access-control-allow-origin'], 'the catalogue sends CORS headers');
+  return `${r.status} without the token`;
+});
+
+let tenantIds;
+if (CATALOG_TOKEN) {
+  await check('dashboard', 'the catalogue lists the presets and every published tenant', async () => {
+    const r = await http(`${DASH}/api/design-systems`, { headers: { authorization: `Bearer ${CATALOG_TOKEN}` } });
+    expect(r.status === 200, `status ${r.status} (is DS_CATALOG_TOKEN the one pnpm platform was started with?)`);
+    const { systems } = JSON.parse(r.text);
+    expect(systems.some((s) => s.id === 'default' && s.kind === 'preset'), 'no Default preset in the catalogue');
+    tenantIds = systems.filter((s) => s.kind === 'tenant').map((s) => s.id).sort();
+    return `${systems.length} systems, tenants: ${tenantIds.join(', ') || 'none yet'}`;
+  });
+
+  /** The tenants a dev server's `virtual:ds-platform-catalog` module holds. */
+  const tenantsIn = async (port) => {
+    const r = await http(`http://localhost:${port}${VIRTUAL_MODULE}`);
+    expect(r.status === 200, `:${port} module ${r.status}`);
+    // `export default {...};`, then possibly the dev server's source-map comment.
+    const code = r.text.replace(/\n?\/\/# sourceMappingURL=[^\n]*\s*$/, '').trimEnd().replace(/;$/, '');
+    expect(code.startsWith('export default '), `:${port} module is not the catalogue`);
+    const catalog = JSON.parse(code.slice('export default '.length));
+    expect(catalog.status === 'ok', `:${port} catalogue is "${catalog.status}": ${catalog.error ?? 'no error given'}`);
+    return catalog.systems.map((s) => s.id).sort();
+  };
+  for (const [group, label, ports] of [['lab', 'the lab', [5173]], ['storybook', 'both Storybooks', [6006, 6007]]]) {
+    await check(group, `${label} load the same tenants as the catalogue`, async () => {
+      expect(tenantIds, 'the dashboard catalogue was not read (see above)');
+      for (const port of ports) {
+        const ids = await tenantsIn(port);
+        expect(JSON.stringify(ids) === JSON.stringify(tenantIds), `:${port} has [${ids}], the catalogue has [${tenantIds}]`);
+      }
+      return `${ports.map((p) => ':' + p).join(' and ')}: ${tenantIds.join(', ') || 'no tenants'}`;
+    });
+  }
+}
+
 await check('fixture', 'embed fixture host pages and our origin', async () => {
   for (const page of ['clean.html', 'hostile.html', 'strict-csp.html']) {
     const r = await http(`http://localhost:5174/${page}`);
@@ -136,6 +182,9 @@ await check('storybook', 'React and Lit Storybooks answer', async () => {
   return ':6006 and :6007';
 });
 
+if (!CATALOG_TOKEN && (wants('lab') || wants('storybook'))) {
+  console.log('note: DS_CATALOG_TOKEN is not set, so the catalogue in the lab and Storybook was not checked (export the token pnpm platform was started with).');
+}
 for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  [${r.group}] ${r.name} — ${r.detail}`);
 const failed = results.filter((r) => !r.ok).length;
 console.log(`\nsmoke: ${results.length - failed}/${results.length} passed`);

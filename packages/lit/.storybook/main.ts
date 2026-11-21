@@ -16,9 +16,12 @@ const config: StorybookConfig = {
     disableTelemetry: true,
   },
   // Lit's standard (TC39) decorators: no browser ships them natively yet, so
-  // lower them as the tests do (vitest.config.ts).
+  // lower them as the tests do (vitest.config.ts). The platform's tenant design systems (Studio) come in as
+  // `virtual:ds-platform-catalog`, loaded here in Node and refreshed on every page load, so a tenant published
+  // since shows after a browser refresh (see docs/integration/platform-catalog.md).
   async viteFinal(viteConfig) {
-    return { ...viteConfig, esbuild: { ...viteConfig.esbuild, target: 'es2022' } };
+    const { platformCatalog } = await import('@ds/platform-client/vite');
+    return { ...viteConfig, esbuild: { ...viteConfig.esbuild, target: 'es2022' }, plugins: [...(viteConfig.plugins ?? []), platformCatalog()] };
   },
 };
 

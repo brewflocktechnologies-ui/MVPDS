@@ -134,6 +134,19 @@
   font-weight: var(--ds-font-weight-regular);
 }
 
+.catalog-notice {
+  padding: var(--ds-spacing-s) var(--ds-spacing-xxl);
+  border-block-end: var(--ds-stroke-width-thin) solid var(--ds-color-status-warning-border);
+  background: var(--ds-color-status-warning-background);
+  color: var(--ds-color-status-warning-foreground);
+  font-size: var(--ds-font-size-300);
+  line-height: var(--ds-line-height-300);
+}
+
+.catalog-notice p {
+  margin: 0;
+}
+
 .app-main {
   flex: 1;
 }

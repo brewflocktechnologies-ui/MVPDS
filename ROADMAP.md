@@ -16,6 +16,10 @@ Phases from [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries
 ## Deferred (known, not done)
 
 - **Real admin authentication for the Studio.** The Studio has none: it is gated by `STUDIO_ENABLED`, exact tenant hosts and `STUDIO_ADMIN_HOST`, and production refuses to start with it on. Until then, production serves tenant data prepared in a trusted environment. See `TODO(auth)` in `apps/dashboard/src/server/studio-access.ts` and `src/server/embed/config.ts`.
+- **Authentication for the tenant catalogue.** `GET /api/design-systems` (the all-tenants list the lab and Storybook read, see `docs/integration/platform-catalog.md`) uses a shared `DS_CATALOG_TOKEN` and is refused in production, like the Studio. It moves to real admin authentication together with the item above.
+- **Live push of new tenants.** The lab and Storybooks show tenants published since after a browser refresh; an open page does not update by itself (no event stream or polling).
+- **Login-driven tenant selection.** The tenant comes from the `Host` header only. Choosing it from a signed-in user needs authentication first, then a tenant-resolver interface in place of `requestTenant()`.
+- **Several design systems per tenant (variants).** A tenant has one system, whose id is the tenant's id, and the Studio keeps one draft per tenant. Extra themes (for example high contrast or dimmed) need several system ids per tenant, a selector and a draft per system.
 - **Store vendor choice.** Design systems, fonts and Studio data use the filesystem implementations behind `DesignSystemStore` and `StudioRepository`. No object store or CDN vendor is chosen.
 - **Shared stores for multiple instances.** The replay guard, panel sessions and rate limiters are in process memory, so the dashboard must run as a single instance until shared implementations (for example Redis) are passed to `createEmbedAuthApi`.
 - **OTS font sanitising.** Uploaded WOFF2 files get header, length and size checks, but are not run through a font sanitiser (OTS) before they are served.

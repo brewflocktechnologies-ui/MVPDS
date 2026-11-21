@@ -30,6 +30,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
     "@ds/lit": "workspace:*",
+    "@ds/platform-client": "workspace:*",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.10.2",

@@ -2,25 +2,35 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { colorModeInitScript } from '@ds/engine/init-script';
+import { platformCatalog, type PlatformCatalogPlugin } from '@ds/platform-client/vite';
 import { builtInSystemIds } from './built-in-systems';
 
 /**
  * Inlines the dependency-free colour-mode bootstrap into <head> so <html> carries
  * data-ds-system / data-ds-mode (and color-scheme) before first paint. Paired with
  * '@ds/tokens/css/all.css' this removes any flash of the wrong design system or mode.
- * The built-in ids let a stale stored id fall back to the default.
+ * The known ids (built-in systems plus the platform's tenants; only that tenant in a tenant-scoped run)
+ * let a stale stored id fall back to the default.
  */
-function colorModeInit(storageKey: string): Plugin {
+function colorModeInit(storageKey: string, catalog: PlatformCatalogPlugin): Plugin {
   return {
     name: 'ds-color-mode-init',
-    transformIndexHtml() {
-      return [{ tag: 'script', children: colorModeInitScript(storageKey, undefined, builtInSystemIds()), injectTo: 'head-prepend' }];
+    async transformIndexHtml() {
+      const loaded = await catalog.api.load();
+      const tenantIds = loaded.systems.map((s) => s.id);
+      const scoped = loaded.scope === 'tenant' && tenantIds.length > 0;
+      const defaults = loaded.defaultSystem ? { system: loaded.defaultSystem, mode: 'system' } : undefined;
+      const known = scoped ? tenantIds : [...builtInSystemIds(), ...tenantIds];
+      return [{ tag: 'script', children: colorModeInitScript(storageKey, defaults, known), injectTo: 'head-prepend' }];
     },
   };
 }
 
+// The platform's tenant design systems (Studio), pulled in Node and exposed as virtual:ds-platform-catalog.
+const platform = platformCatalog();
+
 export default defineConfig({
-  plugins: [colorModeInit('mvpds'), react(), tailwindcss()],
+  plugins: [colorModeInit('mvpds', platform), platform, react(), tailwindcss()],
   // @ds/lit uses standard decorators on `accessor` fields. esbuild's default `esnext`
   // assumes native TC39 decorators, which no browser ships yet: lower them.
   esbuild: { target: 'es2022' },

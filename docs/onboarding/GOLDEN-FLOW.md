@@ -110,7 +110,7 @@ Gate: the panel's `frame-ancestors` lists exactly the allowed origins (checks be
 
 ## Phase 6: Verify and hand over
 
-Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashboard/test/github-onboarding.test.ts` and `apps/dashboard/e2e/github-onboarding.spec.ts`. Checks 6 and 7 are manual.
+Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashboard/test/github-onboarding.test.ts` and `apps/dashboard/e2e/github-onboarding.spec.ts`. Checks 6 to 8 are manual (the catalogue, the lab and the gallery have their own tests: see platform-catalog.md).
 
 | # | Check | How |
 |---|---|---|
@@ -120,7 +120,8 @@ Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashb
 | 4 | Dark renders the dark tokens | the same request with `Cookie: ds-mode=dark` contains `data-ds-mode="dark"` |
 | 5 | The panel is framed only by allowed origins | `curl.exe -s -D - -o NUL "http://127.0.0.1:3000/embed/v1/panel.html?system=<id>"` shows `frame-ancestors <origin>` and `Cache-Control: private, no-store` |
 | 6 | The widget works on the tenant's page | Launcher visible, panel opens, signed-in state shown |
-| 7 | No regression | `pnpm smoke` (needs `pnpm platform`); for a deeper check follow `docs/regression/CHECKLIST.md` |
+| 7 | The tenant is visible across the platform | Needs `pnpm platform` (it shares the catalogue token). `http://localhost:3000/studio/themes` lists the tenant in light and dark; after a browser refresh it is in the lab's **Tenant** picker (`:5173`) and in the **Tenant** menu of both Storybooks (`:6006`, `:6007`). Details: [platform-catalog.md](../integration/platform-catalog.md) |
+| 8 | No regression | `pnpm smoke` (with `DS_CATALOG_TOKEN` exported it also checks the catalogue in the lab and Storybook); for a deeper check follow `docs/regression/CHECKLIST.md` |
 
 **Hand-over record** (put it in the tenant's folder under `docs/onboarding/<tenant>/`): version published, date, who ran it, the sign-off list and its status, allowed origins, key id (never the secret), and the commit of the inputs.
 
@@ -129,7 +130,7 @@ Run the checks; checks 1 to 5 are automated for the GitHub inputs by `apps/dashb
 - **Production**: the Studio has no admin authentication yet and **refuses to start in production** (`STUDIO_ENABLED=1` is rejected). In production, tenant data must be prepared in a trusted environment. See `ROADMAP.md`.
 - **Single instance**: embed sessions, the replay guard and rate limits are in process memory.
 - **One design system per tenant**: the system id equals the tenant id, the Studio keeps one draft per tenant, and the embed's `data-system` is the tenant id. Light and dark are modes of that one system. **Variants** (for example high contrast or dimmed) need a future platform change: several system ids per tenant, a selector, a draft per system. Plan it as its own phase.
-- **Storybook, the lab and the embed fixture** only know the built-in systems. A Studio tenant does not appear there, and does not need to.
+- **The lab and both Storybooks** show Studio tenants (see [platform-catalog.md](../integration/platform-catalog.md)) when a catalogue token is configured, after a browser refresh. The **embed fixture** only knows its own fixture tenants.
 - **Importers that do not exist**: Tokens Studio legacy JSON, Figma variables via the Figma API.
 - **Recompiles**: after a canonical minor, run `pnpm studio:recompile` to rebuild every tenant.
 

@@ -1,6 +1,7 @@
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { useLabSelection } from './selection';
-import { ModeSwitcher, ThemeSwitcher, TenantSwitcher } from './components/Switchers';
+import { CatalogNotice, ModeSwitcher, ThemeSwitcher, TenantSwitcher } from './components/Switchers';
+import { isTenantScoped, usePlatformCatalog } from './platform';
 import { DashboardPage } from './pages/Dashboard';
 import { SettingsPage } from './pages/Settings';
 import { TokenInspectorPage } from './pages/TokenInspector';
@@ -16,6 +17,8 @@ const navItems = [
 
 export function App() {
   const { tenantName } = useLabSelection();
+  // A tenant-scoped run (DS_SCOPE=tenant) offers only that tenant (the Tenant picker shows just it): no Theme picker.
+  const tenantScoped = isTenantScoped(usePlatformCatalog());
 
   return (
     <div className="app-shell">
@@ -45,11 +48,12 @@ export function App() {
           ))}
         </nav>
         <div className="app-header__switchers">
-          <ThemeSwitcher />
+          {tenantScoped ? null : <ThemeSwitcher />}
           <TenantSwitcher />
           <ModeSwitcher />
         </div>
       </header>
+      <CatalogNotice />
       <main className="app-main">
         <Routes>
           <Route path="/" element={<DashboardPage />} />

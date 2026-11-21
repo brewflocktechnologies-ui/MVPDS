@@ -8,7 +8,7 @@
  *     only in development, or in the loopback-bound e2e build.
  */
 import { createEmbedKeySet } from '@ds/embed-auth';
-import { studioEnabled } from './config';
+import { catalogTokenProblem, studioEnabled } from './config';
 import { embedConfig, studioMutationsAllowed } from './embed/config';
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -18,6 +18,11 @@ export async function validateStartup(env: Env): Promise<void> {
     throw new Error(
       '[studio] STUDIO_ENABLED=1 is refused in production: the Studio has no admin authentication yet and would let anyone issue embed secrets',
     );
+  }
+  const weakCatalogToken = catalogTokenProblem(env);
+  if (weakCatalogToken) throw new Error(`[catalog] ${weakCatalogToken}`);
+  if (env.DS_CATALOG_TOKEN?.trim() && !studioMutationsAllowed(env)) {
+    throw new Error('[catalog] DS_CATALOG_TOKEN is refused in production: the all-tenants catalogue has no admin authentication yet');
   }
   const config = embedConfig(env);
   if (config.signing.kind === 'env') {

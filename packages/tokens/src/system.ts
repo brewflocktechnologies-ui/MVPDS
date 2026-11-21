@@ -21,6 +21,7 @@
  */
 import type { CanonicalTokenMap, CanonicalTokenName, ColorMode } from './canonical';
 import type { ContrastSummary } from './contrast';
+import { assertValidSystemId, assertValidVersion } from './ids';
 
 export const SYSTEM_ATTRIBUTE = 'data-ds-system';
 export const MODE_ATTRIBUTE = 'data-ds-mode';
@@ -148,6 +149,8 @@ export interface DesignSystemStore {
   publishVersion(id: string, version: string, artifacts: DesignSystemArtifacts): Promise<void>;
   getVersion(id: string, version: string): Promise<DesignSystemArtifacts | undefined>;
   listVersions(id: string): Promise<string[]>;
+  /** Ids of the design systems that have a published `current` version, sorted. Drafts and non-system entries are not listed. */
+  listSystems(): Promise<string[]>;
   /** The version `/ds/<id>/current.json` points at (short-TTL pointer; rollback moves it). */
   getCurrent(id: string): Promise<string | undefined>;
   setCurrent(id: string, version: string): Promise<void>;
@@ -155,22 +158,8 @@ export interface DesignSystemStore {
   assetUrl(id: string, version: string, file: ArtifactName): string;
 }
 
-// Lowercase only, ends alphanumeric. `--` is allowed: fixture ids are `<tenant>--<preset>`.
-const ID_PATTERN = /^[a-z0-9]+(?:-{1,2}[a-z0-9]+)*$/;
-// Strict semver with an optional lowercase prerelease; never ends in a dot.
-const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9a-z]+(?:\.[0-9a-z]+)*)?$/;
-// Windows reserves these names in every directory.
-const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
-
-export function assertValidSystemId(id: string): void {
-  if (!ID_PATTERN.test(id) || RESERVED.test(id) || id.length > 64) {
-    throw new Error(`Invalid design-system id "${id}" (lowercase letters, digits and dashes, max 64)`);
-  }
-}
-
-export function assertValidVersion(version: string): void {
-  if (!VERSION_PATTERN.test(version)) throw new Error(`Invalid design-system version "${version}" (use semver, e.g. 2026.11.3)`);
-}
+// The id and version rules live in ids.ts (self-contained, so plain Node can load them); re-exported here.
+export { assertValidSystemId, assertValidVersion };
 
 /** `[data-ds-system="acme"][data-ds-mode="dark"]` */
 export function systemSelector(id: string, mode: ColorMode): string {
