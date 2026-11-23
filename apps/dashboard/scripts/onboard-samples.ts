@@ -1,7 +1,7 @@
 /**
- * `pnpm --filter dashboard onboard:samples` (also run by `pnpm dashboard`): onboards the two worked-example tenants,
- * GitHub (Primer) and Google (Material 3), into the dev store, so a fresh checkout shows Platform plus those two in the
- * lab, both Storybooks and the admin gallery. It follows the golden flow (docs/onboarding/GOLDEN-FLOW.md) with the committed
+ * `pnpm --filter dashboard onboard:samples` (also run by `pnpm dashboard`): onboards the three worked-example tenants,
+ * GitHub (Primer), Google (Material 3) and Microsoft (Fluent 2), into the dev store, so a fresh checkout shows Platform
+ * plus those three in the lab, both Storybooks and the admin gallery. It follows the golden flow (docs/onboarding/GOLDEN-FLOW.md) with the committed
  * inputs under docs/onboarding/<id>/inputs: register the tenant, import its light and dark DTCG files, publish 1.0.0.
  *
  * Idempotent: a tenant that already has its own published system is left alone, so Studio edits survive a restart.
@@ -25,6 +25,7 @@ import { createTenantRegistry, seedTenants } from '../src/tenants';
 const SAMPLES = [
   { id: 'github', name: 'GitHub', host: 'github.localhost' },
   { id: 'google', name: 'Google', host: 'google.localhost' },
+  { id: 'microsoft', name: 'Microsoft', host: 'microsoft.localhost' },
 ] as const;
 
 const inputs = (id: string) => join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs', 'onboarding', id, 'inputs');

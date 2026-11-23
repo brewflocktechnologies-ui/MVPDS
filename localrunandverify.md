@@ -39,7 +39,7 @@ pnpm platform
 The order it enforces:
 1. `pnpm tokens`: design systems into `packages/tokens/dist` (skipped when the token sources are unchanged).
 2. `pnpm --filter @ds/embed build`: the embed bundle, which both the dashboard and the embed fixture serve.
-3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle, its seeded `.data/` store, and the GitHub and Google sample tenants (onboarded and published from `docs/onboarding/*/inputs`; a tenant already published is left alone).
+3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle, its seeded `.data/` store, and the GitHub, Google and Microsoft sample tenants (onboarded and published from `docs/onboarding/*/inputs`; a tenant already published is left alone).
 4. In parallel, with no rebuilding: lab (5173), dashboard (3000), embed fixture (5174 and 5175), and Storybook (6006 React, 6007 Lit).
 
 It waits until each server answers, then prints the URLs:
@@ -92,7 +92,7 @@ Run these in order. Each must pass before a change is committed. The [regression
 pnpm tokens
 ```
 
-Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `github` and `google`, which `pnpm dashboard` onboards) are Studio data, published at runtime, not built here.
+Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `github`, `google` and `microsoft`, which `pnpm dashboard` onboards) are Studio data, published at runtime, not built here.
 
 Direct `pnpm --filter …` commands don't build tokens first. If one fails with `Cannot find module '../dist/systems.json'`, run `pnpm tokens`.
 
@@ -185,7 +185,7 @@ Open http://localhost:5173. The lab is the internal Vite app that exercises Defa
 
 ### Human verification: lab
 
-1. **The lab loads.** You see the header with the Tenant and Mode pickers, KPI cards and a primary button. Start the whole platform with `pnpm platform` so the Tenant picker has tenants: it onboards and publishes GitHub and Google into the dev store for you.
+1. **The lab loads.** You see the header with the Tenant and Mode pickers, KPI cards and a primary button. Start the whole platform with `pnpm platform` so the Tenant picker has tenants: it onboards and publishes GitHub, Google and Microsoft into the dev store for you.
 2. **Platform is Default.** With Platform selected, `<html>` shows `data-ds-system="default"`. There is no Theme selector.
 3. **Switch tenant.** Click a published tenant (for example GitHub). The brand colour changes, and `<html>` shows `data-ds-system="github"`. The picker lists published tenants only. Add a variant in the tenant's Studio (**New design system**, section 6), publish it and refresh the lab: a **Theme** selector appears (header and Settings) with "Default" and the variant, and `<html>` shows `data-ds-system="github--<variant>"`. Choosing a tenant always selects its default system.
 4. **Switch mode.** Click Dark, then Light. The canvas, cards and text change. `<html>` shows `data-ds-mode` and `style="color-scheme: …"`.
@@ -209,6 +209,7 @@ Builds tokens, `@ds/embed` and the Lit pre-bundle, seeds a local store in `apps/
 | http://localhost:3000 | Platform | `default` |
 | http://github.localhost:3000 | GitHub | `github` (onboarded by `pnpm dashboard`) |
 | http://google.localhost:3000 | Google | `google` (onboarded by `pnpm dashboard`) |
+| http://microsoft.localhost:3000 | Microsoft | `microsoft` (onboarded by `pnpm dashboard`) |
 
 A tenant with more than one design system (Studio, section 6) also gets a system picker in **Settings** (`system-option-<id>`), stored in the `ds-system` cookie and limited to that tenant's own systems.
 
@@ -216,7 +217,7 @@ Any other host renders Platform. The Studio never falls back like that: it retur
 
 ### Human verification: dashboard
 
-1. **Tenants by host.** Open the three URLs above. The header shows Platform, GitHub and Google, and the primary button ("New report") takes each brand's colour and shape. In DevTools → Elements, `<html>` shows the matching `data-ds-system`, and `<head>` links `/ds/<id>/<version>/tokens.css`.
+1. **Tenants by host.** Open the four URLs above. The header shows Platform, GitHub, Google and Microsoft, and the primary button ("New report") takes each brand's colour and shape. In DevTools → Elements, `<html>` shows the matching `data-ds-system`, and `<head>` links `/ds/<id>/<version>/tokens.css`.
 2. **Server-rendered first paint.** View the page source (Ctrl+U). `<html>` already carries `data-ds-system` and the `tokens.css` link is there. With no mode cookie there is no `data-ds-mode`: the small inline script resolves `system` before the first paint.
 3. **Mode cookie.** Open Settings and click Dark, Light and System. The page restyles without a reload. Application → Cookies shows `ds-mode` set to your choice (`Path=/`, `SameSite=Lax`, one year). Reload and view the source again: the server now renders `data-ds-mode="dark"` and `style="color-scheme:dark"` on `<html>`.
 4. **System mode follows the OS.** With System selected, set DevTools → Rendering → "Emulate CSS prefers-color-scheme" to dark, then light. The page follows live. With Dark or Light selected, it doesn't.
@@ -247,7 +248,7 @@ Sample inputs are in the repository: `apps/dashboard/test/fixtures/figma-light.t
 
 ### Human verification: Studio
 
-1. **Admin host and tenants as data.** Open http://localhost:3000/studio. The Tenants card lists Platform, GitHub and Google. In **Add a tenant**, enter Name `Initech`, Id `initech`, Host `initech.localhost`, and submit. The tenant appears in the list with no deploy. Open http://github.localhost:3000/studio: there is no Tenants card, because only the admin host manages tenants.
+1. **Admin host and tenants as data.** Open http://localhost:3000/studio. The Tenants card lists Platform, GitHub, Google and Microsoft. In **Add a tenant**, enter Name `Initech`, Id `initech`, Host `initech.localhost`, and submit. The tenant appears in the list with no deploy. Open http://github.localhost:3000/studio: there is no Tenants card, because only the admin host manages tenants.
 2. **Unknown hosts get a 404.** In PowerShell:
 
    ```powershell
@@ -478,11 +479,11 @@ With `id: 'default'`, the report's `errors` say the id is reserved (only the bui
 
 Needs `pnpm platform` running (it gives the dashboard, the lab and both Storybooks one catalogue token).
 
-1. Open `http://localhost:3000/studio` on a tenant host (for example `github.localhost:3000`), publish the tenant's own system, then refresh `http://localhost:5173`. The tenant is in the **Tenant** picker after Platform, GitHub and Google, with its own colours in light and dark.
+1. Open `http://localhost:3000/studio` on a tenant host (for example `github.localhost:3000`), publish the tenant's own system, then refresh `http://localhost:5173`. The tenant is in the **Tenant** picker after Platform, GitHub, Google and Microsoft, with its own colours in light and dark.
 2. If the tenant has a second system (`<tenant>--<variant>`), a **Theme** picker appears in the lab header and in Settings. It is absent for a tenant with one system.
 3. Refresh `http://localhost:6006` (React) or `:6007` (Lit): the **Tenant** toolbar menu lists the same tenants, and the **Theme** menu lists the non-default systems.
 4. Open `http://localhost:3000/studio/themes` on the admin host (`localhost:3000`): every tenant is listed with its system, version and colours, and a light and dark preview opens on demand.
 5. Check the raw endpoint is closed to browsers: `http://localhost:3000/api/design-systems` returns 401 without a token when the dashboard has `DS_CATALOG_TOKEN` (404 when it has none), and no CORS headers are sent even with a valid one.
-6. Onboarding a new tenant changes no code. Follow the [golden flow](docs/onboarding/GOLDEN-FLOW.md); the GitHub and Google examples in [docs/onboarding](docs/onboarding) show the inputs, mappings and sign-off. Progress is logged in `docs/onboarding/progress/registry.jsonl` (view it with `npx serve docs/onboarding/progress`).
+6. Onboarding a new tenant changes no code. Follow the [golden flow](docs/onboarding/GOLDEN-FLOW.md); the GitHub, Google and Microsoft examples in [docs/onboarding](docs/onboarding) show the inputs, mappings and sign-off. Progress is logged in `docs/onboarding/progress/registry.jsonl` (view it with `npx serve docs/onboarding/progress`).
 
 Catalogue troubleshooting (messages in the lab and Storybook, what each one means): [docs/integration/platform-catalog.md](docs/integration/platform-catalog.md#troubleshooting).

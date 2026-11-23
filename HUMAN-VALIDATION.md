@@ -32,9 +32,9 @@ pnpm registry
 3. Token Inspector shows 79 tokens with their origins and the contrast checks. All pass in every system and mode; there are no exceptions.
 4. **Parity:** React and Lit specimens look identical for every system the page offers and both modes, and the focus rings match. The **RTL** toggle mirrors both.
 
-## Dashboard (§5): `pnpm dashboard`, http://localhost:3000, http://github.localhost:3000, http://google.localhost:3000
+## Dashboard (§5): `pnpm dashboard`, http://localhost:3000, http://github.localhost:3000, http://google.localhost:3000, http://microsoft.localhost:3000
 
-1. Each host shows its tenant on first paint. `github.localhost` and `google.localhost` render their own brand (onboarded by `pnpm dashboard`); a tenant added in the Studio renders Default until it publishes. `<html>` carries `data-ds-system` in the page source.
+1. Each host shows its tenant on first paint. `github.localhost`, `google.localhost` and `microsoft.localhost` render their own brand (onboarded by `pnpm dashboard`); a tenant added in the Studio renders Default until it publishes. `<html>` carries `data-ds-system` in the page source.
 2. Settings → Colour mode: the `ds-mode` cookie is set, and after a reload the server renders the mode.
 3. With JavaScript disabled and the cookie set to dark, the page is still dark.
 4. `X-Forwarded-Host` doesn't change the tenant.

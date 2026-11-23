@@ -24,7 +24,7 @@ pnpm platform             # everything, in the right order: lab :5173, dashboard
 pnpm smoke                # with the platform running: live HTTP checks
 pnpm clean:slate          # stop every platform server started from this repo
 pnpm dev                  # lab on http://localhost:5173
-pnpm dashboard            # dashboard + Studio on http://localhost:3000 (github.localhost:3000 and google.localhost:3000: the onboarded GitHub and Google sample tenants)
+pnpm dashboard            # dashboard + Studio on http://localhost:3000 (github.localhost:3000, google.localhost:3000 and microsoft.localhost:3000: the onboarded GitHub, Google and Microsoft sample tenants)
 pnpm embed:fixture        # embed host pages on http://localhost:5174/clean.html, /hostile.html, /fonts.html, /strict-csp.html
 pnpm storybook            # React Storybook on :6006 and, separately, the Lit Storybook on :6007 (pnpm storybook:react / storybook:lit run one)
 pnpm playwright           # lab e2e (theming + AT-13 parity) + screenshots → apps/lab/screenshots/
@@ -50,7 +50,7 @@ Step-by-step local run, human verification and the production checklist: [localr
 | Embed auth | `packages/embed-auth` | Server only: tenant secrets (hashed), Ed25519 JWTs bound to an allow-listed origin, JWKS and rotation, single-use session exchange, rate limits |
 | Platform catalogue | `packages/platform-client` | Node-side client of the dashboard's tenant catalogue (`GET /api/design-systems`), validation, and a Vite plugin (`virtual:ds-platform-catalog`) for the lab and both Storybooks |
 | Conformance | `packages/conformance` | Registry-driven architecture, Tailwind and Lit rules and the component contract, per runtime library |
-| Onboarding | `docs/onboarding`, `scripts/onboard` | The tenant golden flow, worked examples for GitHub (Primer) and Google (Material 3), the progress registry, and the one-off Material 3 converter |
+| Onboarding | `docs/onboarding`, `scripts/onboard` | The tenant golden flow, worked examples for GitHub (Primer), Google (Material 3) and Microsoft (Fluent 2), the progress registry, and the Material 3 and Fluent 2 converters |
 | Apps | `apps/lab`, `apps/dashboard`, `apps/embed-fixture`, `apps/storybook` | Internal lab with the AT-13 parity page and the tenant picker; Next 16 tenant dashboard, Studio, embed platform and tenant catalogue; hostile, clean, font and strict-CSP embed host pages; Storybook |
 
 ## Packages
@@ -78,12 +78,12 @@ All packages are private. `@ds/react` and `@ds/lit` are publish-ready (`pnpm pac
 
 ## Onboarding a tenant
 
-[docs/onboarding/GOLDEN-FLOW.md](docs/onboarding/GOLDEN-FLOW.md) is the repeatable path from a tenant's token export to a live, embeddable design system. It changes no platform code. GitHub (Primer) ([docs/onboarding/github](docs/onboarding/github/README.md)) and Google (Material 3) ([docs/onboarding/google](docs/onboarding/google/README.md)) are the worked examples; progress is logged in [docs/onboarding/progress](docs/onboarding/progress/README.md).
+[docs/onboarding/GOLDEN-FLOW.md](docs/onboarding/GOLDEN-FLOW.md) is the repeatable path from a tenant's token export to a live, embeddable design system. It changes no platform code. GitHub (Primer) ([docs/onboarding/github](docs/onboarding/github/README.md)) Google (Material 3) ([docs/onboarding/google](docs/onboarding/google/README.md)) and Microsoft (Fluent 2) ([docs/onboarding/microsoft](docs/onboarding/microsoft/README.md)) are the worked examples; progress is logged in [docs/onboarding/progress](docs/onboarding/progress/README.md).
 
 ## Design systems, tenants and modes
 
-- **Default** is the only built-in design system, compiled by `pnpm tokens` from `packages/tokens/sources/default`. There are no vendor presets and no fixture tenants. GitHub and Google were onboarded as Studio data with no new adapter; the Material 3 export was converted once to canonical files by `scripts/onboard/m3-to-canonical.mjs`.
-- **Tenant systems** come from `@ds/token-compiler`, through the Studio. Every tenant (including the sample tenants `github` and `google`, which `pnpm dashboard` onboards from `docs/onboarding`) is Studio data that `extends: 'default'`; a tenant renders Default until it publishes, then its own system (id equal to the tenant id, kept forever). Missing values are generated (a whole system from a seed, dark from light or light from dark) or taken from Default. Precedence is authored > generated > base > derived. The compiler reserves only the built-in id (`default`).
+- **Default** is the only built-in design system, compiled by `pnpm tokens` from `packages/tokens/sources/default`. There are no vendor presets and no fixture tenants. GitHub, Google and Microsoft were onboarded as Studio data with no new adapter; the Material 3 and Fluent 2 exports are converted to canonical files by `scripts/onboard/m3-to-canonical.mjs` and `scripts/onboard/fluent2-to-canonical.mjs`.
+- **Tenant systems** come from `@ds/token-compiler`, through the Studio. Every tenant (including the sample tenants `github`, `google` and `microsoft`, which `pnpm dashboard` onboards from `docs/onboarding`) is Studio data that `extends: 'default'`; a tenant renders Default until it publishes, then its own system (id equal to the tenant id, kept forever). Missing values are generated (a whole system from a seed, dark from light or light from dark) or taken from Default. Precedence is authored > generated > base > derived. The compiler reserves only the built-in id (`default`).
 - **Variants.** A tenant adds more design systems in its Studio (**New design system**), each named `<tenant>--<variant>` (`variantSystemId` and `tenantOfSystemId` in `@ds/tokens`) with its own draft and versions. A **Theme** selector appears only when a tenant has more than one system: the lab header and Settings (`theme-option-<id>`), the Storybook toolbar **Theme** menu, and the dashboard Settings (`system-option-<id>`, stored in a `ds-system` cookie that can only pick the tenant's own systems). The embed's `data-system` accepts any system of the tenant.
 - **Runtime selection** is one attribute pair on `<html>` (or any element): `data-ds-system` + `data-ds-mode`. Mode is `light`, `dark` or `system` (tracks `prefers-color-scheme` live).
 - **No flash:** the lab inlines `colorModeInitScript()` in `<head>`. The dashboard renders the attributes and the `tokens.css` link on the server, plus a tiny inline script for `system` mode, and keeps the mode in a `ds-mode` cookie.
