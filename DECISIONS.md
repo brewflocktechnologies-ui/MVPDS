@@ -301,3 +301,13 @@ Decisions taken while building real embed auth (3b), the Studio (4), distributio
 **Decision.** The two Storybooks are independent. The `refs` link, the startup wait and `DS_LIT_STORYBOOK_URL` are removed. `pnpm storybook` still starts both; `pnpm storybook:react` and `pnpm storybook:lit` start one. `pnpm storybook:build` builds both into `apps/storybook/storybook-static` and `packages/lit/storybook-static`.
 
 **Consequences.** Each can be built and deployed alone, and there is no startup race between them. There is no single combined sidebar: React stories are on :6006 and Lit stories on :6007. Both still read the tenant catalogue on their own.
+
+## ADR: Platform is the only seed tenant; GitHub and Google are onboarded sample tenants
+
+**Date:** 2026-11-23. **Status:** accepted and implemented.
+
+**Context.** The registry seeded `platform`, `acme` and `globex` in code. The two sample tenants had no design system of their own and only showed Default under another name, while the real worked examples (GitHub and Google, `docs/onboarding`) existed only as inputs and e2e specs.
+
+**Decision.** `seedTenants` holds only `platform`. `pnpm dashboard` runs `scripts/onboard-samples.ts` after seeding the store: it registers `github` and `google` and, from the committed inputs under `docs/onboarding/<id>/inputs`, imports, gates and publishes 1.0.0 through the Studio code path. It is idempotent: a tenant that already has its own published system is left alone. The dashboard e2e registers `acme` and `globex` as unpublished tenants (`scripts/register-e2e-tenants.ts`) because its specs need extra hosts, and unit tests keep them as fixtures in `test/helpers.ts`. The golden-flow e2e specs still onboard `github` and `google` from a clean store.
+
+**Consequences.** A fresh dev checkout shows Platform, GitHub and Google in the lab, both Storybooks and the admin gallery. No sample tenant exists in code beyond Platform, and `acme` and `globex` appear only in tests.

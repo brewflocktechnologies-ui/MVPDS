@@ -4,8 +4,8 @@ import { embedAllowsLocalhost, embedConfig, platformOrigin, studioMutationsAllow
 import { validateStartup } from '../src/server/startup';
 import { createStudioEmbedRegistry, embedOwner } from '../src/server/embed/registry';
 import { createEmbedSettingsService, MAX_EMBED_KEYS } from '../src/server/studio/embed-settings';
-import { seedTenants, type Tenant } from '../src/tenants';
-import { initech, tempStudio } from './helpers';
+import type { Tenant } from '../src/tenants';
+import { initech, seedTenants, tempStudio } from './helpers';
 
 const prod = { NODE_ENV: 'production' };
 

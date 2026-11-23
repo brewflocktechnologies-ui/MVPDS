@@ -32,9 +32,9 @@ pnpm registry
 3. Token Inspector shows 79 tokens with their origins and the contrast checks. All pass in every system and mode; there are no exceptions.
 4. **Parity:** React and Lit specimens look identical for every system the page offers and both modes, and the focus rings match. The **RTL** toggle mirrors both.
 
-## Dashboard (§5): `pnpm dashboard`, http://localhost:3000, http://acme.localhost:3000, http://globex.localhost:3000
+## Dashboard (§5): `pnpm dashboard`, http://localhost:3000, http://github.localhost:3000, http://google.localhost:3000
 
-1. Each host shows its tenant on first paint. `acme.localhost` and `globex.localhost` render Default until they publish, then their own brand. `<html>` carries `data-ds-system` in the page source.
+1. Each host shows its tenant on first paint. `github.localhost` and `google.localhost` render their own brand (onboarded by `pnpm dashboard`); a tenant added in the Studio renders Default until it publishes. `<html>` carries `data-ds-system` in the page source.
 2. Settings → Colour mode: the `ds-mode` cookie is set, and after a reload the server renders the mode.
 3. With JavaScript disabled and the cookie set to dark, the page is still dark.
 4. `X-Forwarded-Host` doesn't change the tenant.
@@ -53,9 +53,9 @@ pnpm registry
 
 ## Embedding a tenant's chat from the dashboard (§7)
 
-1. Publish Acme's own system. The Embed card's snippet switches to `data-system="acme"`. Any other system of the tenant (`acme--<variant>`) works as `data-system` too, with the same origins and keys.
+1. Add a tenant and publish its own system (or open GitHub's Studio). The Embed card's snippet switches to `data-system="<tenant id>"`. Any other system of the tenant (`<tenant>--<variant>`) works as `data-system` too, with the same origins and keys.
 2. Allow `http://localhost:8080` and issue a secret. It is shown once.
-3. Run the host backend example. On http://localhost:8080 the chat opens, authenticated, in Acme's brand.
+3. Run the host backend example. On http://localhost:8080 the chat opens, authenticated, in the tenant's brand.
 4. The token endpoint answers 403 for a non-allowed origin and 401 for a wrong secret. The panel has `private, no-store` and the tenant's `frame-ancestors`.
 5. Revoke the key: no more tokens, earlier tokens are refused, and the panel shows "Sign-in required".
 6. The JWKS has one public Ed25519 key and no private part.

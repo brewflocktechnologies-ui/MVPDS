@@ -39,7 +39,7 @@ pnpm platform
 The order it enforces:
 1. `pnpm tokens`: design systems into `packages/tokens/dist` (skipped when the token sources are unchanged).
 2. `pnpm --filter @ds/embed build`: the embed bundle, which both the dashboard and the embed fixture serve.
-3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle and its seeded `.data/` store.
+3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle, its seeded `.data/` store, and the GitHub and Google sample tenants (onboarded and published from `docs/onboarding/*/inputs`; a tenant already published is left alone).
 4. In parallel, with no rebuilding: lab (5173), dashboard (3000), embed fixture (5174 and 5175), and Storybook (6006 React, 6007 Lit).
 
 It waits until each server answers, then prints the URLs:
@@ -92,7 +92,7 @@ Run these in order. Each must pass before a change is committed. The [regression
 pnpm tokens
 ```
 
-Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `acme` and `globex`) are Studio data, published at runtime, not built here.
+Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `github` and `google`, which `pnpm dashboard` onboards) are Studio data, published at runtime, not built here.
 
 Direct `pnpm --filter …` commands don't build tokens first. If one fails with `Cannot find module '../dist/systems.json'`, run `pnpm tokens`.
 
@@ -185,14 +185,14 @@ Open http://localhost:5173. The lab is the internal Vite app that exercises Defa
 
 ### Human verification: lab
 
-1. **The lab loads.** You see the header with the Tenant and Mode pickers, KPI cards and a primary button. Start the whole platform with `pnpm platform` so the Tenant picker has tenants, and publish one in the Studio first (section 6), for example Acme.
+1. **The lab loads.** You see the header with the Tenant and Mode pickers, KPI cards and a primary button. Start the whole platform with `pnpm platform` so the Tenant picker has tenants: it onboards and publishes GitHub and Google into the dev store for you.
 2. **Platform is Default.** With Platform selected, `<html>` shows `data-ds-system="default"`. There is no Theme selector.
-3. **Switch tenant.** Click a published tenant (for example Acme Corp). The brand colour changes, and `<html>` shows `data-ds-system="acme"`. The picker lists published tenants only (`globex` appears after its first publish). Add a variant in the tenant's Studio (**New design system**, section 6), publish it and refresh the lab: a **Theme** selector appears (header and Settings) with "Default" and the variant, and `<html>` shows `data-ds-system="acme--<variant>"`. Choosing a tenant always selects its default system.
+3. **Switch tenant.** Click a published tenant (for example GitHub). The brand colour changes, and `<html>` shows `data-ds-system="github"`. The picker lists published tenants only. Add a variant in the tenant's Studio (**New design system**, section 6), publish it and refresh the lab: a **Theme** selector appears (header and Settings) with "Default" and the variant, and `<html>` shows `data-ds-system="github--<variant>"`. Choosing a tenant always selects its default system.
 4. **Switch mode.** Click Dark, then Light. The canvas, cards and text change. `<html>` shows `data-ds-mode` and `style="color-scheme: …"`.
 5. **System mode.** Click System. In DevTools → Rendering, set "Emulate CSS prefers-color-scheme" to dark, then light. The page follows live.
-6. **Persistence without a flash.** Choose Acme Corp and Dark, then reload. The page comes back in the same state with no light flash. Application → Local Storage → `mvpds` holds `{"system":"acme","mode":"dark"}`.
+6. **Persistence without a flash.** Choose GitHub and Dark, then reload. The page comes back in the same state with no light flash. Application → Local Storage → `mvpds` holds `{"system":"github","mode":"dark"}`.
 7. **Settings.** The Appearance card offers the same choices and drives the same state as the header.
-8. **Token Inspector.** The summary shows the system, mode and 79 tokens. Under Acme, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Every contrast row passes in every system and mode. Type `radius` in the filter: only radius tokens remain.
+8. **Token Inspector.** The summary shows the system, mode and 79 tokens. Under GitHub, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Every contrast row passes in every system and mode. Type `radius` in the filter: only radius tokens remain.
 9. **Parity (AT-13).** Open **Parity**. The same specimen renders twice, in React and in Lit: every Button variant × size plus disabled, the Input with label, hint, required, error and disabled, and the Card with title, subtitle, actions and footer. Switch systems and modes: both columns change identically. Tab through both columns: the focus rings match.
 10. **RTL.** On Parity, click RTL. Both specimens mirror (labels, padding and card actions move to the other side), and still match each other. Click LTR to go back.
 
@@ -207,8 +207,8 @@ Builds tokens, `@ds/embed` and the Lit pre-bundle, seeds a local store in `apps/
 | URL | Tenant | Design system |
 |---|---|---|
 | http://localhost:3000 | Platform | `default` |
-| http://acme.localhost:3000 | Acme Corp | `default` until its first Studio publish, then `acme` |
-| http://globex.localhost:3000 | Globex | `default` until its first Studio publish, then `globex` |
+| http://github.localhost:3000 | GitHub | `github` (onboarded by `pnpm dashboard`) |
+| http://google.localhost:3000 | Google | `google` (onboarded by `pnpm dashboard`) |
 
 A tenant with more than one design system (Studio, section 6) also gets a system picker in **Settings** (`system-option-<id>`), stored in the `ds-system` cookie and limited to that tenant's own systems.
 
@@ -216,7 +216,7 @@ Any other host renders Platform. The Studio never falls back like that: it retur
 
 ### Human verification: dashboard
 
-1. **Tenants by host.** Open the three URLs above. The header shows Platform, Acme Corp and Globex, and the primary button ("New report") takes each brand's colour and shape. In DevTools → Elements, `<html>` shows the matching `data-ds-system`, and `<head>` links `/ds/<id>/<version>/tokens.css`.
+1. **Tenants by host.** Open the three URLs above. The header shows Platform, GitHub and Google, and the primary button ("New report") takes each brand's colour and shape. In DevTools → Elements, `<html>` shows the matching `data-ds-system`, and `<head>` links `/ds/<id>/<version>/tokens.css`.
 2. **Server-rendered first paint.** View the page source (Ctrl+U). `<html>` already carries `data-ds-system` and the `tokens.css` link is there. With no mode cookie there is no `data-ds-mode`: the small inline script resolves `system` before the first paint.
 3. **Mode cookie.** Open Settings and click Dark, Light and System. The page restyles without a reload. Application → Cookies shows `ds-mode` set to your choice (`Path=/`, `SameSite=Lax`, one year). Reload and view the source again: the server now renders `data-ds-mode="dark"` and `style="color-scheme:dark"` on `<html>`.
 4. **System mode follows the OS.** With System selected, set DevTools → Rendering → "Emulate CSS prefers-color-scheme" to dark, then light. The page follows live. With Dark or Light selected, it doesn't.
@@ -231,7 +231,7 @@ Any other host renders Platform. The Studio never falls back like that: it retur
 7. **Spoofed headers are ignored.**
 
    ```powershell
-   curl.exe -s -H "X-Forwarded-Host: acme.localhost" http://127.0.0.1:3000/ | Select-String -Pattern 'data-ds-system="[^"]*"' | ForEach-Object { $_.Matches[0].Value }
+   curl.exe -s -H "X-Forwarded-Host: github.localhost" http://127.0.0.1:3000/ | Select-String -Pattern 'data-ds-system="[^"]*"' | ForEach-Object { $_.Matches[0].Value }
    ```
 
    This prints `data-ds-system="default"`.
@@ -241,19 +241,19 @@ Any other host renders Platform. The Studio never falls back like that: it retur
 With `pnpm dashboard` running, the Studio is at `/studio` on every registered tenant host. In development it is on because of `.env.development`. It has **no authentication**: production refuses to start with it enabled (section 11).
 
 - **The admin host** (`STUDIO_ADMIN_HOST`, here `localhost:3000`, port included): http://localhost:3000/studio is the Platform tenant's Studio plus the **Tenants** card, where tenants are added.
-- **A tenant host**, for example http://acme.localhost:3000/studio: that tenant's Studio, without tenant management.
+- **A tenant host**, for example http://github.localhost:3000/studio: that tenant's Studio, without tenant management.
 
 Sample inputs are in the repository: `apps/dashboard/test/fixtures/figma-light.tokens.json`, `figma-dark.tokens.json` and `shadcn-low-contrast.css`, and a real WOFF2 font (Geist, OFL) at `apps/embed-fixture/fixtures/fonts/geist-latin.woff2`.
 
 ### Human verification: Studio
 
-1. **Admin host and tenants as data.** Open http://localhost:3000/studio. The Tenants card lists Platform, Acme Corp and Globex. In **Add a tenant**, enter Name `Initech`, Id `initech`, Host `initech.localhost`, and submit. The tenant appears in the list with no deploy. Open http://acme.localhost:3000/studio: there is no Tenants card, because only the admin host manages tenants.
+1. **Admin host and tenants as data.** Open http://localhost:3000/studio. The Tenants card lists Platform, GitHub and Google. In **Add a tenant**, enter Name `Initech`, Id `initech`, Host `initech.localhost`, and submit. The tenant appears in the list with no deploy. Open http://github.localhost:3000/studio: there is no Tenants card, because only the admin host manages tenants.
 2. **Unknown hosts get a 404.** In PowerShell:
 
    ```powershell
    curl.exe -s -o NUL -w "%{http_code}`n" -H "Host: evil.localhost:3000" http://127.0.0.1:3000/studio
    curl.exe -s -o NUL -w "%{http_code}`n" http://127.0.0.1:3000/studio
-   curl.exe -s -o NUL -w "%{http_code}`n" -H "Host: acme.localhost:3000" http://127.0.0.1:3000/studio
+   curl.exe -s -o NUL -w "%{http_code}`n" -H "Host: github.localhost:3000" http://127.0.0.1:3000/studio
    ```
 
    The output is `404` (unregistered host), `404` (bare IP) and `200` (a registered tenant). `proxy.ts` returns the 404 before rendering, and also for any Server Action POST from such a host.
@@ -273,7 +273,7 @@ The dashboard's origin (`PLATFORM_ORIGIN`, in development `http://localhost:3000
 
 A tenant can embed only **its own** design systems: its default (system id equal to its tenant id, which it gets at its first Studio publish) and any variant `<tenant>--<variant>` it added. A system the tenant does not own gets no panel. The Platform tenant never can.
 
-1. **Publish Acme's own system.** Open http://acme.localhost:3000/studio, generate a draft (for example **Use these basics**) and publish `1.0.0`. The Embed card's snippet changes from `data-system="default"` to `data-system="acme"`. It says that this id never changes again.
+1. **GitHub is already published.** `pnpm dashboard` onboarded it. Open http://github.localhost:3000/studio: the Embed card's snippet shows `data-system="github"` (a tenant that has not published yet shows `data-system="default"`, and its snippet changes to its own id at its first publish, which never changes again).
 2. **Allowed origins.** In the **Embed** card, under **Allowed origins**, add `http://localhost:8080`. Exact origins only: https, plus `http://localhost` in development. Wildcards and paths are refused.
 3. **Secret, shown once.** Under **Backend secrets**, click **Issue a new secret**. The secret is shown once, with "store it in your backend's secret manager now". Copy it. Reload the page: only the key id and its issue date remain. The platform stores only a SHA-256 hash.
 4. **Host backend example.** **Your backend and page** shows the `curl` call your server makes and the `getToken` page snippet. Save this script **outside the repository**, for example as `C:\temp\ds-site\site.mjs`. It plays a tenant's site on http://localhost:8080 and its backend:
@@ -285,13 +285,13 @@ A tenant can embed only **its own** design systems: its default (system id equal
    const API = 'http://127.0.0.1:3000';        // server to server: the dev server listens on 127.0.0.1
    const SECRET = process.env.DS_EMBED_SECRET; // never sent to the browser
 
-   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Acme shop</title>
+   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GitHub shop</title>
    <script>
      window.dsChat = { getToken: () => fetch('/backend/embed-token', { method: 'POST' })
        .then((r) => (r.ok ? r.json().then((b) => b.token) : undefined)) };
    </script>
-   <script src="${PLATFORM}/embed/v1/loader.js" data-system="acme" data-mode="system" async></script>
-   </head><body><main><h1>Acme shop</h1></main></body></html>`;
+   <script src="${PLATFORM}/embed/v1/loader.js" data-system="github" data-mode="system" async></script>
+   </head><body><main><h1>GitHub shop</h1></main></body></html>`;
 
    createServer(async (req, res) => {
      if (req.method === 'POST' && req.url === '/backend/embed-token') {
@@ -299,7 +299,7 @@ A tenant can embed only **its own** design systems: its default (system id equal
        const r = await fetch(`${API}/api/embed/token`, {
          method: 'POST',
          headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
-         body: JSON.stringify({ tenant: 'acme', sub: 'user-1', name: 'Ada Lovelace', origin: `http://${req.headers.host}` }),
+         body: JSON.stringify({ tenant: 'github', sub: 'user-1', name: 'Ada Lovelace', origin: `http://${req.headers.host}` }),
        });
        res.writeHead(r.ok ? 200 : 502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
        res.end(r.ok ? await r.text() : JSON.stringify({ error: 'token_unavailable', status: r.status }));
@@ -316,11 +316,11 @@ A tenant can embed only **its own** design systems: its default (system id equal
    node C:\temp\ds-site\site.mjs
    ```
 
-5. **The chat on the tenant's site.** Open http://localhost:8080. The Acme chat launcher appears in the bottom inline-end corner, in Acme's published brand. Open it: the panel loads from `localhost:3000`, authenticated (the composer is enabled), and accepts a message. DevTools → Network shows `POST /backend/embed-token` (your backend) and `POST localhost:3000/api/embed/session`. No token appears in any URL.
+5. **The chat on the tenant's site.** Open http://localhost:8080. The GitHub chat launcher appears in the bottom inline-end corner, in GitHub's published brand. Open it: the panel loads from `localhost:3000`, authenticated (the composer is enabled), and accepts a message. DevTools → Network shows `POST /backend/embed-token` (your backend) and `POST localhost:3000/api/embed/session`. No token appears in any URL.
 6. **The token endpoint directly.** In a third PowerShell window (same `$env:DS_EMBED_SECRET`):
 
    ```powershell
-   $body = '{"tenant":"acme","sub":"user-1","origin":"http://localhost:8080"}'
+   $body = '{"tenant":"github","sub":"user-1","origin":"http://localhost:8080"}'
    Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3000/api/embed/token -Headers @{ Authorization = "Bearer $env:DS_EMBED_SECRET" } -ContentType 'application/json' -Body $body
    ```
 
@@ -329,7 +329,7 @@ A tenant can embed only **its own** design systems: its default (system id equal
 8. **Panel headers.**
 
    ```powershell
-   curl.exe -s -D - -o NUL "http://127.0.0.1:3000/embed/v1/panel.html?system=acme"
+   curl.exe -s -D - -o NUL "http://127.0.0.1:3000/embed/v1/panel.html?system=github"
    ```
 
    Expect `Cache-Control: private, no-store` and `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors http://localhost:8080`. With `?system=default` (no tenant owns it) it is `frame-ancestors 'none'`. `/embed/v1/Panel.html` and other spellings are a 404.
@@ -358,7 +358,7 @@ Builds tokens and `@ds/embed`, then serves two origins from one command:
 
 ### Human verification: embed fixture
 
-1. **Hostile and clean match.** Open http://localhost:5174/clean.html and http://localhost:5174/hostile.html side by side. The hostile page has Comic Sans, magenta uppercase text, `html { font-size: 10px }`, red zero-radius `--ds-*` overrides, a rule on the widget tag and its own `ds-button`. The Acme chat launcher looks the same on both pages.
+1. **Hostile and clean match.** Open http://localhost:5174/clean.html and http://localhost:5174/hostile.html side by side. The hostile page has Comic Sans, magenta uppercase text, `html { font-size: 10px }`, red zero-radius `--ds-*` overrides, a rule on the widget tag and its own `ds-button`. The GitHub chat launcher looks the same on both pages.
 2. **Authenticated panel.** Click the launcher. The panel (an iframe from `localhost:5175`) opens with the same colours and radius, authenticated with a real token from the host backend (the composer is enabled). Send a message: it appears as your bubble.
 3. **Keyboard.** Reload, Tab to the launcher and press Enter. The panel opens and focus moves to the Message box. Escape closes it and returns focus to the launcher. Space opens it too.
 4. **RTL.** Open http://localhost:5174/clean-rtl.html and http://localhost:5174/hostile-rtl.html. The launcher sits bottom-left and the two pages still match. Open the panel: it is right-to-left.
@@ -380,7 +380,7 @@ Runs two Storybook 10 dev servers in parallel: the React Storybook (`apps/storyb
 
 ### Human verification: Storybook
 
-1. On http://localhost:6006, use the toolbar's Tenant and Mode menus on any Button, Input or Card story. The **Tenant** menu lists Platform plus the Studio tenants (after a browser refresh; needs `pnpm platform`). The **Theme** menu lists the non-default systems of tenants ("Acme Corp - Dark brand") and is empty when no tenant has a variant. The component restyles without a reload.
+1. On http://localhost:6006, use the toolbar's Tenant and Mode menus on any Button, Input or Card story. The **Tenant** menu lists Platform plus the Studio tenants (after a browser refresh; needs `pnpm platform`). The **Theme** menu lists the non-default systems of tenants ("GitHub - Dark brand") and is empty when no tenant has a variant. The component restyles without a reload.
 2. Open **Showcase → Tenants side by side** (one column per tenant: Platform plus the catalogue tenants) and the **Light and dark** story (every system in both modes).
 3. **React only.** The sidebar on 6006 holds only the React stories (Button, Input, Card, Showcase). There is no Lit section.
 4. **Lit.** Open http://localhost:6007. It has the same Tenant, Theme and Mode toolbar. Use it on the `ds-button`, `ds-input`, `ds-card` and chat stories, and check the autodocs pages (attributes, events, slots and parts from `custom-elements.json`).
@@ -446,7 +446,7 @@ Startup refuses to serve when:
   - embed fixture: `$env:EMBED_HOST_PORT` and `$env:EMBED_CDN_PORT` (defaults 5174 and 5175, both strict), for example to run beside another checkout;
   - Storybook: 6006 (React) and 6007 (Lit), two separate Storybooks.
 - **Lab screenshots changed.** `pnpm playwright` rewrites `apps/lab/screenshots/*.png`, and re-runs often differ only by anti-aliasing noise. Look at them, and revert with `git checkout -- apps/lab/screenshots` when nothing visible changed.
-- **`acme.localhost` does not load:** use a browser that resolves `*.localhost` to loopback (Chrome, Edge, Firefox). From scripts, send the host explicitly: `curl.exe -H "Host: acme.localhost:3000" http://127.0.0.1:3000/`.
+- **`github.localhost` does not load:** use a browser that resolves `*.localhost` to loopback (Chrome, Edge, Firefox). From scripts, send the host explicitly: `curl.exe -H "Host: github.localhost:3000" http://127.0.0.1:3000/`.
 - **The dashboard always shows Platform:** the tenant comes from `Host` only. Headers such as `X-Forwarded-Host` are ignored by design.
 - **`/studio` is a 404:** the host isn't a registered tenant host (bare IPs and unknown names never fall back), or the server isn't running with `STUDIO_ENABLED=1`. Tenant management appears only on `STUDIO_ADMIN_HOST` (`localhost:3000`, port included).
 - **The Embed card says the chat can't be embedded yet:** publish the tenant's own system first. Until then the tenant renders a shared built-in.
@@ -472,13 +472,13 @@ Expected output (verified 2026-11-20):
 passed: true errors: 0 provenance: { authored: 0, generated: 54, base: 25, derived: 0 }
 ```
 
-With `id: 'default'`, the report's `errors` say the id is reserved (only the built-in id is). An id with `--` such as `acme--x` is accepted by the compiler; the Studio is what checks that it is a variant of the tenant that publishes it. Seeds take `primary` (any CSS colour), optional `secondary`, `neutral` and `fontFamily`, `corner` (`sharp`, `rounded`, `pill`) and `density` (`compact`, `comfortable`). `report.contrast`, `report.suggestions` and `report.fix` explain any gate failure. The tests are the best tour: `pnpm --filter @ds/token-compiler test`.
+With `id: 'default'`, the report's `errors` say the id is reserved (only the built-in id is). An id with `--` such as `github--x` is accepted by the compiler; the Studio is what checks that it is a variant of the tenant that publishes it. Seeds take `primary` (any CSS colour), optional `secondary`, `neutral` and `fontFamily`, `corner` (`sharp`, `rounded`, `pill`) and `density` (`compact`, `comfortable`). `report.contrast`, `report.suggestions` and `report.fix` explain any gate failure. The tests are the best tour: `pnpm --filter @ds/token-compiler test`.
 
 ## 14. Platform catalogue and tenant onboarding
 
 Needs `pnpm platform` running (it gives the dashboard, the lab and both Storybooks one catalogue token).
 
-1. Open `http://localhost:3000/studio` on a tenant host (for example `acme.localhost:3000`), publish the tenant's own system, then refresh `http://localhost:5173`. The tenant is in the **Tenant** picker after Platform, Acme Corp and Globex, with its own colours in light and dark.
+1. Open `http://localhost:3000/studio` on a tenant host (for example `github.localhost:3000`), publish the tenant's own system, then refresh `http://localhost:5173`. The tenant is in the **Tenant** picker after Platform, GitHub and Google, with its own colours in light and dark.
 2. If the tenant has a second system (`<tenant>--<variant>`), a **Theme** picker appears in the lab header and in Settings. It is absent for a tenant with one system.
 3. Refresh `http://localhost:6006` (React) or `:6007` (Lit): the **Tenant** toolbar menu lists the same tenants, and the **Theme** menu lists the non-default systems.
 4. Open `http://localhost:3000/studio/themes` on the admin host (`localhost:3000`): every tenant is listed with its system, version and colours, and a light and dark preview opens on demand.

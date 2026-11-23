@@ -12,8 +12,8 @@ import { recompileAll } from '../src/server/studio/recompile';
 import { seedInput, templateInput } from '../src/server/studio/inputs';
 import { StudioError } from '../src/server/studio/studio';
 import { listThemes } from '../src/server/themes';
-import { isVariantOf, mergeTenants, normalizeTenant, seedTenants, tenantProblems, variantProblem, withSystem, type Tenant, type TenantRecord } from '../src/tenants';
-import { initech, presets, tempStudio, woff2Bytes } from './helpers';
+import { isVariantOf, mergeTenants, normalizeTenant, tenantProblems, variantProblem, withSystem, type Tenant, type TenantRecord } from '../src/tenants';
+import { initech, presets, seedTenants, tempStudio, woff2Bytes } from './helpers';
 
 
 let ctx: ReturnType<typeof tempStudio>;

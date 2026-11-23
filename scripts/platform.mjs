@@ -115,7 +115,7 @@ async function waitFor(url, timeoutMs = 180_000) {
 const ready = await Promise.all(selected.map(async ([name, { url }]) => [name, url, await waitFor(url)]));
 console.log(`\n[platform] ${'-'.repeat(60)}`);
 for (const [name, url, ok] of ready) console.log(`[platform] ${ok ? 'ready  ' : 'NOT UP '} ${name.padEnd(10)} ${url}`);
-if (wants('dashboard')) console.log('[platform]          tenants    http://acme.localhost:3000/  http://globex.localhost:3000/  Studio: /studio');
+if (wants('dashboard')) console.log('[platform]          tenants    http://github.localhost:3000/  http://google.localhost:3000/  Studio: /studio');
 if (wants('storybook')) console.log('[platform]          lit        http://localhost:6007/');
 if (wants('dashboard')) console.log('[platform]          themes     http://localhost:3000/studio/themes  (every tenant, light and dark)');
 if (wants('dashboard') && (wants('lab') || wants('storybook'))) console.log('[platform]          catalogue  tenants published in the Studio show in the lab and Storybook after a browser refresh');

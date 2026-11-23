@@ -6,9 +6,9 @@
  * the Studio changed (an override, merged over the seed by id). Onboarding a
  * tenant needs no deploy.
  *
- * System ids: a tenant's own (default) design system has the tenant's id. Seed
- * tenants render the built-in Default (`default`) until their first Studio
- * publish; from then on they render their own id (`acme`), which never changes
+ * System ids: a tenant's own (default) design system has the tenant's id. A
+ * tenant renders the built-in Default (`default`) until its first Studio
+ * publish; from then on it renders its own id (`acme`), which never changes
  * again, so an embed snippet (`data-system`) stays valid. A tenant may have more
  * systems, named `<tenant>--<variant>`: `systems` lists them all, default first.
  * A system id belongs to one tenant (the built-in `default` is shared by all).
@@ -40,12 +40,12 @@ export type TenantRecord = Pick<Tenant, 'id'> & Partial<Omit<Tenant, 'id'>>;
 
 export const DEFAULT_TENANT: Tenant = { id: 'platform', host: 'localhost', systemId: 'default', systems: ['default'], name: 'Platform' };
 
-/** The tenants that ship with the platform (the registry's seed). */
-export const seedTenants: readonly Tenant[] = [
-  DEFAULT_TENANT,
-  { id: 'acme', host: 'acme.localhost', systemId: 'default', systems: ['default'], name: 'Acme Corp' },
-  { id: 'globex', host: 'globex.localhost', systemId: 'default', systems: ['default'], name: 'Globex' },
-];
+/**
+ * The tenants that ship with the platform (the registry's seed): only Platform, which renders the built-in
+ * Default. Every other tenant is Studio data (`pnpm dashboard` onboards GitHub and Google into the dev store,
+ * see scripts/onboard-samples.ts).
+ */
+export const seedTenants: readonly Tenant[] = [DEFAULT_TENANT];
 
 /** Host name without port, lowercase (`Acme.LocalHost:3000` → `acme.localhost`). */
 export function normalizeHost(host: string | null | undefined): string {

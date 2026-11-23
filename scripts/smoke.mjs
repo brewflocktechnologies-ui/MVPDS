@@ -64,10 +64,10 @@ await check('dashboard', 'platform host renders the default system on first pain
   return 'data-ds-system="default" + tokens.css link';
 });
 
-await check('dashboard', 'tenant comes from Host (acme.localhost), not spoofable headers (acme renders default until it publishes its own)', async () => {
-  const r = await http(`${DASH}/`, { host: 'acme.localhost:3000', headers: { 'x-ds-system': 'globex', 'x-forwarded-host': 'globex.localhost:3000' } });
+await check('dashboard', 'tenant comes from Host (github.localhost), not spoofable headers (github renders its own system once onboarded, else default)', async () => {
+  const r = await http(`${DASH}/`, { host: 'github.localhost:3000', headers: { 'x-ds-system': 'google', 'x-forwarded-host': 'google.localhost:3000' } });
   const id = r.text.match(/data-ds-system="([^"]+)"/)?.[1];
-  expect(r.status === 200 && id === 'default' || id === 'acme', `rendered ${id ?? 'nothing'}`);
+  expect(r.status === 200 && (id === 'default' || id === 'github'), `rendered ${id ?? 'nothing'}`);
   return `data-ds-system="${id}"`;
 });
 
@@ -104,7 +104,7 @@ await check('dashboard', 'token API requires a tenant secret', async () => {
   const r = await http(`${DASH}/api/embed/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ tenant: 'acme', sub: 'u1', origin: 'http://localhost:5174' }),
+    body: JSON.stringify({ tenant: 'github', sub: 'u1', origin: 'http://localhost:5174' }),
   });
   expect(r.status === 401, `status ${r.status}`);
   return '401 without secret';

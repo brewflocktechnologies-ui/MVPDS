@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createTenantRegistry, findTenantByHost, mergeTenants, seedTenants, tenantForHost, tenantProblems, type Tenant } from '../src/tenants';
+import { createTenantRegistry, findTenantByHost, mergeTenants, seedTenants as appSeed, tenantForHost, tenantProblems, type Tenant } from '../src/tenants';
+import { seedTenants } from './helpers';
 
 const initech: Tenant = { id: 'initech', host: 'initech.localhost', systemId: 'initech', systems: ['initech'], name: 'Initech' };
 
 describe('tenant registry', () => {
+  it('the app seeds only Platform, which renders the built-in Default; every other tenant is Studio data', () => {
+    expect(appSeed).toEqual([{ id: 'platform', host: 'localhost', systemId: 'default', systems: ['default'], name: 'Platform' }]);
+  });
+
   it('a seed tenant’s record holds only its overrides; stored tenants are added', () => {
     const merged = mergeTenants(seedTenants, [{ id: 'acme', systemId: 'acme' }, initech]);
     expect(merged.map((t) => t.id)).toEqual(['platform', 'acme', 'globex', 'initech']);

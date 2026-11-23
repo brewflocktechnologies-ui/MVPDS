@@ -9,7 +9,7 @@ import { FsFontStore } from '../src/server/studio/fonts';
 import { FsStudioRepository } from '../src/server/studio/fs-repository';
 import type { StudioRepository } from '../src/server/studio/repository';
 import { createStudio } from '../src/server/studio/studio';
-import { createTenantRegistry, seedTenants, type Tenant } from '../src/tenants';
+import { createTenantRegistry, DEFAULT_TENANT, type Tenant } from '../src/tenants';
 
 export { presets };
 
@@ -42,6 +42,15 @@ export function woff2Bytes(size = 64, seed = 0): Uint8Array<ArrayBuffer> {
 }
 
 export const initech: Tenant = { id: 'initech', host: 'initech.localhost', systemId: 'default', systems: ['default'], name: 'Initech' };
+
+/**
+ * Sample tenants that tests use as the registry's seed (the app itself seeds only Platform; the e2e suite
+ * registers the same two through scripts/register-e2e-tenants.ts). Kept as fixtures so the seed-override
+ * and several-systems rules stay covered.
+ */
+export const acme: Tenant = { id: 'acme', host: 'acme.localhost', systemId: 'default', systems: ['default'], name: 'Acme Corp' };
+export const globex: Tenant = { id: 'globex', host: 'globex.localhost', systemId: 'default', systems: ['default'], name: 'Globex' };
+export const seedTenants: readonly Tenant[] = [DEFAULT_TENANT, acme, globex];
 
 export function tempStudio({ wrapRepository = (r: StudioRepository) => r, dir = mkdtempSync(join(tmpdir(), 'ds-studio-')) } = {}) {
   const store = new FsDesignSystemStore(join(dir, 'ds'));

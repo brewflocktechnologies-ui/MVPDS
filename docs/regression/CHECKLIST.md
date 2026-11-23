@@ -75,7 +75,7 @@ Rules:
 |---|---|---|---|
 | 4.1 | Start everything in the right order | `pnpm platform` (keep running; in the background for agents) | Prints `ready` for lab, dashboard, fixture, storybook. |
 | 4.2 | HTTP smoke | `pnpm smoke` (export `DS_CATALOG_TOKEN`, the one `pnpm platform` was started with, to also check the catalogue in the lab and both Storybooks) | `smoke: 11/11 passed` (`14/14` with the token). |
-| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Default + Dark and in a published tenant (Tenant picker; the Theme selector appears only for a tenant with two systems); dashboard `http://acme.localhost:3000/`; `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` and `:6007` (the toolbar **Tenant** menu lists the Studio tenants after a refresh); the lab **Tenant** picker; `http://localhost:3000/studio/themes` | Each renders with its design system; no console errors. |
+| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Default + Dark and in a published tenant (Tenant picker; the Theme selector appears only for a tenant with two systems); dashboard `http://github.localhost:3000/` (onboarded GitHub, its own brand); `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` and `:6007` (the toolbar **Tenant** menu lists the Studio tenants after a refresh); the lab **Tenant** picker; `http://localhost:3000/studio/themes` | Each renders with its design system; no console errors. |
 | 4.4 | Stop everything | `pnpm clean:slate` | Ends with `[clean-slate] clean`, ports free. |
 
 ## Phase 5: Report

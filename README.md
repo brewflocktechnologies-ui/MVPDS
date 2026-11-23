@@ -24,7 +24,7 @@ pnpm platform             # everything, in the right order: lab :5173, dashboard
 pnpm smoke                # with the platform running: live HTTP checks
 pnpm clean:slate          # stop every platform server started from this repo
 pnpm dev                  # lab on http://localhost:5173
-pnpm dashboard            # dashboard + Studio on http://localhost:3000 (acme.localhost:3000, globex.localhost:3000: sample tenants on Default until they publish)
+pnpm dashboard            # dashboard + Studio on http://localhost:3000 (github.localhost:3000 and google.localhost:3000: the onboarded GitHub and Google sample tenants)
 pnpm embed:fixture        # embed host pages on http://localhost:5174/clean.html, /hostile.html, /fonts.html, /strict-csp.html
 pnpm storybook            # React Storybook on :6006 and, separately, the Lit Storybook on :6007 (pnpm storybook:react / storybook:lit run one)
 pnpm playwright           # lab e2e (theming + AT-13 parity) + screenshots → apps/lab/screenshots/
@@ -83,7 +83,7 @@ All packages are private. `@ds/react` and `@ds/lit` are publish-ready (`pnpm pac
 ## Design systems, tenants and modes
 
 - **Default** is the only built-in design system, compiled by `pnpm tokens` from `packages/tokens/sources/default`. There are no vendor presets and no fixture tenants. GitHub and Google were onboarded as Studio data with no new adapter; the Material 3 export was converted once to canonical files by `scripts/onboard/m3-to-canonical.mjs`.
-- **Tenant systems** come from `@ds/token-compiler`, through the Studio. Every tenant (including the sample tenants `acme` and `globex`) is Studio data that `extends: 'default'`; they render Default until they publish, then their own system (id equal to the tenant id, kept forever). Missing values are generated (a whole system from a seed, dark from light or light from dark) or taken from Default. Precedence is authored > generated > base > derived. The compiler reserves only the built-in id (`default`).
+- **Tenant systems** come from `@ds/token-compiler`, through the Studio. Every tenant (including the sample tenants `github` and `google`, which `pnpm dashboard` onboards from `docs/onboarding`) is Studio data that `extends: 'default'`; a tenant renders Default until it publishes, then its own system (id equal to the tenant id, kept forever). Missing values are generated (a whole system from a seed, dark from light or light from dark) or taken from Default. Precedence is authored > generated > base > derived. The compiler reserves only the built-in id (`default`).
 - **Variants.** A tenant adds more design systems in its Studio (**New design system**), each named `<tenant>--<variant>` (`variantSystemId` and `tenantOfSystemId` in `@ds/tokens`) with its own draft and versions. A **Theme** selector appears only when a tenant has more than one system: the lab header and Settings (`theme-option-<id>`), the Storybook toolbar **Theme** menu, and the dashboard Settings (`system-option-<id>`, stored in a `ds-system` cookie that can only pick the tenant's own systems). The embed's `data-system` accepts any system of the tenant.
 - **Runtime selection** is one attribute pair on `<html>` (or any element): `data-ds-system` + `data-ds-mode`. Mode is `light`, `dark` or `system` (tracks `prefers-color-scheme` live).
 - **No flash:** the lab inlines `colorModeInitScript()` in `<head>`. The dashboard renders the attributes and the `tokens.css` link on the server, plus a tiny inline script for `system` mode, and keeps the mode in a `ds-mode` cookie.
