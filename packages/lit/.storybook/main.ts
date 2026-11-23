@@ -1,8 +1,8 @@
 import type { StorybookConfig } from '@storybook/web-components-vite';
 
 /**
- * The @ds/lit web-components Storybook (port 6007), composed into the React
- * Storybook (apps/storybook) through `refs`. Docs come from the Custom
+ * The @ds/lit web-components Storybook (port 6007). It stands alone, separate
+ * from the React Storybook (apps/storybook). Docs come from the Custom
  * Elements Manifest, so `cem analyze` runs before dev and build.
  */
 const config: StorybookConfig = {

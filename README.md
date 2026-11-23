@@ -6,7 +6,7 @@ Two component runtimes render them, held to one contract by a parity matrix:
 - **React** (shadcn on Base UI, Tailwind 4) for the Next dashboard and product teams, also available as a private shadcn registry;
 - **Lit** web components for a chat embed that survives hostile host pages.
 
-The dashboard is also the platform: tenants onboard their design system in the **Design System Studio** (templates, a seed wizard, DTCG and shadcn import, mapping, contrast fixes, publish, rollback, fonts), and embed the chat on their own sites with origin-bound, short-lived tokens.
+The dashboard is also the platform: tenants onboard their design system in the **Design System Studio** (templates, a seed wizard, DTCG and shadcn import, mapping, contrast fixes, publish, rollback, fonts), and embed the chat on their own sites with origin-bound, short-lived tokens. Published tenants reach the lab, both Storybooks and an admin gallery through the **platform catalogue**.
 
 Spec: [BUILD-MVP.md](BUILD-MVP.md), [ARCHITECTURE.md](ARCHITECTURE.md), [ACCEPTANCE-TESTS.md](ACCEPTANCE-TESTS.md). Plan and decisions: [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries.md) (all phases implemented), [DECISIONS.md](DECISIONS.md), [ROADMAP.md](ROADMAP.md) (deferred items).
 
@@ -20,13 +20,13 @@ pnpm playwright:install                                             # once: Chro
 pnpm --filter embed-fixture exec playwright install firefox webkit   # once: for the embed e2e
 pnpm test                 # unit, browser, contract and conformance tests + embed size-limit (counts: docs/regression/CHECKLIST.md)
                           # full regression (clean slate → e2e → smoke): docs/regression/CHECKLIST.md, or ask Claude Code to "run regression"
-pnpm platform             # everything, in the right order: lab :5173, dashboard :3000, embed fixture :5174, Storybook :6006
+pnpm platform             # everything, in the right order: lab :5173, dashboard :3000, embed fixture :5174, Storybook :6006 (+ :6007 Lit); gives them one catalogue token, so published tenants appear after a refresh
 pnpm smoke                # with the platform running: live HTTP checks
 pnpm clean:slate          # stop every platform server started from this repo
 pnpm dev                  # lab on http://localhost:5173
 pnpm dashboard            # dashboard + Studio on http://localhost:3000 (acme.localhost:3000, globex.localhost:3000: sample tenants on Default until they publish)
 pnpm embed:fixture        # embed host pages on http://localhost:5174/clean.html, /hostile.html, /fonts.html, /strict-csp.html
-pnpm storybook            # React Storybook on :6006, composing the Lit Storybook on :6007
+pnpm storybook            # React Storybook on :6006 and, separately, the Lit Storybook on :6007 (pnpm storybook:react / storybook:lit run one)
 pnpm playwright           # lab e2e (theming + AT-13 parity) + screenshots → apps/lab/screenshots/
 pnpm dashboard:e2e        # dashboard e2e (production build on port 3100)
 pnpm embed:e2e            # embed e2e in Chromium, Firefox and WebKit
@@ -48,20 +48,23 @@ Step-by-step local run, human verification and the production checklist: [localr
 | Lit runtime | `packages/lit` | `ds-button`, `ds-input`, `ds-card` and chat components; native scoped registries, with random per-page tag aliases where they are missing |
 | Embed | `packages/embed` | ~1 kB classic loader, shadow-DOM launcher, iframe conversation panel on our origin, typed postMessage protocol, panel session, Node serving helpers |
 | Embed auth | `packages/embed-auth` | Server only: tenant secrets (hashed), Ed25519 JWTs bound to an allow-listed origin, JWKS and rotation, single-use session exchange, rate limits |
+| Platform catalogue | `packages/platform-client` | Node-side client of the dashboard's tenant catalogue (`GET /api/design-systems`), validation, and a Vite plugin (`virtual:ds-platform-catalog`) for the lab and both Storybooks |
 | Conformance | `packages/conformance` | Registry-driven architecture, Tailwind and Lit rules and the component contract, per runtime library |
-| Apps | `apps/lab`, `apps/dashboard`, `apps/embed-fixture`, `apps/storybook` | Internal lab with the AT-13 parity page; Next 16 tenant dashboard, Studio and embed platform; hostile, clean, font and strict-CSP embed host pages; Storybook |
+| Onboarding | `docs/onboarding`, `scripts/onboard` | The tenant golden flow, worked examples for GitHub (Primer) and Google (Material 3), the progress registry, and the one-off Material 3 converter |
+| Apps | `apps/lab`, `apps/dashboard`, `apps/embed-fixture`, `apps/storybook` | Internal lab with the AT-13 parity page and the tenant picker; Next 16 tenant dashboard, Studio, embed platform and tenant catalogue; hostile, clean, font and strict-CSP embed host pages; Storybook |
 
 ## Packages
 
 | Package | Entry points |
 |---|---|
-| `@ds/tokens` | `.`, `/canonical`, `/catalog`, `/adapters`, `/compile`, `/store`, `/sources/*`, `/systems.json`, `/css/*` (e.g. `all.css`), `/ds/*` |
+| `@ds/tokens` | `.`, `/ids`, `/canonical`, `/catalog`, `/adapters`, `/compile`, `/store`, `/sources/*`, `/systems.json`, `/css/*` (e.g. `all.css`), `/ds/*` |
 | `@ds/token-compiler` | `.`: `compileDesignSystem`, `publish`, `compileBuiltIn`, `importSource` and the importers, `contrastGate`, `planFixes` |
 | `@ds/engine` | `.`, `/react`, `/next`, `/embed`, `/init-script` |
 | `@ds/react` | `.`, `/styles.css`, `/bridge.css`, `/lib/*`, `/components/ui/*`; publishes `dist/` via `publishConfig` |
 | `@ds/lit` | `.`, `/define`, `/custom-elements.json`; publishes `dist/` via `publishConfig` |
 | `@ds/embed` | `/protocol`, `/origin`, `/session`, `/server` (Node: canonical-path resolver, `panelCsp`, cache headers); the build emits `dist/embed/v1/{loader.js,panel.html,assets/*}` |
 | `@ds/embed-auth` | `.`: `createEmbedAuthApi`, `mintEmbedToken`, `verifyEmbedToken`, `createEmbedKeySet`, `generateEmbedSigningKey`, `generateTenantSecret`, `hashTenantSecret`, `forwardedForAddress`, in-memory registry, replay guard, session store and rate limiter |
+| `@ds/platform-client` | `.` (Node: `platformCatalog()`, config, fetch and validation), `/vite` (Vite plugin), `/browser` (CSS, fonts and the picker helpers for the browser), `/virtual` (types for the virtual module) |
 | `@ds/conformance` | `.`, `/contract`, `/libraries` |
 
 All packages are private. `@ds/react` and `@ds/lit` are publish-ready (`pnpm pack:check`).
@@ -71,10 +74,15 @@ All packages are private. `@ds/react` and `@ds/lit` are publish-ready (`pnpm pac
 - [docs/integration/embed-csp.md](docs/integration/embed-csp.md): the host Content Security Policy for the chat embed, including fonts, and what our origin sends.
 - [docs/integration/shadcn-registry.md](docs/integration/shadcn-registry.md): the private shadcn registry for `@ds/react`.
 - [docs/integration/versioning.md](docs/integration/versioning.md): versioning of the libraries, the embed, the protocol, the canonical contract and design systems.
+- [docs/integration/platform-catalog.md](docs/integration/platform-catalog.md): how published tenants reach the lab, both Storybooks and the admin gallery, and the catalogue's configuration and security.
+
+## Onboarding a tenant
+
+[docs/onboarding/GOLDEN-FLOW.md](docs/onboarding/GOLDEN-FLOW.md) is the repeatable path from a tenant's token export to a live, embeddable design system. It changes no platform code. GitHub (Primer) ([docs/onboarding/github](docs/onboarding/github/README.md)) and Google (Material 3) ([docs/onboarding/google](docs/onboarding/google/README.md)) are the worked examples; progress is logged in [docs/onboarding/progress](docs/onboarding/progress/README.md).
 
 ## Design systems, tenants and modes
 
-- **Default** is the only built-in design system, compiled by `pnpm tokens` from `packages/tokens/sources/default`. There are no vendor presets and no fixture tenants.
+- **Default** is the only built-in design system, compiled by `pnpm tokens` from `packages/tokens/sources/default`. There are no vendor presets and no fixture tenants. GitHub and Google were onboarded as Studio data with no new adapter; the Material 3 export was converted once to canonical files by `scripts/onboard/m3-to-canonical.mjs`.
 - **Tenant systems** come from `@ds/token-compiler`, through the Studio. Every tenant (including the sample tenants `acme` and `globex`) is Studio data that `extends: 'default'`; they render Default until they publish, then their own system (id equal to the tenant id, kept forever). Missing values are generated (a whole system from a seed, dark from light or light from dark) or taken from Default. Precedence is authored > generated > base > derived. The compiler reserves only the built-in id (`default`).
 - **Variants.** A tenant adds more design systems in its Studio (**New design system**), each named `<tenant>--<variant>` (`variantSystemId` and `tenantOfSystemId` in `@ds/tokens`) with its own draft and versions. A **Theme** selector appears only when a tenant has more than one system: the lab header and Settings (`theme-option-<id>`), the Storybook toolbar **Theme** menu, and the dashboard Settings (`system-option-<id>`, stored in a `ds-system` cookie that can only pick the tenant's own systems). The embed's `data-system` accepts any system of the tenant.
 - **Runtime selection** is one attribute pair on `<html>` (or any element): `data-ds-system` + `data-ds-mode`. Mode is `light`, `dark` or `system` (tracks `prefers-color-scheme` live).

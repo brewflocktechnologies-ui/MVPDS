@@ -71,13 +71,20 @@ pnpm registry
 
 ## Storybook (§9): `pnpm storybook`
 
-1. React on http://localhost:6006: the toolbar (**Tenant**, **Theme** (only non-default systems of tenants), **Mode**) restyles the stories, and the **Web components (@ds/lit)** section is composed in.
+1. React on http://localhost:6006: the toolbar (**Tenant**, **Theme** (only non-default systems of tenants), **Mode**) restyles the stories. It shows only the React stories: the Lit components have their own Storybook.
 2. Lit on http://localhost:6007: the same toolbar, and autodocs from `custom-elements.json`.
 
 ## shadcn registry (§10) and token compiler (§13)
 
 1. `pnpm registry`, serve `packages/react/public`, and `npx shadcn@4.23.0 add @ds/button` in a scratch app installs `@ds/base` and the button.
 2. The token-compiler snippet prints `passed: true errors: 0`.
+
+## Platform catalogue and tenant onboarding (§14): `pnpm platform`
+
+1. Publish a tenant in the Studio, refresh the lab (`:5173`), Storybook (`:6006`) and `/studio/themes`: the tenant appears in each, in light and dark.
+2. A tenant with one system shows no Theme picker. A tenant with a variant shows one, with its systems.
+3. `/api/design-systems` answers 404 without a token and never with CORS headers.
+4. A tenant onboarded from an export follows the [golden flow](docs/onboarding/GOLDEN-FLOW.md) and its sign-off table, and no platform code changed.
 
 ## Production (§11)
 

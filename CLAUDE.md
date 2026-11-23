@@ -18,14 +18,16 @@ pnpm smoke               # 11 HTTP checks against a running `pnpm platform` (14 
 pnpm dev                 # tokens, then the lab (Vite) on :5173 (apps/lab)
 pnpm dashboard           # tokens + embed build + Lit pre-bundle + seeded .data/ store, then next dev on 127.0.0.1:3000
 pnpm embed:fixture       # tokens + embed build, then host pages on :5174 and "our origin" on :5175
-pnpm storybook           # tokens, then React Storybook :6006 and Lit Storybook :6007 (composed via refs)
+pnpm storybook           # tokens, then React Storybook :6006 and Lit Storybook :6007 (two separate Storybooks)
+pnpm storybook:react     # tokens, then only the React Storybook :6006
+pnpm storybook:lit       # tokens, then only the Lit Storybook :6007
 pnpm test                # turbo: builds, every Vitest suite; @ds/embed also runs size-limit
 pnpm typecheck           # turbo: tsc everywhere; runs every `build` first, incl. `next build`
 pnpm tokens              # regenerate packages/tokens/dist (after any token source edit)
 pnpm playwright          # lab e2e (theming + AT-13 parity); rewrites apps/lab/screenshots/*.png
 pnpm dashboard:e2e       # embed build + dashboard e2e (next build + next start on 127.0.0.1:3100)
 pnpm embed:e2e           # embed build + fixture e2e in Chromium, Firefox, WebKit
-pnpm storybook:build     # composed static Storybook (React + lit/)
+pnpm storybook:build     # both static Storybooks: apps/storybook/storybook-static and packages/lit/storybook-static
 pnpm registry            # shadcn registry → packages/react/public/r (gitignored)
 pnpm pack:check          # pack @ds/lit and @ds/react, install in a scratch app, import and type-check
 pnpm studio:recompile    # recompile every Studio tenant after a canonical minor
@@ -79,7 +81,8 @@ apps/dashboard           Next 16: tenant from Host, SSR first paint, /ds CDN, /f
                          (/embed/v1/*, /api/embed/{token,session}, /.well-known/embed-jwks.json), the tenant catalogue
                          (/api/design-systems) and the admin themes gallery (/studio/themes)
 apps/embed-fixture       hostile/clean/fonts/strict-CSP host pages (:5174, host backend) + our origin (:5175)
-apps/storybook           React Storybook; composes packages/lit's Storybook via refs; toolbar Tenant (catalogue), Theme (non-default systems of tenants) and Mode menus
+apps/storybook           React Storybook (:6006, stands alone; the Lit one is packages/lit/.storybook on :6007); toolbar Tenant (catalogue), Theme (non-default systems of tenants) and Mode menus
+docs/onboarding          tenant golden flow (GOLDEN-FLOW.md), worked examples github/ (Primer) and google/ (Material 3), progress registry; scripts/onboard/m3-to-canonical.mjs converts a Material Theme Builder export (no adapter, no deploy)
 ```
 
 - **Canonical contract**: `packages/tokens/src/canonical.ts` (`canonicalVersion` 1.1.0, 79 tokens). Name → CSS var: dots to dashes with a `ds` prefix (`cssVarName`). Every token is derivable (`derive.ts`) or a root token; tokens added after 1.0.0 must be derivable. A root token needs a value in the Default source.

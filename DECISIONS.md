@@ -291,3 +291,13 @@ Decisions taken while building real embed auth (3b), the Studio (4), distributio
 - Vendor themes arrive as tenant imports (DTCG, shadcn CSS, seed), not as repo sources. A future vendor source can still be added through `themeSources` and an adapter.
 - Old ADRs and proposal 001 stay as history; the entries directly contradicted carry a "superseded" note.
 - The "variants" item is gone from the deferred list in `ROADMAP.md`.
+
+## ADR: Separate React and Lit Storybooks
+
+**Date:** 2026-11-23. **Status:** accepted and implemented.
+
+**Context.** The React Storybook (`apps/storybook`, :6006) embedded the Lit Storybook (`packages/lit`, :6007) through `refs` and, for static builds, copied the Lit build into its own `lit/` folder. In dev it had to wait up to 60 s for :6007 at startup, and its Tenant, Theme and Mode toolbar drove only the React stories, so the Lit stories needed the toolbar on :6007 anyway.
+
+**Decision.** The two Storybooks are independent. The `refs` link, the startup wait and `DS_LIT_STORYBOOK_URL` are removed. `pnpm storybook` still starts both; `pnpm storybook:react` and `pnpm storybook:lit` start one. `pnpm storybook:build` builds both into `apps/storybook/storybook-static` and `packages/lit/storybook-static`.
+
+**Consequences.** Each can be built and deployed alone, and there is no startup race between them. There is no single combined sidebar: React stories are on :6006 and Lit stories on :6007. Both still read the tenant catalogue on their own.

@@ -18,8 +18,9 @@ Test counts are kept in one place: the baselines in [docs/regression/CHECKLIST.m
 | 15 | **Implemented with real auth** | `apps/embed-fixture/e2e/embed.spec.ts` ("AT-15: iframe panel", "AT-15: embed auth (origin-bound JWT)"); `apps/dashboard/e2e/embed.spec.ts` (against the dashboard platform); `packages/embed-auth/test/*.test.ts`; `packages/embed/test/{protocol,origin,session,server}.test.ts` |
 | 16 | **Implemented** | `apps/dashboard/e2e/dashboard.spec.ts` |
 | 17 | **Implemented** | `packages/token-compiler/test/*.test.ts`; `packages/tokens/test/pipeline.test.ts` |
-| 18 | **Implemented** | `apps/dashboard/e2e/studio.spec.ts`, `apps/dashboard/e2e/systems.spec.ts` (variants); `apps/dashboard/test/{studio,actions,fs-repository,versions,fonts,recompile,tenants}.test.ts` |
+| 18 | **Implemented** | `apps/dashboard/e2e/studio.spec.ts`, `apps/dashboard/e2e/systems.spec.ts` (variants); `apps/dashboard/e2e/github-onboarding.spec.ts` and `google-onboarding.spec.ts` (the golden flow for the two worked examples, see [docs/onboarding](docs/onboarding/GOLDEN-FLOW.md)); `apps/dashboard/test/{studio,actions,fs-repository,versions,fonts,recompile,tenants}.test.ts` |
 | 19 | **Implemented** | `apps/dashboard/e2e/startup.spec.ts`; `apps/dashboard/test/config.test.ts` |
+| Catalogue (after 19, not numbered) | **Implemented** | `apps/dashboard/e2e/catalog-and-themes.spec.ts` (`GET /api/design-systems` auth and shape, `/studio/themes`); `apps/lab/e2e/platform-tenants.spec.ts` (stub platform, tenant-scoped labs, Theme selector); `packages/platform-client/test/*.test.ts` (validation, Vite plugin, browser helpers); see [docs/integration/platform-catalog.md](docs/integration/platform-catalog.md) |
 
 ## Components (`packages/conformance`, registry-driven)
 

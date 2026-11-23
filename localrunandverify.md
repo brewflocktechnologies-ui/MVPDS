@@ -167,7 +167,7 @@ Builds and packs `@ds/lit` and `@ds/react` (`pnpm pack` applies `publishConfig`,
 pnpm storybook:build
 ```
 
-Builds the React Storybook into `apps/storybook/storybook-static/` and the Lit Storybook into its `lit/` folder, composed through `refs` (output gitignored).
+Builds the React Storybook into `apps/storybook/storybook-static/` and the Lit Storybook into `packages/lit/storybook-static/`, as two separate Storybooks (output gitignored).
 
 ```powershell
 pnpm registry
@@ -376,14 +376,14 @@ Without native scoped registries (WebKit today), internal tags are defined globa
 pnpm storybook
 ```
 
-Runs two Storybook 10 dev servers in parallel: the React Storybook (`apps/storybook`, stories from `packages/react`) on **http://localhost:6006**, and the Lit web-components Storybook (`packages/lit`, CEM autodocs) on **http://localhost:6007**. The React one composes the Lit one through `refs`. It waits up to 60 s at startup for 6007 to answer.
+Runs two Storybook 10 dev servers in parallel: the React Storybook (`apps/storybook`, stories from `packages/react`) on **http://localhost:6006**, and the Lit web-components Storybook (`packages/lit`, CEM autodocs) on **http://localhost:6007**. They are two separate Storybooks: `pnpm storybook:react` and `pnpm storybook:lit` start either one alone.
 
 ### Human verification: Storybook
 
 1. On http://localhost:6006, use the toolbar's Tenant and Mode menus on any Button, Input or Card story. The **Tenant** menu lists Platform plus the Studio tenants (after a browser refresh; needs `pnpm platform`). The **Theme** menu lists the non-default systems of tenants ("Acme Corp - Dark brand") and is empty when no tenant has a variant. The component restyles without a reload.
 2. Open **Showcase → Tenants side by side** (one column per tenant: Platform plus the catalogue tenants) and the **Light and dark** story (every system in both modes).
-3. **Composition.** The sidebar has a second section, **Web components (@ds/lit)**, with the Lit primitives and chat components. Its stories render from 6007.
-4. **Lit directly.** Open http://localhost:6007. It has the same Tenant, Theme and Mode toolbar. Use it on the `ds-button`, `ds-input`, `ds-card` and chat stories, and check the autodocs pages (attributes, events, slots and parts from `custom-elements.json`). In the composed view on 6006, use the Lit Storybook's own toolbar on 6007 to switch the Lit stories (see the limitation in [ROADMAP.md](ROADMAP.md)).
+3. **React only.** The sidebar on 6006 holds only the React stories (Button, Input, Card, Showcase). There is no Lit section.
+4. **Lit.** Open http://localhost:6007. It has the same Tenant, Theme and Mode toolbar. Use it on the `ds-button`, `ds-input`, `ds-card` and chat stories, and check the autodocs pages (attributes, events, slots and parts from `custom-elements.json`).
 
 ## 10. Try the shadcn registry
 
@@ -444,7 +444,7 @@ Startup refuses to serve when:
   - dashboard dev: 3000 (fixed; `STUDIO_ADMIN_HOST` and the default `PLATFORM_ORIGIN` assume it);
   - dashboard e2e: `$env:DASHBOARD_E2E_PORT` (default 3100), `$env:DASHBOARD_E2E_HOST_PORT` (default the next port), and the startup test uses the e2e port + 2. The suite never reuses a server;
   - embed fixture: `$env:EMBED_HOST_PORT` and `$env:EMBED_CDN_PORT` (defaults 5174 and 5175, both strict), for example to run beside another checkout;
-  - Storybook: 6006 (React) and 6007 (Lit). `$env:DS_LIT_STORYBOOK_URL` composes another Lit Storybook deployment.
+  - Storybook: 6006 (React) and 6007 (Lit), two separate Storybooks.
 - **Lab screenshots changed.** `pnpm playwright` rewrites `apps/lab/screenshots/*.png`, and re-runs often differ only by anti-aliasing noise. Look at them, and revert with `git checkout -- apps/lab/screenshots` when nothing visible changed.
 - **`acme.localhost` does not load:** use a browser that resolves `*.localhost` to loopback (Chrome, Edge, Firefox). From scripts, send the host explicitly: `curl.exe -H "Host: acme.localhost:3000" http://127.0.0.1:3000/`.
 - **The dashboard always shows Platform:** the tenant comes from `Host` only. Headers such as `X-Forwarded-Host` are ignored by design.
@@ -473,3 +473,16 @@ passed: true errors: 0 provenance: { authored: 0, generated: 54, base: 25, deriv
 ```
 
 With `id: 'default'`, the report's `errors` say the id is reserved (only the built-in id is). An id with `--` such as `acme--x` is accepted by the compiler; the Studio is what checks that it is a variant of the tenant that publishes it. Seeds take `primary` (any CSS colour), optional `secondary`, `neutral` and `fontFamily`, `corner` (`sharp`, `rounded`, `pill`) and `density` (`compact`, `comfortable`). `report.contrast`, `report.suggestions` and `report.fix` explain any gate failure. The tests are the best tour: `pnpm --filter @ds/token-compiler test`.
+
+## 14. Platform catalogue and tenant onboarding
+
+Needs `pnpm platform` running (it gives the dashboard, the lab and both Storybooks one catalogue token).
+
+1. Open `http://localhost:3000/studio` on a tenant host (for example `acme.localhost:3000`), publish the tenant's own system, then refresh `http://localhost:5173`. The tenant is in the **Tenant** picker after Platform, Acme Corp and Globex, with its own colours in light and dark.
+2. If the tenant has a second system (`<tenant>--<variant>`), a **Theme** picker appears in the lab header and in Settings. It is absent for a tenant with one system.
+3. Refresh `http://localhost:6006` (React) or `:6007` (Lit): the **Tenant** toolbar menu lists the same tenants, and the **Theme** menu lists the non-default systems.
+4. Open `http://localhost:3000/studio/themes` on the admin host (`localhost:3000`): every tenant is listed with its system, version and colours, and a light and dark preview opens on demand.
+5. Check the raw endpoint is closed to browsers: `http://localhost:3000/api/design-systems` returns 401 without a token when the dashboard has `DS_CATALOG_TOKEN` (404 when it has none), and no CORS headers are sent even with a valid one.
+6. Onboarding a new tenant changes no code. Follow the [golden flow](docs/onboarding/GOLDEN-FLOW.md); the GitHub and Google examples in [docs/onboarding](docs/onboarding) show the inputs, mappings and sign-off. Progress is logged in `docs/onboarding/progress/registry.jsonl` (view it with `npx serve docs/onboarding/progress`).
+
+Catalogue troubleshooting (messages in the lab and Storybook, what each one means): [docs/integration/platform-catalog.md](docs/integration/platform-catalog.md#troubleshooting).

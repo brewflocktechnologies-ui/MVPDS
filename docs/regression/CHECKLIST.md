@@ -54,7 +54,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 |---|---|---|---|
 | 2.1 | npm tarballs install, import and type-check | `pnpm pack:check` | Exit 0 (needs network). |
 | 2.2 | Private shadcn registry builds | `pnpm registry` | Exit 0, `packages/react/public/r/*.json` written. |
-| 2.3 | Composed Storybook builds | `pnpm storybook:build` | Exit 0; two `Output directory` lines. "use client" directive warnings are noise. |
+| 2.3 | Both Storybooks build (React and Lit, separate outputs) | `pnpm storybook:build` | Exit 0; two `Output directory` lines. "use client" directive warnings are noise. |
 
 ## Phase 3: End-to-end suites (parallel-safe: distinct ports; run after Phase 1)
 
