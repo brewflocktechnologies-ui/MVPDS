@@ -27,8 +27,8 @@ Baseline unit test counts (`pnpm test --force`):
 
 | Package | Tests | Covers |
 |---|---|---|
-| `@ds/tokens` | 41 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`), tenant over Default, WCAG for Default × mode |
-| `@ds/platform-client` | 101 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
+| `@ds/tokens` | 42 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`, `removeSystem`), tenant over Default, WCAG for Default × mode |
+| `@ds/platform-client` | 107 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
 | `@ds/token-compiler` | 138 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity |
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
@@ -36,9 +36,9 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
-| `dashboard` | 201 | Studio repository, actions, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
+| `dashboard` | 227 | Studio repository, actions, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
-| **Total** | **924** | |
+| **Total** | **957** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
@@ -61,7 +61,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 | # | Suite | Command | Ports | Baseline |
 |---|---|---|---|---|
 | 3.1 | Lab: theming + AT-13 parity matrix (Default, a published tenant and its variant × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs, Theme selector) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **70 passed** |
-| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub, Google and Microsoft onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery) | `pnpm dashboard:e2e` | 3100–3102 | **62 passed** |
+| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub, Google and Microsoft onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery), update and delete of a tenant and a design system | `pnpm dashboard:e2e` | 3100–3102 | **65 passed** |
 | 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
@@ -75,7 +75,7 @@ Rules:
 |---|---|---|---|
 | 4.1 | Start everything in the right order | `pnpm platform` (keep running; in the background for agents) | Prints `ready` for lab, dashboard, fixture, storybook. |
 | 4.2 | HTTP smoke | `pnpm smoke` (export `DS_CATALOG_TOKEN`, the one `pnpm platform` was started with, to also check the catalogue in the lab and both Storybooks) | `smoke: 11/11 passed` (`14/14` with the token). |
-| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Default + Dark and in a published tenant (Tenant picker; the Theme selector appears only for a tenant with two systems); dashboard `http://github.localhost:3000/` (onboarded GitHub, its own brand); `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` and `:6007` (the toolbar **Tenant** menu lists the Studio tenants after a refresh); the lab **Tenant** picker; `http://localhost:3000/studio/themes` | Each renders with its design system; no console errors. |
+| 4.3 | Visual spot checks (browser) | Lab `/` and `/parity` in Default + Dark and in a published tenant (Tenant picker; the Theme selector appears only for a tenant with two systems); dashboard `http://github.localhost:3000/` (run `pnpm --filter dashboard onboard:samples` first; GitHub, its own brand); `http://localhost:5174/hostile.html` (launcher looks like on `clean.html`, panel opens signed in); Storybook `:6006` and `:6007` (the toolbar **Tenant** menu lists the Studio tenants after a refresh); the lab **Tenant** picker; `http://localhost:3000/studio/themes` | Each renders with its design system; no console errors. |
 | 4.4 | Stop everything | `pnpm clean:slate` | Ends with `[clean-slate] clean`, ports free. |
 
 ## Phase 5: Report

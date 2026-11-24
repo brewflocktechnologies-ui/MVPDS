@@ -10,9 +10,13 @@ import {
   applyFixAction,
   createSystemAction,
   createTenantAction,
+  deleteSystemAction,
+  deleteTenantAction,
   publishAction,
+  renameSystemAction,
   rollbackAction,
   saveMappingAction,
+  updateTenantAction,
   uploadFontAction,
 } from './actions';
 import { SystemField } from './system-context';
@@ -37,6 +41,84 @@ export function TenantForm() {
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Add tenant
+        </Button>
+      </div>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+/** Edit a tenant's name and host (its id is fixed: design-system ids, embed snippets and secrets are bound to it). */
+export function UpdateTenantForm({ id, name, host }: { id: string; name: string; host: string }) {
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(updateTenantAction);
+  return (
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label={`Edit ${name}`} data-testid={`tenant-edit-${id}`}>
+      <input type="hidden" name="id" value={id} />
+      <div className="grid gap-m md:grid-cols-2">
+        <Input label="Name" name="name" required defaultValue={name} error={errors.name} />
+        <Input label="Host" name="host" required defaultValue={host} error={errors.host} />
+      </div>
+      <div>
+        <Button type="submit" variant="primary" disabled={pending}>
+          Save {name}
+        </Button>
+      </div>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+/** Deletes a tenant and everything it owns; the id must be typed back. */
+export function DeleteTenantForm({ id, name }: { id: string; name: string }) {
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(deleteTenantAction);
+  return (
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label={`Delete ${name}`} data-testid={`tenant-delete-${id}`}>
+      <input type="hidden" name="id" value={id} />
+      <p className="text-300 text-foreground-2">
+        Deletes {name} with all of its design systems, published versions, drafts, fonts, embed origins and secrets. This cannot be undone.
+      </p>
+      <Input label={`Type ${id} to confirm`} name="confirm" required autoComplete="off" error={errors.confirm} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          Delete {name}
+        </Button>
+      </div>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+/** Changes the label of the design system being edited. */
+export function RenameSystemForm({ label }: { label: string }) {
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(renameSystemAction);
+  return (
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Rename this design system" data-testid="system-rename-form">
+      <SystemField />
+      <Input label="Label" name="label" required defaultValue={label} hint="Shown to people. The id never changes." error={errors.label} data-testid="system-rename-label" />
+      <div>
+        <Button type="submit" disabled={pending} data-testid="system-rename-submit">
+          Rename
+        </Button>
+      </div>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+/** Deletes the design system being edited; its id must be typed back. The action redirects to the tenant's own Studio. */
+export function DeleteSystemForm({ systemId }: { systemId: string }) {
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(deleteSystemAction);
+  return (
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Delete this design system" data-testid="system-delete-form">
+      <SystemField />
+      <p className="text-300 text-foreground-2">
+        Deletes {systemId} with its published versions, draft and fonts. Visitors who chose it get the tenant&apos;s default design system, and an embed using it as
+        data-system stops working. This cannot be undone.
+      </p>
+      <Input label={`Type ${systemId} to confirm`} name="confirm" required autoComplete="off" error={errors.confirm} data-testid="system-delete-confirm" />
+      <div>
+        <Button type="submit" disabled={pending} data-testid="system-delete-submit">
+          Delete design system
         </Button>
       </div>
       <FormStatus state={state} />

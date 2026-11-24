@@ -4,6 +4,8 @@
  *   <root>/drafts/<system>.json              StudioDraft      (mutable; a tenant's default system id is the tenant id)
  *   <root>/versions/<system>/<version>.json  VersionRecord    (immutable)
  *   <root>/embed/<tenant>.json               EmbedSettings    (mutable, written under a lock; per tenant)
+ * Deleting a system or tenant removes its draft, version records and embed settings (versions are
+ * immutable only while the system exists).
  *   <root>/locks/<name>.lock                 exclusive locks  (`wx`, removed on release)
  * Ids and versions are checked with the store's rules before any path is built.
  * Files are written to a temporary sibling and renamed into place, so a crash
@@ -15,7 +17,7 @@
  * holds the `registry` lock.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assertValidSystemId, assertValidVersion } from '@ds/tokens';
@@ -119,6 +121,46 @@ export class FsStudioRepository implements StudioRepository {
       if (problems.length) throw new Error(`Invalid tenant record: ${problems.join(' ')}`);
       await writeJson(this.#tenantsFile, { tenants: [...others, record] });
     });
+  }
+
+  async deleteTenant(tenantId: string): Promise<void> {
+    assertValidSystemId(tenantId);
+    await this.#locked('registry', async () => {
+      const tenants = await this.listTenants();
+      if (!tenants.some((t) => t.id === tenantId)) return;
+      await writeJson(this.#tenantsFile, { tenants: tenants.filter((t) => t.id !== tenantId) });
+    });
+  }
+
+  async unregisterSystem(tenantId: string, systemId: string): Promise<void> {
+    assertValidSystemId(tenantId);
+    assertValidSystemId(systemId);
+    await this.#locked('registry', async () => {
+      const tenants = await this.listTenants();
+      const existing = tenants.find((t) => t.id === tenantId);
+      if (!existing?.systems?.includes(systemId)) return;
+      const next: TenantRecord = { ...existing, systems: existing.systems.filter((s) => s !== systemId) };
+      await writeJson(this.#tenantsFile, { tenants: tenants.map((t) => (t === existing ? next : t)) });
+    });
+  }
+
+  async listSystemIds(tenantId: string): Promise<string[]> {
+    assertValidSystemId(tenantId);
+    const names = new Set<string>();
+    for (const name of await readdir(join(this.root, 'drafts')).catch(() => [] as string[])) {
+      if (name.endsWith('.json')) names.add(name.slice(0, -'.json'.length));
+    }
+    for (const name of await readdir(join(this.root, 'versions')).catch(() => [] as string[])) names.add(name);
+    return [...names].filter((id) => id === tenantId || id.startsWith(`${tenantId}--`)).sort();
+  }
+
+  async deleteSystemRecords(systemId: string): Promise<void> {
+    await rm(this.#draftFile(systemId), { force: true });
+    await rm(join(this.root, 'versions', systemId), { recursive: true, force: true });
+  }
+
+  async deleteEmbedSettings(tenantId: string): Promise<void> {
+    await this.#locked(`embed-${tenantId}`, () => rm(this.#embedFile(tenantId), { force: true }));
   }
 
   async getDraft(systemId: string) {

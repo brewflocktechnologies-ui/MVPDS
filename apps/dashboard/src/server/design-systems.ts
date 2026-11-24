@@ -1,5 +1,5 @@
 import 'server-only';
-import { DEFAULT_TENANT } from '../tenants';
+import { DEFAULT_TENANT, seedTenants } from '../tenants';
 import { builtInKinds, presets } from './catalog';
 import { createCatalogApi } from './catalog-api';
 import { catalogToken } from './config';
@@ -28,6 +28,7 @@ export const studio = createStudio({
   fonts,
   presets,
   tenants: tenantRegistry,
+  seed: seedTenants,
   // This worker renders the new version on its next request; others see the pointer's new stamp.
   onCurrentChanged: (systemId) => resolvePublished.invalidate(systemId),
 });

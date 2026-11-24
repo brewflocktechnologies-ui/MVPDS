@@ -80,6 +80,29 @@ export function parseCreateTenant(form: FormData): Parsed<Pick<Tenant, 'id' | 'n
   return Object.keys(problems).length ? invalid(problems as Record<string, string>) : ok(fields);
 }
 
+/** The id of the tenant a form edits or deletes. Only the admin host's forms carry it; the Studio checks it exists. */
+function tenantIdField(form: FormData): string {
+  return (text(form, 'id') ?? '').toLowerCase();
+}
+
+/** Edit a tenant: its name and host (the id is fixed). */
+export function parseUpdateTenant(form: FormData): Parsed<{ id: string } & Pick<Tenant, 'name' | 'host'>> {
+  const fields = { id: tenantIdField(form), name: text(form, 'name') ?? '', host: normalizeHost(text(form, 'host')) };
+  const { systemId: _, ...problems } = tenantProblems({ ...fields, systemId: 'default' });
+  return Object.keys(problems).length ? invalid(problems as Record<string, string>) : ok(fields);
+}
+
+/** Deleting asks for the id typed back: a mistaken click or a stale page deletes nothing. */
+function confirmed(form: FormData, expected: string): boolean {
+  return (text(form, 'confirm') ?? '') === expected;
+}
+
+export function parseDeleteTenant(form: FormData): Parsed<string> {
+  const id = tenantIdField(form);
+  if (id.length === 0) return invalid({}, 'Unknown tenant.');
+  return confirmed(form, id) ? ok(id) : invalid({ confirm: `Type ${id} to confirm.` });
+}
+
 // ------------------------------------------------------------------ draft sources
 
 export function parseTemplate(form: FormData): Parsed<{ preset: string; brand?: string }> {
@@ -268,6 +291,9 @@ export const systemFieldOf = (form: FormData): string | undefined => text(form, 
 
 const MAX_LABEL = 60;
 
+const labelProblem = (label: string): string | undefined =>
+  label.length === 0 || label.length > MAX_LABEL || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(label) ? `Use 1–${MAX_LABEL} characters without control characters.` : undefined;
+
 /** The "New design system" form: a variant name (becomes `<tenant>--<name>`) and a display label. */
 export function parseNewSystem(form: FormData, tenantId: string): Parsed<{ variant: string; label: string }> {
   const variant = (text(form, 'variant') ?? '').toLowerCase();
@@ -275,8 +301,20 @@ export function parseNewSystem(form: FormData, tenantId: string): Parsed<{ varia
   const errors: Record<string, string> = {};
   const problem = variantProblem(tenantId, variant);
   if (problem) errors.variant = problem;
-  if (label.length === 0 || label.length > MAX_LABEL || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(label)) {
-    errors.label = `Use 1–${MAX_LABEL} characters without control characters.`;
-  }
+  const labelError = labelProblem(label);
+  if (labelError) errors.label = labelError;
   return Object.keys(errors).length ? invalid(errors) : ok({ variant, label });
+}
+
+/** The "Rename" form of a design system: its display label. */
+export function parseRenameSystem(form: FormData): Parsed<string> {
+  const label = text(form, 'label') ?? '';
+  const problem = labelProblem(label);
+  return problem ? invalid({ label: problem }) : ok(label);
+}
+
+/** The "Delete" form of a design system: the system's id typed back (no system field means the tenant's own). */
+export function parseDeleteSystem(form: FormData, tenantId: string): Parsed<null> {
+  const systemId = systemFieldOf(form) || tenantId;
+  return confirmed(form, systemId) ? ok(null) : invalid({ confirm: `Type ${systemId} to confirm.` });
 }

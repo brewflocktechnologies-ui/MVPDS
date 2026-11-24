@@ -10,10 +10,11 @@
  * Next.js rejects Server Action requests whose Origin is not the Host (allowedOrigins is empty).
  */
 import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 import type { DesignSystem } from '@ds/tokens';
 import { PublishBlockedError } from '@ds/token-compiler';
 import type { Tenant } from '../../tenants';
-import { embedSettings, studio } from '../../server/design-systems';
+import { embedSettings, studio, tenantRegistry } from '../../server/design-systems';
 import { studioMutationsAllowed } from '../../server/embed/config';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { createRateLimiter } from '../../server/studio/rate-limit';
@@ -21,6 +22,8 @@ import { importInput, seedInput, templateInput } from '../../server/studio/input
 import { StudioError } from '../../server/studio/studio';
 import {
   parseCreateTenant,
+  parseDeleteSystem,
+  parseDeleteTenant,
   parseDtcgImport,
   parseFix,
   parseFontUpload,
@@ -32,7 +35,9 @@ import {
   parseSeed,
   parseShadcnImport,
   parseNewSystem,
+  parseRenameSystem,
   parseTemplate,
+  parseUpdateTenant,
   systemFieldOf,
   type ActionState,
   type Parsed,
@@ -87,6 +92,31 @@ export async function createTenantAction(_prev: ActionState, form: FormData): Pr
     if (!(await isStudioAdminRequest())) throw new StudioError('Tenants are managed from the platform admin host only.');
     const created = await studio.createTenant(fields);
     return `${created.name} is registered on ${created.host}. Open its Studio there to build its design system.`;
+  });
+}
+
+/** Tenants are managed from the admin host only, and the admin host's own tenant cannot be locked out or removed from it. */
+async function manageTenant(hostTenant: Tenant, id: string, { hostChange = false } = {}): Promise<void> {
+  if (!(await isStudioAdminRequest())) throw new StudioError('Tenants are managed from the platform admin host only.');
+  if (id === hostTenant.id && hostChange) throw new StudioError(`${hostTenant.name} serves this admin page: its host cannot be changed from here, or you would lose access.`);
+}
+
+export async function updateTenantAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(null, () => parseUpdateTenant(form), async (hostTenant, { id, name, host }) => {
+    const current = (await tenantRegistry.all()).find((t) => t.id === id);
+    await manageTenant(hostTenant, id, { hostChange: current !== undefined && current.host !== host });
+    const updated = await studio.updateTenant(id, { name, host });
+    return `${updated.name} is saved: ${updated.host}. Its published design systems keep their names until their next publish.`;
+  });
+}
+
+/** Deletes a tenant with every design system, draft, font and embed secret it owns. Irreversible: the id must be typed back. */
+export async function deleteTenantAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(null, () => parseDeleteTenant(form), async (hostTenant, id) => {
+    await manageTenant(hostTenant, id);
+    if (id === hostTenant.id) throw new StudioError(`${hostTenant.name} serves this admin page and cannot be deleted from it.`);
+    await studio.deleteTenant(id);
+    return `${id} and all of its design systems are deleted.`;
   });
 }
 
@@ -228,4 +258,26 @@ export async function createSystemAction(_prev: ActionState, form: FormData): Pr
     return `${label} draft created. Build it below, then publish it.`;
   });
   return created && state.status === 'success' ? { ...state, system: created } : state;
+}
+
+/** Changes the label of the design system being edited (a variant; the default is named after the tenant). */
+export async function renameSystemAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(form, () => parseRenameSystem(form), async (tenant, label, systemId) => {
+    await studio.renameSystem(tenant, systemId, label);
+    return `Renamed to ${label}. Published versions show the new name after the next publish.`;
+  });
+}
+
+/**
+ * Deletes the design system being edited (a variant), with its drafts, versions and fonts. Irreversible: its id must be
+ * typed back. The page it was shown on is gone afterwards, so a success goes to the tenant's own Studio.
+ */
+export async function deleteSystemAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const state = await run(form, (tenant) => parseDeleteSystem(form, tenant.id), async (tenant, _value, systemId) => {
+    await studio.deleteSystem(tenant, systemId);
+    return `${systemId} is deleted.`;
+  });
+  // `redirect` throws, so it stays outside `run`'s error handling.
+  if (state.status === 'success') redirect('/studio');
+  return state;
 }

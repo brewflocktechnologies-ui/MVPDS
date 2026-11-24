@@ -154,6 +154,11 @@ export interface DesignSystemStore {
   /** The version `/ds/<id>/current.json` points at (short-TTL pointer; rollback moves it). */
   getCurrent(id: string): Promise<string | undefined>;
   setCurrent(id: string, version: string): Promise<void>;
+  /**
+   * Deletes a design system entirely: every published version, the `current` pointer and any draft. Idempotent
+   * (nothing to delete is not an error). Published versions are otherwise immutable: this is the only way to remove one.
+   */
+  removeSystem(id: string): Promise<void>;
   /** Public URL of an artifact, e.g. `/ds/acme/2026.11.3/tokens.css`. */
   assetUrl(id: string, version: string, file: ArtifactName): string;
 }

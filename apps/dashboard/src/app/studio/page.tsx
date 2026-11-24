@@ -2,7 +2,7 @@ import { Card } from '@ds/react';
 import { canonicalTokens, colorModes, parseArtifacts, presetList, type ColorMode } from '@ds/tokens';
 import type { CompileReport, Issue } from '@ds/token-compiler';
 import { notFound } from 'next/navigation';
-import { isVariantOf, variantName, type Tenant } from '../../tenants';
+import { isVariantOf, seedTenants, variantName, type Tenant } from '../../tenants';
 import { presets } from '../../server/catalog';
 import { embedRegistry, embedSettings, repository, resolvePublished, store, studio, tenantRegistry } from '../../server/design-systems';
 import { platformOrigin } from '../../server/embed/config';
@@ -13,7 +13,21 @@ import type { StudioDraft } from '../../server/studio/repository';
 import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
 import { nextVersion, publishBumps } from '../../server/studio/versions';
 import { fontStacks } from '../../studio/options';
-import { ApplyAllFixesForm, ApplyFixForm, FontForm, MappingForm, NewSystemForm, PublishForm, RollbackForm, TenantForm, type CanonicalGroup } from './draft-forms';
+import {
+  ApplyAllFixesForm,
+  ApplyFixForm,
+  DeleteSystemForm,
+  DeleteTenantForm,
+  FontForm,
+  MappingForm,
+  NewSystemForm,
+  PublishForm,
+  RenameSystemForm,
+  RollbackForm,
+  TenantForm,
+  UpdateTenantForm,
+  type CanonicalGroup,
+} from './draft-forms';
 import { AddOriginForm, IssueKeyForm, RemoveOriginForm, RevokeKeyForm } from './embed-forms';
 import { DesignSystemPreview } from './preview';
 import { DtcgImportForm, SeedWizard, ShadcnImportForm, TemplateForm, type ColorDefaults } from './start-forms';
@@ -149,7 +163,7 @@ function blockedMessage(report: CompileReport): string | undefined {
   return `Publishing is blocked: the draft has ${report.errors.length} error(s) and ${failures} failing contrast pair(s). Fix them above, then publish.`;
 }
 
-async function TenantsSection() {
+async function TenantsSection({ hostTenantId }: { hostTenantId: string }) {
   const tenants = await tenantRegistry.all();
   return (
     <Card headingLevel={2} title="Tenants" subtitle="Hosts and the design system each one renders. Tenants are data: add one here, then open its Studio on its host.">
@@ -184,6 +198,30 @@ async function TenantsSection() {
           </a>
         </p>
         <TenantForm />
+        <section aria-labelledby="manage-tenants-heading" className="flex flex-col gap-s border-t-thin border-stroke-2 pt-l">
+          <h3 id="manage-tenants-heading">Edit or delete a tenant</h3>
+          {tenants.map((t) => {
+            const seeded = seedTenants.some((s) => s.id === t.id);
+            const serving = t.id === hostTenantId;
+            return (
+              <details key={t.id} className="rounded-control border-thin border-stroke-2 px-m py-s" data-testid={`tenant-manage-${t.id}`}>
+                <summary className="cursor-pointer text-300 font-semibold">
+                  {t.name} <span className="font-monospace font-regular">({t.id})</span>
+                </summary>
+                <div className="flex flex-col gap-l pt-m">
+                  <UpdateTenantForm id={t.id} name={t.name} host={t.host} />
+                  {seeded || serving ? (
+                    <p className="text-300 text-foreground-2" data-testid={`tenant-delete-refused-${t.id}`}>
+                      {seeded ? `${t.name} is part of the platform and cannot be deleted.` : `${t.name} serves this admin page: delete it from another admin host.`}
+                    </p>
+                  ) : (
+                    <DeleteTenantForm id={t.id} name={t.name} />
+                  )}
+                </div>
+              </details>
+            );
+          })}
+        </section>
       </div>
     </Card>
   );
@@ -441,15 +479,20 @@ async function EmbedSection({ tenant }: { tenant: Tenant }) {
 
 /** The label a design system shows in the selector: the tenant's name for its own, the variant's label (or name) otherwise. */
 async function systemChoices(tenant: Tenant, current: string): Promise<{ id: string; label: string }[]> {
-  const ids = [tenant.id, ...tenant.systems.filter((s) => isVariantOf(tenant.id, s))];
-  // A variant being created (a draft, not yet registered) is listed too, so it can be reached again.
+  const published = [tenant.id, ...tenant.systems.filter((s) => isVariantOf(tenant.id, s))];
+  // Variants with a draft but no publish yet are not in the tenant's list: list them too, so they can be reopened or deleted.
+  const unpublished = (await repository.listSystemIds(tenant.id)).filter((id) => isVariantOf(tenant.id, id) && !published.includes(id));
+  const ids = [...published, ...unpublished];
   if (!ids.includes(current)) ids.push(current);
-  return Promise.all(
+  const choices = await Promise.all(
     ids.map(async (id) => ({
       id,
+      draft: !published.includes(id),
       label: id === tenant.id ? tenant.name : ((await repository.getDraft(id))?.label ?? variantName(tenant.id, id)),
     })),
   );
+  // A listed id without a draft or a registration (the page's own, never saved) has nothing to show.
+  return choices.map(({ id, label, draft }) => ({ id, label: draft ? `${label} (draft)` : label }));
 }
 
 async function SystemsSection({ tenant, systemId }: { tenant: Tenant; systemId: string }) {
@@ -484,6 +527,19 @@ async function SystemsSection({ tenant, systemId }: { tenant: Tenant; systemId: 
           <h3 id="new-system-heading">New design system</h3>
           <NewSystemForm tenantId={tenant.id} />
         </section>
+        <section aria-labelledby="manage-system-heading" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l" data-testid="manage-system">
+          <h3 id="manage-system-heading">Rename or delete {systemId}</h3>
+          {systemId === tenant.id ? (
+            <p className="text-300 text-foreground-2" data-testid="manage-system-default">
+              This is {tenant.name}&apos;s own design system. It is named after the tenant and removed with it: edit or delete the tenant on the admin host.
+            </p>
+          ) : (
+            <SystemProvider systemId={systemId}>
+              <RenameSystemForm label={choices.find((c) => c.id === systemId)?.label ?? variantName(tenant.id, systemId)} />
+              <DeleteSystemForm systemId={systemId} />
+            </SystemProvider>
+          )}
+        </section>
       </div>
     </Card>
   );
@@ -516,7 +572,7 @@ export default async function StudioPage({ searchParams }: { searchParams: Searc
         ) : null}
       </div>
 
-      {admin ? <TenantsSection /> : null}
+      {admin ? <TenantsSection hostTenantId={tenant.id} /> : null}
 
       <SystemsSection tenant={tenant} systemId={systemId} />
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DesignSystem } from '@ds/tokens';
 import { findSystem } from '@ds/tokens/catalog';
-import { catalogTenants, previewSystem, tenantSystems, tenantToolbar, themeToolbarItems, variantLabel } from '../src/browser';
+import { catalogTenants, isStaleTheme, previewSystem, tenantSystems, tenantToolbar, createThemeMenuSync, lockThemeMenu, themeGlobalType, themeLocked, themeToolbarItems, variantLabel } from '../src/browser';
 import { fetchCatalog, type PlatformSystem } from '../src/catalog';
 import { config, entry, platform, tenantFiles } from './helpers';
 
@@ -79,10 +79,113 @@ describe('the Theme selector and menu helpers', () => {
     expect(variantLabel({ ...highContrast, label: 'Something else' }, false)).toBe('Something else');
   });
 
-  it("the Theme menu holds only non-default systems of all tenants, titled '<Tenant> - <Variant>'; none when no tenant has variants", () => {
-    expect(themeToolbarItems({ systems })).toEqual([{ value: 'github--high-contrast', title: 'GitHub - High contrast' }]);
-    expect(themeToolbarItems({ systems: [brewflock, github] })).toEqual([]);
+  it("the Theme menu is the selected tenant's own: 'Default' and its other systems by variant label; only 'Default' for a tenant with one system, Platform and an unknown tenant", () => {
+    expect(themeToolbarItems({ systems }, 'github')).toEqual([
+      { value: 'default', title: 'Default' },
+      { value: 'github--high-contrast', title: 'High contrast' },
+    ]);
+    // Another tenant's systems never appear under this one.
+    for (const tenant of ['brewflock', 'default', 'ghost', undefined, 3]) expect(themeToolbarItems({ systems }, tenant), String(tenant)).toEqual([{ value: 'default', title: 'Default' }]);
+    expect(themeToolbarItems({ systems: [brewflock, github] }, 'github')).toEqual([{ value: 'default', title: 'Default' }]);
     expect(tenantToolbar({ systems, scope: 'all' }).items.map((i) => i.value)).toEqual(['default', 'brewflock', 'github']);
+  });
+
+  it('the theme global type is always there (the trigger shows Default); the menu is locked when Default is the only choice', () => {
+    expect(themeGlobalType({ systems }, 'github').theme.toolbar.items.map((i) => i.value)).toEqual(['default', 'github--high-contrast']);
+    for (const tenant of ['brewflock', 'default', 'ghost']) expect(themeGlobalType({ systems }, tenant).theme.toolbar.items, tenant).toEqual([{ value: 'default', title: 'Default' }]);
+    expect(themeLocked({ systems }, 'github')).toBe(false);
+    for (const tenant of ['brewflock', 'default', 'ghost', undefined]) expect(themeLocked({ systems }, tenant), String(tenant)).toBe(true);
+  });
+
+  it('lockThemeMenu adds the theme to the story globals of every globals-updated event while locked, and only then', () => {
+    const sent: unknown[][] = [];
+    const channel = { emit: (...args: unknown[]) => void sent.push(args) };
+    let locked = true;
+    const undo = lockThemeMenu(channel, 'globalsUpdated', () => locked);
+
+    channel.emit('globalsUpdated', { globals: { tenant: 'github' }, storyGlobals: {} }, 'extra');
+    channel.emit('globalsUpdated', { globals: { tenant: 'github' } });
+    channel.emit('otherEvent', { storyGlobals: {} });
+    channel.emit('globalsUpdated');
+    expect(sent).toEqual([
+      ['globalsUpdated', { globals: { tenant: 'github' }, storyGlobals: { theme: 'default' } }, 'extra'],
+      ['globalsUpdated', { globals: { tenant: 'github' }, storyGlobals: { theme: 'default' } }],
+      ['otherEvent', { storyGlobals: {} }],
+      ['globalsUpdated'],
+    ]);
+
+    // A story's own globals are kept; unlocking sends the event as it is.
+    sent.length = 0;
+    channel.emit('globalsUpdated', { storyGlobals: { viewport: 'phone' } });
+    locked = false;
+    channel.emit('globalsUpdated', { storyGlobals: {} });
+    expect(sent).toEqual([
+      ['globalsUpdated', { storyGlobals: { viewport: 'phone', theme: 'default' } }],
+      ['globalsUpdated', { storyGlobals: {} }],
+    ]);
+
+    undo();
+    locked = true;
+    sent.length = 0;
+    channel.emit('globalsUpdated', { storyGlobals: {} });
+    expect(sent).toEqual([['globalsUpdated', { storyGlobals: {} }]]);
+  });
+
+  describe('createThemeMenuSync', () => {
+    const events = { setGlobals: 'setGlobals', globalsUpdated: 'globalsUpdated', updateGlobals: 'updateGlobals' };
+    function setup(initialTenant: unknown) {
+      const sent: [string, any][] = [];
+      const channel = { emit: (event: string, payload?: any) => void sent.push([event, payload]) };
+      const sync = createThemeMenuSync({ catalog: { systems }, channel, events, initialTenant, globalTypesFor: (tenant) => ({ for: tenant }) });
+      const of = (name: string) => sent.filter(([e]) => e === name).map(([, p]) => p);
+      return { sync, sent, of, channel };
+    }
+
+    it('on a tenant change sends the matching menu and the lock, once per change', () => {
+      const { sync, sent, of } = setup('default');
+      sync.sync({ globals: { tenant: 'github', theme: 'default' } });
+      expect(of('setGlobals')).toEqual([{ globals: { tenant: 'github', theme: 'default' }, globalTypes: { for: 'github' } }]);
+      // GitHub has a variant: the menu is open (not locked).
+      expect(sync.isLocked()).toBe(false);
+      expect(of('globalsUpdated')[0].storyGlobals).toEqual({});
+
+      sent.length = 0;
+      sync.sync({ globals: { tenant: 'github', theme: 'github--high-contrast' } });
+      expect(sent).toEqual([]);
+
+      sync.sync({ globals: { tenant: 'brewflock', theme: 'github--high-contrast' } });
+      expect(sync.isLocked()).toBe(true);
+      expect(of('setGlobals')).toHaveLength(1);
+      // Locked: the theme is in the story globals; the stale Theme value is put back on Default.
+      expect(of('globalsUpdated')[0].storyGlobals).toEqual({ theme: 'default' });
+      expect(of('updateGlobals')).toEqual([{ globals: { theme: 'default' } }]);
+    });
+
+    it('is locked from the start for a tenant with only Default, and Platform', () => {
+      expect(setup('brewflock').sync.isLocked()).toBe(true);
+      expect(setup('default').sync.isLocked()).toBe(true);
+      expect(setup('github').sync.isLocked()).toBe(false);
+    });
+
+    it("keeps locking the globals-updated events Storybook sends itself, while locked and only then", () => {
+      const { sync, channel, sent } = setup('default');
+      sync.sync({ globals: { tenant: 'brewflock' } });
+      sent.length = 0;
+      channel.emit('globalsUpdated', { storyGlobals: {} });
+      expect(sent).toEqual([['globalsUpdated', { storyGlobals: { theme: 'default' } }]]);
+      sync.sync({ globals: { tenant: 'github' } });
+      sent.length = 0;
+      channel.emit('globalsUpdated', { storyGlobals: {} });
+      expect(sent).toEqual([['globalsUpdated', { storyGlobals: {} }]]);
+    });
+  });
+
+  it('a Theme value is stale when it names a system the selected tenant does not have; Default and no value never are', () => {
+    expect(isStaleTheme({ systems }, 'github', 'github--high-contrast')).toBe(false);
+    expect(isStaleTheme({ systems }, 'brewflock', 'github--high-contrast')).toBe(true);
+    expect(isStaleTheme({ systems }, 'default', 'github--high-contrast')).toBe(true);
+    expect(isStaleTheme({ systems }, 'github', 'ghost')).toBe(true);
+    for (const theme of [undefined, null, '', 'default']) expect(isStaleTheme({ systems }, 'brewflock', theme), String(theme)).toBe(false);
   });
 
   it("a preview uses the Theme value when it names a system of the selected tenant, else the tenant's default", () => {

@@ -146,6 +146,14 @@ export class FsDesignSystemStore implements DesignSystemStore {
     await rename(tmp, file);
   }
 
+  async removeSystem(id: string) {
+    assertValidSystemId(id);
+    // The pointer goes first, so nothing resolves a half-deleted system; then the versions and the draft.
+    await rm(join(this.root, id, 'current.json'), { force: true });
+    await rm(join(this.root, id), { recursive: true, force: true });
+    await rm(join(this.root, '_drafts', id), { recursive: true, force: true });
+  }
+
   assetUrl(id: string, version: string, file: ArtifactName) {
     assertValidSystemId(id);
     assertValidVersion(version);

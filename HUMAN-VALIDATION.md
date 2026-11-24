@@ -49,6 +49,8 @@ pnpm registry
 5. Import the low-contrast shadcn theme: publish is blocked until **Apply all fixes**.
 6. Publish a second version, then roll back with **Make 1.0.0 current**.
 6a. **New design system**: add a variant (for example `dark-brand`). The Studio now shows a system selector and edits `<tenant>--dark-brand`; publish it. The default system's versions are untouched, and Settings, the lab and Storybook now offer a Theme choice for the tenant.
+6b. **Rename and delete a design system**: open a variant. **Rename** changes its label in the selector (the id stays). **Delete** asks for the id typed back, then returns to the tenant's own Studio; the variant's files, drafts and fonts are gone and its URL is a 404. The tenant's own system shows no delete form.
+6c. **Edit and delete a tenant** (admin host): the Tenants card has **Edit or delete a tenant**. Editing changes name and host (the id is fixed). Deleting asks for the id typed back and removes the tenant with all its design systems, fonts and embed secrets. Platform, and the tenant serving the admin page, cannot be deleted.
 7. Upload a WOFF2 font: it needs the licence attestation, stays private until publish, then the pages use `ds-<tenant>-<font>`.
 
 ## Embedding a tenant's chat from the dashboard (§7)
@@ -71,7 +73,7 @@ pnpm registry
 
 ## Storybook (§9): `pnpm storybook`
 
-1. React on http://localhost:6006: the toolbar (**Tenant**, **Theme** (only non-default systems of tenants), **Mode**) restyles the stories. It shows only the React stories: the Lit components have their own Storybook.
+1. React on http://localhost:6006: the toolbar (**Tenant**, **Theme** (the selected tenant's systems: Default, then its others; it shows Default but cannot be opened for a tenant with one system), **Mode**) restyles the stories. It shows only the React stories: the Lit components have their own Storybook.
 2. Lit on http://localhost:6007: the same toolbar, and autodocs from `custom-elements.json`.
 
 ## shadcn registry (§10) and token compiler (§13)

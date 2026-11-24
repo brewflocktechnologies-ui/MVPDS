@@ -39,7 +39,7 @@ pnpm platform
 The order it enforces:
 1. `pnpm tokens`: design systems into `packages/tokens/dist` (skipped when the token sources are unchanged).
 2. `pnpm --filter @ds/embed build`: the embed bundle, which both the dashboard and the embed fixture serve.
-3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle, its seeded `.data/` store, and the GitHub, Google and Microsoft sample tenants (onboarded and published from `docs/onboarding/*/inputs`; a tenant already published is left alone).
+3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle and its seeded `.data/` store. The GitHub, Google and Microsoft sample tenants are not added here: run `pnpm --filter dashboard onboard:samples` when you want them (published from `docs/onboarding/*/inputs`; a tenant already published is left alone).
 4. In parallel, with no rebuilding: lab (5173), dashboard (3000), embed fixture (5174 and 5175), and Storybook (6006 React, 6007 Lit).
 
 It waits until each server answers, then prints the URLs:
@@ -92,7 +92,7 @@ Run these in order. Each must pass before a change is committed. The [regression
 pnpm tokens
 ```
 
-Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `github`, `google` and `microsoft`, which `pnpm dashboard` onboards) are Studio data, published at runtime, not built here.
+Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `github`, `google` and `microsoft`, which `onboard:samples` adds on request) are Studio data, published at runtime, not built here.
 
 Direct `pnpm --filter …` commands don't build tokens first. If one fails with `Cannot find module '../dist/systems.json'`, run `pnpm tokens`.
 
@@ -481,7 +481,7 @@ Needs `pnpm platform` running (it gives the dashboard, the lab and both Storyboo
 
 1. Open `http://localhost:3000/studio` on a tenant host (for example `github.localhost:3000`), publish the tenant's own system, then refresh `http://localhost:5173`. The tenant is in the **Tenant** picker after Platform, GitHub, Google and Microsoft, with its own colours in light and dark.
 2. If the tenant has a second system (`<tenant>--<variant>`), a **Theme** picker appears in the lab header and in Settings. It is absent for a tenant with one system.
-3. Refresh `http://localhost:6006` (React) or `:6007` (Lit): the **Tenant** toolbar menu lists the same tenants, and the **Theme** menu lists the non-default systems.
+3. Refresh `http://localhost:6006` (React) or `:6007` (Lit): the **Tenant** toolbar menu lists the same tenants, and the **Theme** menu lists only the selected tenant's systems (**Default**, then its others); it shows Default and cannot be opened for a tenant with one system.
 4. Open `http://localhost:3000/studio/themes` on the admin host (`localhost:3000`): every tenant is listed with its system, version and colours, and a light and dark preview opens on demand.
 5. Check the raw endpoint is closed to browsers: `http://localhost:3000/api/design-systems` returns 401 without a token when the dashboard has `DS_CATALOG_TOKEN` (404 when it has none), and no CORS headers are sent even with a valid one.
 6. Onboarding a new tenant changes no code. Follow the [golden flow](docs/onboarding/GOLDEN-FLOW.md); the GitHub, Google and Microsoft examples in [docs/onboarding](docs/onboarding) show the inputs, mappings and sign-off. Progress is logged in `docs/onboarding/progress/registry.jsonl` (view it with `npx serve docs/onboarding/progress`).

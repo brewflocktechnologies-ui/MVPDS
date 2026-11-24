@@ -272,6 +272,21 @@ describe('DesignSystemStore.listSystems', () => {
     await store.setCurrent('newtenant', '1.0.0');
     expect(await store.listSystems()).toEqual(['brewflock', 'github', 'github--high-contrast', 'newtenant']);
   });
+
+  it('removeSystem deletes every version, the pointer and the draft of one system, idempotently, and nothing else', async () => {
+    await store.saveDraft('newtenant', artifactsFor('newtenant', '0.0.0'));
+    await store.removeSystem('newtenant');
+    await store.removeSystem('newtenant');
+    await store.removeSystem('never-existed');
+    expect(await store.listSystems()).toEqual(['brewflock', 'github', 'github--high-contrast']);
+    expect(await store.listVersions('newtenant')).toEqual([]);
+    expect(await store.getCurrent('newtenant')).toBeUndefined();
+    expect(await store.getDraft('newtenant')).toBeUndefined();
+    expect(await store.listVersions('github')).toEqual(['1.0.0', '1.1.0']);
+    expect(await store.getDraft('drafty')).toBeDefined();
+    // The id is checked like every other store call: no path escapes the root.
+    await expect(store.removeSystem('../elsewhere')).rejects.toThrow();
+  });
 });
 
 describe('shared compile module (@ds/tokens/compile)', () => {

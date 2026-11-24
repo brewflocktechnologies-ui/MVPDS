@@ -16,10 +16,16 @@ vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('NEXT_NOT_FOUND');
   },
+  redirect: (to: string) => {
+    throw new Error(`NEXT_REDIRECT:${to}`);
+  },
 }));
 vi.mock('../src/server/design-systems', () => ({
   get studio() {
     return state.studio;
+  },
+  get tenantRegistry() {
+    return state.tenants;
   },
   get embedSettings() {
     return state.embedSettings;
@@ -83,6 +89,10 @@ describe('access', () => {
       actions.publishAction(idle, form({ bump: 'minor' })),
       actions.rollbackAction(idle, form({ version: '1.0.0' })),
       actions.previewSeedAction(form(seedFields)),
+      actions.updateTenantAction(idle, form({})),
+      actions.deleteTenantAction(idle, form({})),
+      actions.renameSystemAction(idle, form({})),
+      actions.deleteSystemAction(idle, form({})),
     ];
     for (const call of calls) await expect(call).rejects.toThrow('NEXT_NOT_FOUND');
     expect(await draft()).toBeUndefined();
@@ -416,6 +426,112 @@ describe('design systems', () => {
     for (const system of ['acme', 'acme--dark', 'initech--nope', ['initech', 'initech'], '../x']) {
       await expect(StudioPage({ searchParams: Promise.resolve({ system }) }), String(system)).rejects.toThrow('NEXT_NOT_FOUND');
     }
+  });
+});
+
+describe('update and delete', () => {
+  const variantId = 'initech--dark';
+  /** Hooli, registered next to the tenant under test, is the one managed from the admin host. */
+  beforeEach(async () => {
+    await ctx.studio.createTenant({ id: 'hooli', name: 'Hooli', host: 'hooli.localhost' });
+  });
+
+  it('tenants are edited and deleted only from the admin host', async () => {
+    const edit = () => actions.updateTenantAction(idle, form({ id: 'hooli', name: 'Hooli Inc', host: 'hooli.localhost' }));
+    const del = () => actions.deleteTenantAction(idle, form({ id: 'hooli', confirm: 'hooli' }));
+    const refused = { status: 'error', message: 'Tenants are managed from the platform admin host only.' };
+    expect(await edit()).toEqual(refused);
+    expect(await del()).toEqual(refused);
+    expect((await ctx.tenants.find('hooli.localhost'))!.name).toBe('Hooli');
+    state.host = ADMIN_HOST;
+    expect(await edit()).toMatchObject({ status: 'success' });
+    expect((await ctx.tenants.find('hooli.localhost'))!.name).toBe('Hooli Inc');
+    expect(await del()).toMatchObject({ status: 'success' });
+    expect(await ctx.tenants.find('hooli.localhost')).toBeUndefined();
+  });
+
+  it('updateTenant: field errors, a taken host, an unknown tenant; the id is never taken from the name', async () => {
+    state.host = ADMIN_HOST;
+    const result = await actions.updateTenantAction(idle, form({ id: 'hooli', name: '', host: 'http://x' }));
+    expect(Object.keys(result.fieldErrors!).sort()).toEqual(['host', 'name']);
+    expect(await actions.updateTenantAction(idle, form({ id: 'hooli', name: 'H', host: 'initech.localhost' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/already belongs/) });
+    expect(await actions.updateTenantAction(idle, form({ id: 'nobody', name: 'N', host: 'nobody.localhost' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/no tenant/) });
+  });
+
+  it('the tenant serving the admin page keeps its host and cannot be deleted from it', async () => {
+    state.host = ADMIN_HOST;
+    const platform = await ctx.tenants.find('localhost');
+    expect(platform?.id).toBe('platform');
+    expect(await actions.updateTenantAction(idle, form({ id: 'platform', name: 'Platform', host: 'elsewhere.localhost' }))).toMatchObject({
+      status: 'error',
+      message: expect.stringMatching(/would lose access/),
+    });
+    expect(await actions.updateTenantAction(idle, form({ id: 'platform', name: 'Platform renamed', host: 'localhost' }))).toMatchObject({ status: 'success' });
+    expect(await actions.deleteTenantAction(idle, form({ id: 'platform', confirm: 'platform' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/cannot be deleted/) });
+    expect((await ctx.tenants.find('localhost'))!.id).toBe('platform');
+  });
+
+  it('deleting asks for the id typed back; a wrong or missing confirmation deletes nothing', async () => {
+    state.host = ADMIN_HOST;
+    for (const confirm of [undefined, '', 'Hooli', 'initech']) {
+      const result = await actions.deleteTenantAction(idle, form({ id: 'hooli', ...(confirm === undefined ? {} : { confirm }) }));
+      expect(result, String(confirm)).toMatchObject({ status: 'error', fieldErrors: { confirm: expect.stringMatching(/Type hooli/) } });
+    }
+    expect(await actions.deleteTenantAction(idle, form({ confirm: 'x' }))).toMatchObject({ status: 'error', message: 'Unknown tenant.' });
+    expect(await ctx.tenants.find('hooli.localhost')).toBeDefined();
+  });
+
+  it('renameSystem changes a variant’s label only, and never the tenant’s own system or a foreign one', async () => {
+    await actions.createSystemAction(idle, form({ variant: 'dark', label: 'Dark' }));
+    expect(await actions.renameSystemAction(idle, form({ system: variantId, label: 'Night' }))).toMatchObject({ status: 'success' });
+    expect((await ctx.repository.getDraft(variantId))!.label).toBe('Night');
+    expect((await actions.renameSystemAction(idle, form({ system: variantId, label: '' }))).fieldErrors).toHaveProperty('label');
+    expect((await actions.renameSystemAction(idle, form({ system: variantId, label: 'bad\u0007' }))).fieldErrors).toHaveProperty('label');
+    expect(await actions.renameSystemAction(idle, form({ label: 'Own' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/rename Initech instead/) });
+    expect(await actions.renameSystemAction(idle, form({ system: 'hooli--dark', label: 'Mine' }))).toEqual({ status: 'error', message: 'Unknown design system.' });
+    expect((await ctx.repository.getDraft(variantId))!.label).toBe('Night');
+  });
+
+  it('deleteSystem needs the id typed back, deletes the variant and sends the Studio to the tenant’s own page', async () => {
+    await actions.createSystemAction(idle, form({ variant: 'dark', label: 'Dark' }));
+    for (const confirm of [undefined, '', 'dark', 'initech', 'INITECH--DARK']) {
+      const result = await actions.deleteSystemAction(idle, form({ system: variantId, ...(confirm === undefined ? {} : { confirm }) }));
+      expect(result, String(confirm)).toMatchObject({ status: 'error', fieldErrors: { confirm: expect.any(String) } });
+    }
+    expect(await ctx.repository.getDraft(variantId)).toBeDefined();
+    await expect(actions.deleteSystemAction(idle, form({ system: variantId, confirm: variantId }))).rejects.toThrow('NEXT_REDIRECT:/studio');
+    expect(await ctx.repository.getDraft(variantId)).toBeUndefined();
+  });
+
+  it('deleteSystem refuses the tenant’s own system and every system the host tenant does not own', async () => {
+    await actions.createSystemAction(idle, form({ variant: 'dark', label: 'Dark' }));
+    expect(await actions.deleteSystemAction(idle, form({ confirm: 'initech' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/delete the tenant/) });
+    expect(await actions.deleteSystemAction(idle, form({ system: 'initech', confirm: 'initech' }))).toMatchObject({ status: 'error', message: expect.stringMatching(/delete the tenant/) });
+    for (const system of ['hooli--dark', 'default', 'initech--nope', '../x']) {
+      expect(await actions.deleteSystemAction(idle, form({ system, confirm: system })), system).toEqual({ status: 'error', message: 'Unknown design system.' });
+    }
+    expect(await ctx.repository.getDraft(variantId)).toBeDefined();
+  });
+
+  it('another tenant’s Studio cannot delete this tenant’s variant', async () => {
+    await actions.createSystemAction(idle, form({ variant: 'dark', label: 'Dark' }));
+    state.host = 'hooli.localhost:3100';
+    expect(await actions.deleteSystemAction(idle, form({ system: variantId, confirm: variantId }))).toEqual({ status: 'error', message: 'Unknown design system.' });
+    expect(await actions.renameSystemAction(idle, form({ system: variantId, label: 'X' }))).toEqual({ status: 'error', message: 'Unknown design system.' });
+    expect(await ctx.repository.getDraft(variantId)).toBeDefined();
+  });
+
+  it('in production no update or delete runs, unless the loopback-bound e2e opt-in is on', async () => {
+    const refused = { status: 'error', message: 'The Studio cannot change anything in production until admin authentication exists.' };
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('PLATFORM_ORIGIN', 'https://app.example.com');
+    vi.stubEnv('STUDIO_E2E_UNAUTHENTICATED', '1');
+    state.host = ADMIN_HOST;
+    expect(await actions.updateTenantAction(idle, form({ id: 'hooli', name: 'H', host: 'hooli.localhost' }))).toEqual(refused);
+    expect(await actions.deleteTenantAction(idle, form({ id: 'hooli', confirm: 'hooli' }))).toEqual(refused);
+    expect(await actions.renameSystemAction(idle, form({ label: 'x' }))).toEqual(refused);
+    expect(await actions.deleteSystemAction(idle, form({ system: variantId, confirm: variantId }))).toEqual(refused);
+    expect(await ctx.tenants.find('hooli.localhost')).toBeDefined();
   });
 });
 

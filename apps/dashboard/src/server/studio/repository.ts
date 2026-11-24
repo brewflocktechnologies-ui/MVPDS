@@ -97,6 +97,16 @@ export interface StudioRepository {
    * registry's current view (a seed tenant has no record until now).
    */
   registerSystem(tenant: Tenant, systemId: string): Promise<void>;
+  /** Removes the tenant's record, and with it a seed tenant's overrides (a seed tenant itself stays in the registry). Idempotent. */
+  deleteTenant(tenantId: string): Promise<void>;
+  /** Takes `systemId` out of the tenant record's `systems` (no record, or not listed: nothing to do). */
+  unregisterSystem(tenantId: string, systemId: string): Promise<void>;
+  /** Ids of the tenant's systems that have a draft or version records: its own and every `<tenant>--<variant>`. */
+  listSystemIds(tenantId: string): Promise<string[]>;
+  /** Deletes the system's draft and every version record. Idempotent. */
+  deleteSystemRecords(systemId: string): Promise<void>;
+  /** Deletes the tenant's embed settings: its origins and the hashes of its secrets. Idempotent. */
+  deleteEmbedSettings(tenantId: string): Promise<void>;
   getDraft(systemId: string): Promise<StudioDraft | undefined>;
   saveDraft(systemId: string, draft: StudioDraft): Promise<void>;
   getVersion(systemId: string, version: string): Promise<VersionRecord | undefined>;

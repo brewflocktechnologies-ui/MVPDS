@@ -312,4 +312,20 @@ Decisions taken while building real embed auth (3b), the Studio (4), distributio
 
 **Consequences.** A fresh dev checkout shows Platform, GitHub and Google in the lab, both Storybooks and the admin gallery. No sample tenant exists in code beyond Platform, and `acme` and `globex` appear only in tests.
 
+**Addendum (2026-11-24): samples are manual.** `onboard:samples` no longer runs in `dev:prepare` (so not on `pnpm dashboard` or `pnpm platform`): it re-created a sample tenant after every delete. Run `pnpm --filter dashboard onboard:samples` to add them; the regression checklist does so before the visual check.
+
 **Addendum (2026-11-23): Microsoft (Fluent 2).** `microsoft` joins the sample tenants (one more row in `scripts/onboard-samples.ts`, inputs under `docs/onboarding/microsoft/inputs`), so it reaches both runtimes, both Storybooks, the lab and the gallery through the catalogue like the others. Its export (`fluent2.zip`) has a light mode only, so `scripts/onboard/fluent2-to-canonical.mjs` takes every light colour from the export's semantic tokens and builds dark from the export's own primitives, using the steps of Fluent 2's published dark theme. That choice of steps is not the export's, so each dark row says so in its provenance (`dark-theme`) and goes on Microsoft's sign-off list; the alternative, the platform's own generator (dark from light), was not used because it would not give Fluent's dark. A dark value that fails the 4.5:1 gate (the export's own dark error text, 4.16:1) moves to the next step of the export's palette (`gate-adjusted`).
+
+## ADR: Update and delete for tenants and design systems
+
+**Date:** 2026-11-24. **Status:** accepted and implemented.
+
+**Context.** The Studio could create and read tenants and design systems, but not edit or remove them. A tenant added with a wrong host, or a variant added by mistake, stayed forever (published versions are immutable, and nothing unlisted a system).
+
+**Decision.**
+- **Tenants** (admin host only): `updateTenant` changes the name and host, never the id (every design-system id, embed snippet and secret is bound to it). `deleteTenant` removes every system the tenant owns (drafts, version records, published versions through the new `DesignSystemStore.removeSystem`, fonts), its embed origins and secret hashes, and last its record, so a failure part-way leaves a tenant that can be deleted again.
+- **Design systems** (the tenant's own Studio): `renameSystem` changes a variant's label (the published manifest follows at its next publish); `deleteSystem` removes a variant and takes it out of the tenant's `systems`. A tenant's own (default) system is named after the tenant and removed only with it.
+- Every delete needs the id typed back (checked on the server, not only in the form). Refused: the seed tenants (Platform), the tenant that serves the admin page (renamed freely, but its host cannot change and it cannot be deleted from there), and the default system alone.
+- The one rule that removes published files from the store is `removeSystem`: versions stay immutable while a system exists.
+
+**Consequences.** A deleted variant's `data-system` stops working and visitors who chose it fall back to the tenant's default (the `ds-system` cookie only selects a system the tenant still lists). A deleted name can be created again and starts at 1.0.0. Deletion is permanent: there is no soft delete, undo or audit log yet (see `ROADMAP.md`).

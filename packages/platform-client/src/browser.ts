@@ -125,15 +125,119 @@ export function tenantToolbar(catalog: Pick<PlatformCatalog, 'systems' | 'scope'
 }
 
 /**
- * Storybook's Theme menu: the NON-default systems of every published tenant, titled "<Tenant> - <Variant>" (a global
- * cannot depend on the Tenant global, so the menu lists all of them). Empty when no tenant has more than one system.
+ * Storybook's Theme menu for the selected Tenant: a "Default" entry (the tenant's own default system) and its other
+ * systems, titled by their variant label. A tenant with one system, and Platform, have only "Default". The previews
+ * rebuild it whenever the Tenant menu changes (`themeGlobalType`), so one tenant's themes never show under another's.
  */
-export function themeToolbarItems(catalog: Pick<PlatformCatalog, 'systems'>): { value: string; title: string }[] {
-  return catalogTenants(catalog).flatMap((t) =>
-    tenantSystems(catalog, t.id)
-      .filter((s) => s.id !== t.system)
-      .map((s) => ({ value: s.id, title: `${t.name} - ${variantLabel(s, false)}` })),
-  );
+export function themeToolbarItems(catalog: Pick<PlatformCatalog, 'systems'>, tenantValue: unknown): { value: string; title: string }[] {
+  const owner = tenantOfCatalogSystem(catalog, selectedSystem(catalog, tenantValue));
+  const variants =
+    owner.id === PLATFORM_TENANT.id
+      ? []
+      : tenantSystems(catalog, owner.id)
+          .filter((s) => s.id !== owner.system)
+          .map((s) => ({ value: s.id, title: variantLabel(s, false) }));
+  return [{ value: PLATFORM_TENANT.system, title: 'Default' }, ...variants];
+}
+
+/** True when "Default" is the only choice for the selected Tenant: the previews show the Theme menu but do not let it open. */
+export function themeLocked(catalog: Pick<PlatformCatalog, 'systems'>, tenantValue: unknown): boolean {
+  return themeToolbarItems(catalog, tenantValue).length <= 1;
+}
+
+/** The part of Storybook's channel the lock needs. */
+export interface EmitChannel {
+  emit: (event: string, ...args: any[]) => unknown;
+}
+
+/**
+ * Keeps the Theme menu locked while `isLocked()`: the manager disables a menu whose global is in the story's globals, and
+ * Storybook re-sends those (without `theme`) after every globals change. This wraps the channel's `emit` so that event
+ * always carries `theme` in `storyGlobals` while the lock is on. Returns a function that undoes the wrapping.
+ */
+export function lockThemeMenu(channel: EmitChannel, globalsUpdatedEvent: string, isLocked: () => boolean): () => void {
+  const original = channel.emit;
+  channel.emit = function (this: unknown, event: string, ...args: any[]) {
+    if (event === globalsUpdatedEvent && isLocked() && args[0] && typeof args[0] === 'object') {
+      const payload = args[0] as { storyGlobals?: Record<string, unknown> };
+      args = [{ ...payload, storyGlobals: { ...payload.storyGlobals, theme: PLATFORM_TENANT.system } }, ...args.slice(1)];
+    }
+    return original.call(this ?? channel, event, ...args);
+  };
+  return () => {
+    channel.emit = original;
+  };
+}
+
+/** Storybook's names for the events the Theme menu sync sends (`storybook/internal/core-events`). */
+export interface ThemeMenuEvents {
+  setGlobals: string;
+  globalsUpdated: string;
+  updateGlobals: string;
+}
+
+/** What a decorator knows about the globals when it runs. */
+export interface ThemeMenuContext {
+  globals: Record<string, unknown>;
+  userGlobals?: Record<string, unknown>;
+  storyGlobals?: Record<string, unknown>;
+  initialGlobals?: Record<string, unknown>;
+}
+
+/**
+ * Keeps Storybook's Theme menu in step with the Tenant menu, from the decorator, when it starts rendering (not when the
+ * story has finished: that can take seconds). On a tenant change it sends the manager the matching menu (`globalTypes`)
+ * and the lock state, and puts a Theme value that belongs to another tenant back on Default. While the tenant has only
+ * "Default" the menu is locked (see `lockThemeMenu`).
+ */
+export function createThemeMenuSync(options: {
+  catalog: Pick<PlatformCatalog, 'systems'>;
+  channel: EmitChannel;
+  events: ThemeMenuEvents;
+  initialTenant: unknown;
+  globalTypesFor: (tenantValue: unknown) => unknown;
+}) {
+  const { catalog, channel, events, initialTenant, globalTypesFor } = options;
+  let locked = themeLocked(catalog, initialTenant);
+  let synced: { tenant: unknown } | undefined;
+  lockThemeMenu(channel, events.globalsUpdated, () => locked);
+
+  return {
+    /** Whether the menu is locked for the tenant of the last `sync`. */
+    isLocked: () => locked,
+    sync(context: ThemeMenuContext): void {
+      const tenant = context.globals.tenant;
+      locked = themeLocked(catalog, tenant);
+      if (!synced || synced.tenant !== tenant) {
+        synced = { tenant };
+        channel.emit(events.setGlobals, { globals: context.globals, globalTypes: globalTypesFor(tenant) });
+        // The wrapped `emit` adds the lock to this event.
+        channel.emit(events.globalsUpdated, {
+          globals: context.globals,
+          userGlobals: context.userGlobals ?? context.globals,
+          storyGlobals: context.storyGlobals ?? {},
+          initialGlobals: context.initialGlobals ?? {},
+        });
+      }
+      if (isStaleTheme(catalog, tenant, context.globals.theme)) channel.emit(events.updateGlobals, { globals: { theme: PLATFORM_TENANT.system } });
+    },
+  };
+}
+
+/** One entry of Storybook's `globalTypes`: a toolbar menu. */
+export interface ThemeGlobalType {
+  description: string;
+  toolbar: { title: string; icon: 'paintbrush'; items: { value: string; title: string }[]; dynamicTitle: boolean };
+}
+
+/** The `theme` entry of Storybook's `globalTypes` for the selected Tenant. It is always there, showing "Default" at least. */
+export function themeGlobalType(catalog: Pick<PlatformCatalog, 'systems'>, tenantValue: unknown): { theme: ThemeGlobalType } {
+  return {
+    theme: {
+      description: "A design system (theme) of the selected tenant: Default is the tenant's own",
+      toolbar: { title: 'Theme', icon: 'paintbrush', items: themeToolbarItems(catalog, tenantValue), dynamicTitle: true },
+    },
+  };
 }
 
 /**
@@ -145,6 +249,16 @@ export function previewSystem(catalog: Pick<PlatformCatalog, 'systems'>, tenantV
   const owner = tenantOfCatalogSystem(catalog, base);
   if (typeof themeValue === 'string' && owner.id !== PLATFORM_TENANT.id && tenantSystems(catalog, owner.id).some((s) => s.id === themeValue)) return themeValue;
   return base;
+}
+
+/**
+ * True when the Theme menu still names a system of ANOTHER tenant (or one no longer published) after the Tenant menu
+ * changed: the preview already falls back to the selected tenant's default, so the previews reset the menu to Default
+ * to make its label say what is shown. A menu on Default or with no value is never stale.
+ */
+export function isStaleTheme(catalog: Pick<PlatformCatalog, 'systems'>, tenantValue: unknown, themeValue: unknown): boolean {
+  if (themeValue === undefined || themeValue === null || themeValue === '' || themeValue === PLATFORM_TENANT.system) return false;
+  return previewSystem(catalog, tenantValue, themeValue) !== themeValue;
 }
 
 /** The system id a Tenant menu value selects: a system in the catalogue, else `default` (also for stale values and non-strings). */

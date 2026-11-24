@@ -33,6 +33,8 @@ export interface StudioDeps {
   /** Presets a draft may extend. */
   presets: readonly DesignSystem[];
   tenants: TenantRegistry;
+  /** The registry's seed tenants: part of the deployment, so never deleted here. Default: Platform only. */
+  seed?: readonly Tenant[];
   /** Called after a system's `current` pointer moved (publish, rollback, recompile). */
   onCurrentChanged?: (systemId: string) => void;
   now?: () => Date;
@@ -60,7 +62,7 @@ const withoutTimestamp = ({ updatedAt: _, ...input }: StudioDraft): StudioInput 
 const MAX_TENANT_SYSTEMS = 20;
 const shaOfFontSrc = (src: string) => /\/([0-9a-f]{64})\.woff2$/.exec(src)?.[1];
 
-export function createStudio({ store, repository, fonts, presets, tenants, onCurrentChanged, now = () => new Date(), log = console.error }: StudioDeps) {
+export function createStudio({ store, repository, fonts, presets, tenants, seed = [DEFAULT_TENANT], onCurrentChanged, now = () => new Date(), log = console.error }: StudioDeps) {
   const compiled = new Map<string, Promise<CompileResult>>();
 
   /** Compiles `input` as the design system `systemId` of `tenant`, at `version`, reusing an identical earlier compile. */
@@ -125,6 +127,14 @@ export function createStudio({ store, repository, fonts, presets, tenants, onCur
     }
   }
 
+  /** Removes everything stored for one design system (the caller holds its lock): published versions, drafts, records, fonts. */
+  async function removeSystemData(systemId: string): Promise<void> {
+    await store.removeSystem(systemId);
+    await repository.deleteSystemRecords(systemId);
+    await fonts.retain(systemId, new Set());
+    onCurrentChanged?.(systemId);
+  }
+
   return {
     /**
      * The design system a request may act on, or undefined (refuse it). Never trusts the id: the tenant's own
@@ -177,6 +187,26 @@ export function createStudio({ store, repository, fonts, presets, tenants, onCur
       if (tenant.systems.length >= MAX_TENANT_SYSTEMS) throw new StudioError(`A tenant can have at most ${MAX_TENANT_SYSTEMS} design systems.`);
       await saveDraft(systemId, { ...templateInput('default'), label });
       return systemId;
+    },
+
+    /** Changes a variant's display label. It reaches the published manifest with the variant's next publish. */
+    async renameSystem(tenant: Tenant, systemId: string, label: string): Promise<void> {
+      if (!isVariantOf(tenant.id, systemId)) throw new StudioError(`The tenant's own design system is named after the tenant: rename ${tenant.name} instead.`);
+      await saveDraft(systemId, { ...withoutTimestamp(await requireDraft(systemId)), label });
+    },
+
+    /**
+     * Deletes a variant for good: its draft, its version records, every published version (the store), its fonts, and its
+     * place in the tenant's list. The tenant's own (default) system is deleted with the tenant, never alone. Visitors who
+     * picked it fall back to the tenant's default; an embed snippet naming it stops working.
+     */
+    async deleteSystem(tenant: Tenant, systemId: string): Promise<void> {
+      if (!isVariantOf(tenant.id, systemId)) throw new StudioError("A tenant's own design system cannot be deleted on its own: delete the tenant to remove it.");
+      await locked(systemId, async () => {
+        await removeSystemData(systemId);
+        await repository.unregisterSystem(tenant.id, systemId);
+      });
+      tenants.invalidate();
     },
 
     /** Maps the draft's non-canonical source paths (`{ path: canonical name }`); unlisted paths stay unmapped. */
@@ -309,6 +339,36 @@ export function createStudio({ store, repository, fonts, presets, tenants, onCur
       await repository.saveTenant(tenant);
       tenants.invalidate();
       return tenant;
+    },
+
+    /** Changes a tenant's name and host. The id never changes (every design-system id, embed snippet and secret is bound to it). */
+    async updateTenant(tenantId: string, fields: Pick<Tenant, 'name' | 'host'>): Promise<Tenant> {
+      const all = await tenants.all();
+      const current = all.find((t) => t.id === tenantId);
+      if (!current) throw new StudioError(`There is no tenant "${tenantId}".`);
+      const problem = Object.values(tenantProblems({ id: tenantId, ...fields }))[0];
+      if (problem) throw new StudioError(problem);
+      if (all.some((t) => t.id !== tenantId && t.host === fields.host)) throw new StudioError(`The host ${fields.host} already belongs to a tenant.`);
+      await repository.saveTenant({ id: tenantId, ...fields });
+      tenants.invalidate();
+      return { ...current, ...fields };
+    },
+
+    /**
+     * Deletes a tenant and everything it owns: every design system (drafts, version records, published versions, fonts),
+     * its embed origins and secrets, and its record. Idempotent per step and the record goes last, so a failure part-way
+     * leaves a tenant that can be deleted again. Platform's own seed tenants are part of the deployment and refused.
+     */
+    async deleteTenant(tenantId: string): Promise<void> {
+      const current = (await tenants.all()).find((t) => t.id === tenantId);
+      if (!current) throw new StudioError(`There is no tenant "${tenantId}".`);
+      if (seed.some((t) => t.id === tenantId)) throw new StudioError(`${current.name} is part of the platform and cannot be deleted.`);
+      const owned = (id: string) => id === tenantId || isVariantOf(tenantId, id);
+      const ids = new Set<string>([...current.systems, ...(await store.listSystems()), ...(await repository.listSystemIds(tenantId))].filter(owned));
+      for (const id of ids) await locked(id, () => removeSystemData(id));
+      await repository.deleteEmbedSettings(tenantId);
+      await repository.deleteTenant(tenantId);
+      tenants.invalidate();
     },
   };
 }
