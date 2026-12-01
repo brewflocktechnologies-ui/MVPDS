@@ -64,6 +64,13 @@ export const contrastPairs: readonly ContrastPair[] = [
   { fg: 'color.brand.stroke', bg: 'color.background.1', min: 3 },
   { fg: 'color.stroke.accessible', bg: 'color.surface.card', min: 3 },
   { fg: 'color.focus.stroke-outer', bg: 'color.surface.canvas', min: 3 },
+  // Added in canonical 1.2.0: chat bubbles, gradients, info status and presence.
+  { fg: 'color.foreground.on-brand', bg: 'color.brand.background-gradient-end', min: 4.5 },
+  { fg: 'color.message.own.foreground', bg: 'color.message.own.background', min: 4.5 },
+  { fg: 'color.message.other.foreground', bg: 'color.message.other.background', min: 4.5 },
+  { fg: 'color.status.info.foreground', bg: 'color.surface.card', min: 4.5 },
+  { fg: 'color.status.info.foreground', bg: 'color.status.info.background', min: 4.5 },
+  { fg: 'color.status.presence', bg: 'color.surface.card', min: 3 },
 ];
 
 /**

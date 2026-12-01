@@ -25,13 +25,26 @@ import { assertCompleteCanonical, assertPartialCanonical, canonicalToDtcg, order
 export interface ModeLayers {
   authored: Record<string, string>;
   generated?: Record<string, string>;
-  /** The complete `extends` preset for this mode. Presets have no base. */
-  base?: CanonicalTokenMap;
+  /** The `extends` preset for this mode (see `baseLayer`). Presets have no base. */
+  base?: Partial<CanonicalTokenMap>;
 }
 
 export interface CompiledMode {
   tokens: CanonicalTokenMap;
   origins: Record<CanonicalTokenName, TokenOrigin>;
+}
+
+/**
+ * The `base` layer a system extending `preset` gets for `mode`: the preset's values
+ * except the ones the preset itself derived. Those are re-derived from the extending
+ * system's own layers, so a tenant that authors only its brand also gets message
+ * bubbles and gradients in its brand, not in the preset's. Values the preset authored
+ * deliberately (even when equal to an alias) stay.
+ */
+export function baseLayer(preset: DesignSystem, mode: ColorMode): Partial<CanonicalTokenMap> {
+  const origins = preset.manifest.origins[mode];
+  const tokens = preset.tokens[mode];
+  return Object.fromEntries(canonicalTokenNames.filter((n) => origins?.[n] !== 'derived').map((n) => [n, tokens[n]])) as Partial<CanonicalTokenMap>;
 }
 
 /** Canonical tokens no layer or derive rule can fill. */

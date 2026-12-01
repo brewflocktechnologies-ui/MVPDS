@@ -8,11 +8,38 @@
  */
 import { canonicalTokenNames, canonicalTokens, type CanonicalTokenMap, type CanonicalTokenName } from './canonical';
 
-export type DeriveRule = { kind: 'alias'; from: CanonicalTokenName };
+/**
+ * `alias` copies another canonical token (after that one is resolved). `constant`
+ * fills a fixed, mode-independent value: for tokens no other token can seed, such as
+ * motion durations and easing curves. Constants never override an authored or base value.
+ */
+export type DeriveRule = { kind: 'alias'; from: CanonicalTokenName } | { kind: 'constant'; value: string };
 
 const alias = (from: CanonicalTokenName): DeriveRule => ({ kind: 'alias', from });
+const constant = (value: string): DeriveRule => ({ kind: 'constant', value });
+
+/** The token a rule reads from, or undefined for a constant. */
+const sourceOf = (rule: DeriveRule): CanonicalTokenName | undefined => (rule.kind === 'alias' ? rule.from : undefined);
 
 export const deriveRules: Partial<Record<CanonicalTokenName, DeriveRule>> = {
+  // Added in 1.2.0
+  'color.brand.background-gradient-end': alias('color.brand.background'),
+  'color.overlay.scrim': constant('#000000'),
+  'opacity.scrim': constant('0.4'),
+  'color.status.info.foreground': alias('color.brand.foreground'),
+  'color.status.info.background': alias('color.background.2'),
+  'color.status.info.border': alias('color.brand.stroke'),
+  'color.status.presence': alias('color.status.success.foreground'),
+  'color.message.own.background': alias('color.brand.background'),
+  'color.message.own.foreground': alias('color.foreground.on-brand'),
+  'color.message.other.background': alias('color.background.2'),
+  'color.message.other.foreground': alias('color.foreground.1'),
+  'motion.duration.fast': constant('120ms'),
+  'motion.duration.normal': constant('200ms'),
+  'motion.duration.slow': constant('300ms'),
+  // `ease`, spelled out so existing transitions look the same after the switch to tokens.
+  'motion.easing.standard': constant('cubic-bezier(0.25, 0.1, 0.25, 1)'),
+  'motion.easing.emphasized': constant('cubic-bezier(0.34, 1.56, 0.64, 1)'),
   // Added in 1.1.0
   'size.unit': alias('spacing.xs'),
   'color.status.success.border': alias('color.status.success.foreground'),
@@ -50,7 +77,7 @@ export function deriveMissing(partial: Partial<Record<string, string>>): Derived
     progress = false;
     for (const [name, rule] of Object.entries(deriveRules) as [CanonicalTokenName, DeriveRule][]) {
       if (tokens[name] !== undefined && tokens[name] !== '') continue;
-      const value = tokens[rule.from];
+      const value = rule.kind === 'constant' ? rule.value : tokens[rule.from];
       if (value === undefined || value === '') continue;
       tokens[name] = value;
       derived.push(name);
@@ -65,13 +92,18 @@ export function assertValidDeriveRules(): void {
   const known = new Set<string>(canonicalTokenNames);
   for (const [name, rule] of Object.entries(deriveRules) as [string, DeriveRule][]) {
     if (!known.has(name)) throw new Error(`derive rule for unknown token ${name}`);
+    if (rule.kind === 'constant') {
+      if (rule.value === '') throw new Error(`derive rule ${name} has an empty constant`);
+      continue;
+    }
     if (!known.has(rule.from)) throw new Error(`derive rule ${name} ← unknown token ${rule.from}`);
     const seen = new Set<string>([name]);
     let cursor: string | undefined = rule.from;
     while (cursor && cursor in deriveRules) {
       if (seen.has(cursor)) throw new Error(`derive cycle through ${cursor}`);
       seen.add(cursor);
-      cursor = deriveRules[cursor as CanonicalTokenName]?.from;
+      const next: DeriveRule | undefined = deriveRules[cursor as CanonicalTokenName];
+      cursor = next ? sourceOf(next) : undefined;
     }
   }
   const sinceLater = canonicalTokens.filter((d) => d.since !== '1.0.0' && !(d.name in deriveRules));

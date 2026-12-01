@@ -6,6 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateEmbedSigningKey } from '@ds/embed-auth';
+import { canonicalVersion } from '@ds/tokens';
 import { createCatalogApi, type CatalogResponse } from '../src/server/catalog-api';
 import { builtInKinds } from '../src/server/catalog';
 import { catalogToken, catalogTokenProblem } from '../src/server/config';
@@ -93,7 +94,7 @@ describe('contents', () => {
     expect(body.systems.map((s) => `${s.kind}:${s.id}`)).toEqual(['preset:default', 'tenant:github', 'other:orphan']);
 
     const github = body.systems.find((s) => s.id === 'github')!;
-    expect(github).toMatchObject({ label: 'GitHub', version: '1.0.0', extends: 'default', canonicalVersion: '1.1.0', tenant: { id: 'github', name: 'GitHub', host: 'github.localhost' } });
+    expect(github).toMatchObject({ label: 'GitHub', version: '1.0.0', extends: 'default', canonicalVersion, tenant: { id: 'github', name: 'GitHub', host: 'github.localhost' } });
     expect(github.assets).toEqual({
       'tokens.css': '/ds/github/1.0.0/tokens.css',
       'tokens.json': '/ds/github/1.0.0/tokens.json',

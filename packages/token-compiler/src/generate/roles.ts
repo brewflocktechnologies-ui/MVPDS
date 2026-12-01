@@ -63,6 +63,19 @@ export const colorRoles: Partial<Record<CanonicalTokenName, ColorRole>> = {
 
   'color.focus.stroke-outer': role('secondary', 40, 80),
   'color.focus.stroke-inner': role('neutral', 100, 10),
+
+  // Canonical 1.2.0: each matches the role of the token its derive rule aliases, so a
+  // generated system looks the same as a derived one (the scrim is neutral tone 0, black).
+  'color.brand.background-gradient-end': role('brand', 40, 40),
+  'color.overlay.scrim': role('neutral', 0, 0),
+  'color.status.info.foreground': role('brand', 40, 80),
+  'color.status.info.background': role('neutral', 98, 12),
+  'color.status.info.border': role('brand', 40, 80),
+  'color.status.presence': role('success', 40, 80),
+  'color.message.own.background': role('brand', 40, 40),
+  'color.message.own.foreground': role('neutral', 100, 100),
+  'color.message.other.background': role('neutral', 98, 12),
+  'color.message.other.foreground': role('neutral', 10, 90),
 };
 
 /** Status hues when a seed names none (Material 3 error, and success/warning custom colours). */

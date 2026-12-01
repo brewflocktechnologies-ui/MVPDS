@@ -90,9 +90,28 @@ Presets are `default`, `material3`, `fluent2`. Fixture tenants are compiled over
 
 **Context.** The canonical layer must grow without breaking tenants who published earlier.
 
-**Decision.** `canonical.ts` carries `canonicalVersion` (now **1.1.0**). Minor versions only add tokens. Every token is either derivable (`deriveRules` in `packages/tokens/src/derive.ts`) or a root token that falls back to the base; tokens added after 1.0.0 must be derivable. 1.1.0 adds `size.unit`, `color.status.success.border` and `color.status.warning.border` (79 tokens). Deprecations are aliases kept for one major.
+**Decision.** `canonical.ts` carries `canonicalVersion` (now **1.2.0**). Minor versions only add tokens. Every token is either derivable (`deriveRules` in `packages/tokens/src/derive.ts`) or a root token that falls back to the base; tokens added after 1.0.0 must be derivable. 1.1.0 adds `size.unit`, `color.status.success.border` and `color.status.warning.border` (79 tokens). 1.2.0 adds 16 tokens for the chat components (95 tokens): see [ADR: Canonical 1.2.0](#adr-canonical-120-chat-motion-and-constant-derive-rules). Deprecations are aliases kept for one major.
 
 **Consequences.** Enforced by a test. A canonical minor recompiles every published tenant into a new patch version.
+
+## ADR: Canonical 1.2.0: chat, motion and constant derive rules
+
+**Context.** The chat components ported from the chat widget need colours, a backdrop and motion that tenants can theme. The 79 tokens of 1.1.0 had no bubble colours, no informational status, no presence colour, no scrim and no duration or easing tokens, so components used literal timings (ROADMAP "Motion tokens").
+
+**Decision.**
+- **New tokens (16):**
+  - `color.message.{own,other}.{background,foreground}`
+  - `color.status.info.{foreground,background,border}` and `color.status.presence`
+  - `color.brand.background-gradient-end`
+  - `color.overlay.scrim` and `opacity.scrim` (colour tokens stay opaque, so the backdrop is painted at an opacity)
+  - `motion.duration.{fast,normal,slow}` and `motion.easing.{standard,emphasized}`
+- **New domains and types:** `Message` and `Motion`; DTCG types `duration` and `cubicBezier`. The sanitizer and the DTCG importer already accepted both types.
+- **Derive rules:** a second rule kind, `constant`, fills a fixed value no other token can seed (motion, the scrim). Everything else is an `alias` of the token it specialises: own bubble ← brand, other bubble ← `background.2` / `foreground.1`, info ← brand foreground and stroke, presence ← success foreground, gradient end ← brand fill.
+- **Base layer:** a system that `extends` a preset no longer inherits the values the preset itself **derived** (`baseLayer` in `@ds/tokens/compile`). They are re-derived from the extending system's own values. So a tenant that authors only its brand gets bubbles and gradients in its brand, not Default's. This also applies to the 1.1.0 aliases Default derives (`size.unit`, the success and warning borders).
+- **Gate and generator:** six contrast pairs cover the new colours. The HCT generator has a role for each, matching the role of its alias source.
+- **Not tokenised:** glass/backdrop blur and neon glow (the gate cannot check text on a translucent blurred surface) and z-index (unitless layer numbers stay local to components).
+
+**Consequences.** Every published tenant recompiles (`pnpm studio:recompile`). A tenant that authored success or warning text but no border now gets a border in its own colour. `button.styles.ts`, `field.styles.ts` and `ds-typing-indicator` use the motion tokens.
 
 ## ADR: Embed and dashboard platform decisions (§10)
 

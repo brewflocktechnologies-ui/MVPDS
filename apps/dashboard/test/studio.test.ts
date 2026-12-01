@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { parseArtifacts } from '@ds/tokens';
+import { canonicalVersion, parseArtifacts } from '@ds/tokens';
 import { PublishBlockedError } from '@ds/token-compiler';
 import { importInput, mappingChoices, seedInput, sourcePaths, templateInput } from '../src/server/studio/inputs';
 import { StudioError } from '../src/server/studio/studio';
@@ -146,7 +146,7 @@ describe('publish and rollback', () => {
     await studio.startDraft(tenant, tenant.id, seed);
     expect(await studio.publish(tenant, tenant.id, 'minor')).toBe('1.0.0');
     expect(await store.getCurrent('initech')).toBe('1.0.0');
-    expect(await repository.getVersion('initech', '1.0.0')).toMatchObject({ reason: 'publish', canonicalVersion: '1.1.0', input: seed });
+    expect(await repository.getVersion('initech', '1.0.0')).toMatchObject({ reason: 'publish', canonicalVersion, input: seed });
     expect((await tenants.forHost('initech.localhost')).systemId).toBe('initech');
     expect(changed).toEqual(['initech']);
   });

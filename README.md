@@ -40,7 +40,7 @@ Step-by-step local run, human verification and the production checklist: [localr
 |---|---|---|
 | Built-in source | `packages/tokens/sources/default/*.tokens.json` | DTCG in canonical names: the one built-in system |
 | Adapter | `packages/tokens/src/adapters/` | `identity.ts`: the **only** code that knows a source's vocabulary (a future vendor source adds its own adapter here) |
-| Canonical contract | `packages/tokens/src/canonical.ts`, `derive.ts` | 79 tokens across 11 domains (`canonicalVersion` 1.1.0); each token is derivable or a root token |
+| Canonical contract | `packages/tokens/src/canonical.ts`, `derive.ts` | 95 tokens across 13 domains (`canonicalVersion` 1.2.0); each token is derivable or a root token |
 | Design systems | `packages/tokens/src/{system,compile,contrast}.ts`, `scripts/build.ts` | Complete token set per mode with origins, generator provenance, a contrast summary and web fonts, published as `tokens.css` / `tokens.json` / `manifest.json` per immutable version through a `DesignSystemStore` |
 | Token compiler | `packages/token-compiler` | Bring your own design system: importers (DTCG, DTCG Resolver, shadcn CSS, seed), sanitizer, HCT mode generator, WCAG publish gate with suggestions, `publish` to a store |
 | Token engine | `packages/engine` | `core` (framework-free), `/react` providers, `/next` server helpers, `/embed` shadow-root theming, `/init-script` |

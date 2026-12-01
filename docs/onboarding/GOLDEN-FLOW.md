@@ -48,7 +48,7 @@ Both converters, and any vendor added later, run through one command that detect
 
 Rules every value passes (`values/sanitize.ts`, `limits.ts`):
 
-- **Names**: a source path equal to a canonical token name maps automatically (`color.brand.background`). Any other path is *unmapped* until you map it in the Studio. One source path per canonical slot. The platform has **79 canonical tokens**; a tenant need not author all of them, Default, which every tenant extends, fills the rest.
+- **Names**: a source path equal to a canonical token name maps automatically (`color.brand.background`). Any other path is *unmapped* until you map it in the Studio. One source path per canonical slot. The platform has **95 canonical tokens**; a tenant need not author all of them, Default, which every tenant extends, fills the rest.
 - **Colours**: hex, `rgb()`, `hsl()`, `oklch()`, `oklab()` or named, and **opaque**. Translucent colours are rejected (the shadcn importer is the only one that composites).
 - **Lengths**: `px` (or `0`). `rem`, `em` and `%` are rejected.
 - **Types**: `color`, `dimension`, `duration`, `fontFamily`, `fontWeight`, `number`, `shadow`, `cubicBezier`. A source `$type` must match the canonical type (a `number` is not a `dimension`).
@@ -71,7 +71,7 @@ Rules every value passes (`values/sanitize.ts`, `limits.ts`):
 
 ## Phase 1: Triage and convert
 
-1. Resolve the export against the canonical contract: which of the 79 tokens exist, which do not, which values are translucent, `rem`, or the wrong `$type`.
+1. Resolve the export against the canonical contract: which of the 95 tokens exist, which do not, which values are translucent, `rem`, or the wrong `$type`.
 2. Write a **coverage and gap report** and decide each gap: author it from the source, infer it from a documented anchor, or let Default fill it. **Every inferred value goes on a sign-off list for the tenant.**
 3. Produce two files with canonical names: `light.tokens.json` and `dark.tokens.json`. Put the mode-independent tokens (radius, spacing, type scale) in **both** files. Record the provenance of each token in `$description` and keep a mapping table.
 4. Commit the files. `.data/` is gitignored, so the committed inputs are what make the onboarding repeatable.

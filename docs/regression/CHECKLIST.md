@@ -27,9 +27,9 @@ Baseline unit test counts (`pnpm test --force`):
 
 | Package | Tests | Covers |
 |---|---|---|
-| `@ds/tokens` | 42 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`, `removeSystem`), tenant over Default, WCAG for Default × mode |
+| `@ds/tokens` | 45 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`, `removeSystem`), tenant over Default, WCAG for Default × mode |
 | `@ds/platform-client` | 107 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
-| `@ds/token-compiler` | 157 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry) |
+| `@ds/token-compiler` | 159 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry) |
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
 | `@ds/lit` | 61 | web components in Chromium: forms, labels, keyboard, scoped registries, RTL |

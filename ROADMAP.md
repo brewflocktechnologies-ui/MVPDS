@@ -30,7 +30,6 @@ Phases from [proposal 001](docs/proposals/001-lit-and-shadcn-component-libraries
 - **Store vendor choice.** Design systems, fonts and Studio data use the filesystem implementations behind `DesignSystemStore` and `StudioRepository`. No object store or CDN vendor is chosen.
 - **Shared stores for multiple instances.** The replay guard, panel sessions and rate limiters are in process memory, so the dashboard must run as a single instance until shared implementations (for example Redis) are passed to `createEmbedAuthApi`.
 - **OTS font sanitising.** Uploaded WOFF2 files get header, length and size checks, but are not run through a font sanitiser (OTS) before they are served.
-- **Motion tokens.** The canonical contract has no duration or easing tokens yet, so components use no themeable motion.
 - **Importers for Tokens Studio's legacy format and native Figma.** Figma and Tokens Studio come in as DTCG exports. There is no importer for Tokens Studio's legacy JSON or for Figma variables through the Figma API.
 - **WebKit native scoped registries.** WebKit can't construct a `CustomElementRegistry` yet, so the 3 AT-14 native-registry variants skip there. The random-alias fallback is tested in WebKit instead.
 - **WebKit cross-origin iframe focus.** WebKit ignores programmatic focus inside a cross-origin frame without user activation. When the panel opens from the keyboard, focus lands on the panel frame, not the message field, and Tab continues inside it.

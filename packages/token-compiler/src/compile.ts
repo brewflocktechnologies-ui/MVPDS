@@ -31,7 +31,7 @@ import {
   type TokenOrigin,
   type VendorTrust,
 } from '@ds/tokens';
-import { artifactsFor, assembleSystem, builtInPrivileges, missingTokens, modeRecord, type ModeLayers, type TrustedEmit } from '@ds/tokens/compile';
+import { artifactsFor, assembleSystem, baseLayer, builtInPrivileges, missingTokens, modeRecord, type ModeLayers, type TrustedEmit } from '@ds/tokens/compile';
 import { contrastGate, planFixes, type FixPlan, type Suggestion } from './gate';
 import { generateBrandStates, generateFromSeed, generateModeFrom, type GeneratedMode } from './generate/generator';
 import { mcuSpecVersion } from './generate/palette';
@@ -257,10 +257,10 @@ async function compile(input: CompileInput, { presets }: CompileOptions, privile
   const sanitized = sanitizeImport(imported, errors);
   const authored = modeRecord((m) => sanitized[m] ?? {});
   if (!pinLimit) applyPins(input.pins, authored, errors);
-  const base = preset?.tokens as Record<ColorMode, Values> | undefined;
+  const base = preset ? modeRecord((m) => baseLayer(preset, m) as Values) : undefined;
   const generated = generate(input, authored, base, errors, warnings);
   const layers = modeRecord(
-    (m): ModeLayers => ({ authored: authored[m], generated: valuesOf(generated[m]), ...(preset ? { base: preset.tokens[m] } : {}) }),
+    (m): ModeLayers => ({ authored: authored[m], generated: valuesOf(generated[m]), ...(base ? { base: base[m] } : {}) }),
   );
   const missing = colorModes.flatMap((mode) => missingTokens(layers[mode]).map((token) => ({ mode, token })));
   for (const { mode, token } of missing) {

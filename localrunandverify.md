@@ -192,7 +192,7 @@ Open http://localhost:5173. The lab is the internal Vite app that exercises Defa
 5. **System mode.** Click System. In DevTools → Rendering, set "Emulate CSS prefers-color-scheme" to dark, then light. The page follows live.
 6. **Persistence without a flash.** Choose GitHub and Dark, then reload. The page comes back in the same state with no light flash. Application → Local Storage → `mvpds` holds `{"system":"github","mode":"dark"}`.
 7. **Settings.** The Appearance card offers the same choices and drives the same state as the header.
-8. **Token Inspector.** The summary shows the system, mode and 79 tokens. Under GitHub, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Every contrast row passes in every system and mode. Type `radius` in the filter: only radius tokens remain.
+8. **Token Inspector.** The summary shows the system, mode and 95 tokens. Under GitHub, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Every contrast row passes in every system and mode. Type `radius` in the filter: only radius tokens remain.
 9. **Parity (AT-13).** Open **Parity**. The same specimen renders twice, in React and in Lit: every Button variant × size plus disabled, the Input with label, hint, required, error and disabled, and the Card with title, subtitle, actions and footer. Switch systems and modes: both columns change identically. Tab through both columns: the focus rings match.
 10. **RTL.** On Parity, click RTL. Both specimens mirror (labels, padding and card actions move to the other side), and still match each other. Click LTR to go back.
 

@@ -78,6 +78,42 @@ describe('canonical schema', () => {
     for (const t of later) expect(deriveRules, t.name).toHaveProperty([t.name]);
   });
 
+  it('1.2.0 adds message, info, presence, scrim, gradient and motion tokens, all derivable', () => {
+    const added = canonicalTokens.filter((t) => t.since === '1.2.0').map((t) => t.name);
+    expect(added).toEqual(
+      expect.arrayContaining([
+        'color.message.own.background',
+        'color.message.other.foreground',
+        'color.status.info.foreground',
+        'color.status.presence',
+        'color.overlay.scrim',
+        'opacity.scrim',
+        'color.brand.background-gradient-end',
+        'motion.duration.fast',
+        'motion.easing.emphasized',
+      ]),
+    );
+    expect(canonicalTokens.filter((t) => t.domain === 'Motion').map((t) => t.type)).toEqual(
+      expect.arrayContaining(['duration', 'cubicBezier']),
+    );
+  });
+
+  it('constant derive rules fill motion tokens, but never override an authored value', () => {
+    const { tokens, derived } = deriveMissing({ 'motion.duration.fast': '80ms' });
+    expect(tokens['motion.duration.fast']).toBe('80ms');
+    expect(tokens['motion.duration.slow']).toBe('300ms');
+    expect(tokens['opacity.scrim']).toBe('0.4');
+    expect(derived).toContain('motion.duration.slow');
+    expect(derived).not.toContain('motion.duration.fast');
+  });
+
+  it('a tenant that authors only the brand gets message bubbles and gradients in its brand', () => {
+    const { tokens } = deriveMissing({ 'color.brand.background': '#123456', 'color.foreground.on-brand': '#FFFFFF' });
+    expect(tokens['color.message.own.background']).toBe('#123456');
+    expect(tokens['color.brand.background-gradient-end']).toBe('#123456');
+    expect(tokens['color.message.own.foreground']).toBe('#FFFFFF');
+  });
+
   it('derive rules chain to a fixed point and never overwrite authored values', () => {
     const { tokens, derived } = deriveMissing({ 'radius.medium': '6px', 'radius.input': '2px' });
     expect(tokens['radius.control']).toBe('6px');

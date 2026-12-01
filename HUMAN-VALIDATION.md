@@ -29,7 +29,7 @@ pnpm registry
 
 1. Switching tenant and mode restyles Button, Input and Card without a reload. With `pnpm dashboard` running (or `pnpm platform`, which shares the catalogue token), the **Tenant** picker lists Platform plus the published Studio tenants. `<html>` shows `data-ds-system` (`default`, a tenant id, or `<tenant>--<variant>`) and `data-ds-mode`. A **Theme** selector appears only for a tenant with more than one design system.
 2. System mode follows the emulated `prefers-color-scheme` live. A reload restores the choice with no flash.
-3. Token Inspector shows 79 tokens with their origins and the contrast checks. All pass in every system and mode; there are no exceptions.
+3. Token Inspector shows 95 tokens with their origins and the contrast checks. All pass in every system and mode; there are no exceptions.
 4. **Parity:** React and Lit specimens look identical for every system the page offers and both modes, and the focus rings match. The **RTL** toggle mirrors both.
 
 ## Dashboard (§5): `pnpm dashboard`, http://localhost:3000, http://github.localhost:3000, http://google.localhost:3000, http://microsoft.localhost:3000

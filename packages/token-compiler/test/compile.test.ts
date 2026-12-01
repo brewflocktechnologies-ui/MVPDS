@@ -37,6 +37,27 @@ describe('the trusted built-in path is byte-equal to the static build', () => {
 });
 
 describe('compileDesignSystem', () => {
+  it("re-derives what the preset derived from the tenant's own values (canonical 1.2.0 bubbles, gradients)", async () => {
+    const { system, report } = await compile({
+      ...meta,
+      extends: 'default',
+      source: { format: 'dtcg', modes: { light: dtcg({ 'color.brand.background': '#C2410C', 'motion.duration.fast': '90ms' }) } },
+    });
+    expect(report.errors).toEqual([]);
+    const { tokens } = system!;
+    const { origins } = system!.manifest;
+    for (const mode of ['light', 'dark'] as const) {
+      expect(tokens[mode]['color.message.own.background'], mode).toBe(tokens[mode]['color.brand.background']);
+      expect(tokens[mode]['color.brand.background-gradient-end'], mode).toBe(tokens[mode]['color.brand.background']);
+      expect(origins[mode]['color.message.own.background'], mode).toBe('derived');
+    }
+    expect(tokens.light['color.message.own.background']).toBe('#C2410C');
+    expect(tokens.light['motion.duration.fast']).toBe('90ms');
+    expect(tokens.light['motion.duration.slow']).toBe('300ms');
+    // Values Default authored are still taken from it.
+    expect(origins.light['font.family.base']).toBe('base');
+  });
+
   it('fills a partial system from its extends preset and records origins and provenance', async () => {
     const result = await compile({
       ...meta,

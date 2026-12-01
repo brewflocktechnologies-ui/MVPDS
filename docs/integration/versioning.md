@@ -7,7 +7,7 @@ Proposal 001 §3.5 and §2.1, plus the canonical-versioning ADR in `DECISIONS.md
 | `@ds/react`, `@ds/lit` (npm) and the shadcn registry items | `package.json` `version` | Component contract: props, attributes, events, slots, parts |
 | Embed (`/embed/v1/loader.js`, `<ds-chat-widget-v1>`) | URL path and tag name (`v1`) | Snippet, `data-*` config, host API (`window.dsChat`), postMessage protocol |
 | Loader ⇄ panel protocol | `version` in every message (`PROTOCOL_VERSION`, now 1) | Message schemas in `packages/embed/src/protocol.ts` |
-| Canonical token contract | `canonicalVersion` in `packages/tokens/src/canonical.ts` (now 1.1.0) | Token names, types and derive rules |
+| Canonical token contract | `canonicalVersion` in `packages/tokens/src/canonical.ts` (now 1.2.0) | Token names, types and derive rules |
 | A tenant's design system | `/ds/<id>/<version>/` and `current.json` | Its compiled `tokens.css` / `tokens.json` / `manifest.json` |
 
 ## Component libraries: semver tied to the component contract
