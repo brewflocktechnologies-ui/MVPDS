@@ -70,7 +70,8 @@ packages/lit             atomic design: src/atoms (ds-button, ds-icon-button, ds
                          ds-icon (registry in base/icon-glyphs.ts), ds-badge, ds-status-dot, ds-spinner, ds-tooltip, ds-menu-item),
                          src/molecules (ds-avatar, ds-chat-launcher, ds-message-bubble, ds-chat-composer, ds-quick-replies, ds-menu,
                          ds-emoji-picker, ds-confirm-dialog (native showModal), ds-chat-footer, ds-consent-banner, ds-greet-input, ds-welcome-hero),
-                         src/organisms (ds-chat-header, ds-message-list), src/templates (stories only); a tier composes only
+                         src/organisms (ds-chat-header, ds-message-list, ds-chat-panel (slot shell), ds-chat-status, ds-chat-form (schema),
+                         ds-welcome-card, ds-greet-window, ds-chatbar, ds-image-cropper), src/templates (stories only); a tier composes only
                          lower tiers; Storybook titles and test/<tier>.browser.test.ts follow the tiers;
                          ScopedElementsMixin (native scoped registries, else random per-page aliases; no polyfill); dist + CEM
 packages/embed           loader.js (classic IIFE) → launcher chunk (<ds-chat-widget-v1>, shadow DOM) → panel.html iframe;

@@ -1,9 +1,22 @@
-// Organisms: ds-chat-header, ds-message-list (with ds-message-bubble).
+// Organisms: ds-chat-header, ds-message-list (with ds-message-bubble), ds-chat-panel, ds-chat-status, ds-chat-form,
+// ds-welcome-card, ds-greet-window, ds-chatbar, ds-image-cropper.
 import { describe, expect, it, vi } from 'vitest';
 import { page, userEvent } from '@vitest/browser/context';
 import '../src/define';
-import type { DsMessageList } from '../src';
-import { mount, part, rgb, settle, systemTokens } from './fixture';
+import type {
+  ChatFormSchema,
+  CropDetail,
+  DsChatbar,
+  DsChatForm,
+  DsChatHeader,
+  DsChatPanel,
+  DsChatStatus,
+  DsGreetWindow,
+  DsImageCropper,
+  DsMessageList,
+  DsWelcomeCard,
+} from '../src';
+import { deepActiveElement, expectTokenDriven, mount, part, rgb, settle, systemTokens } from './fixture';
 
 const tokens = systemTokens('default', 'light');
 
@@ -66,5 +79,258 @@ describe('ds-message-list and ds-message-bubble', () => {
     await expect.element(page.getByText('Ada')).toBeVisible();
     // The own author is for screen readers only.
     expect(own.shadowRoot!.querySelector('.visually-hidden')!.textContent).toBe('You');
+  });
+});
+
+describe('ds-chat-header (presence, expand, actions)', () => {
+  it('puts presence on the avatar, shows actions, and asks to expand or collapse', async () => {
+    const header = await mount<DsChatHeader>(`<ds-chat-header heading="Acme" presence="online" expandable>
+      <ds-icon-button slot="actions" label="Call"><ds-icon name="phone"></ds-icon></ds-icon-button>
+    </ds-chat-header>`);
+    const avatar = header.shadowRoot!.querySelector('[part="header"] > *')!;
+    expect(avatar.getAttribute('presence') ?? (avatar as unknown as { presence: string }).presence).toBe('online');
+    await expect.element(page.getByRole('button', { name: 'Call' })).toBeVisible();
+    const requests: boolean[] = [];
+    header.addEventListener('ds-expand-toggle', (e) => requests.push((e as CustomEvent).detail.expanded));
+    await page.getByRole('button', { name: 'Expand chat' }).click();
+    header.expanded = true;
+    await settle(header.parentElement!);
+    await page.getByRole('button', { name: 'Collapse chat' }).click();
+    expect(requests).toEqual([true, false]);
+  });
+});
+
+describe('ds-chat-panel', () => {
+  it('is a named dialog region that is hidden until open, with slots for every part (tenant check)', async () => {
+    const panel = await mount<DsChatPanel>(`<ds-chat-panel label="Chat with Acme">
+      <ds-chat-header slot="header" heading="Acme"></ds-chat-header>
+      <p>Body</p>
+      <ds-chat-composer slot="composer"></ds-chat-composer>
+      <ds-chat-footer slot="footer">Powered by Acme</ds-chat-footer>
+    </ds-chat-panel>`);
+    expect(getComputedStyle(part(panel, 'panel')).visibility).toBe('hidden');
+    panel.open = true;
+    await settle(panel.parentElement!);
+    expect(getComputedStyle(part(panel, 'panel')).visibility).toBe('visible');
+    await expect.element(page.getByRole('dialog', { name: 'Chat with Acme' })).toBeVisible();
+    await expect.element(page.getByRole('heading', { name: 'Acme' })).toBeVisible();
+    const narrow = part(panel, 'panel').getBoundingClientRect().width;
+    panel.expanded = true;
+    await settle(panel.parentElement!);
+    expect(part(panel, 'panel').getBoundingClientRect().width).toBeGreaterThan(narrow);
+    await expectTokenDriven('<ds-chat-panel open></ds-chat-panel>', 'panel', 'background-color', 'color.surface.card');
+  });
+});
+
+describe('ds-chat-status', () => {
+  it('announces connecting and the queue position; closed offers a new chat (tenant check)', async () => {
+    await mount('<ds-chat-status state="connecting"></ds-chat-status>');
+    await expect.element(page.getByRole('status').first()).toBeInTheDocument();
+    await expect.element(page.getByText('Connecting…').first()).toBeInTheDocument();
+    const queued = await mount<DsChatStatus>('<ds-chat-status state="queued" position="3"></ds-chat-status>');
+    expect(queued.shadowRoot!.querySelector('.position')!.textContent).toContain('3');
+    await expect.element(page.getByText('Your place in line', { exact: false })).toBeInTheDocument();
+    const closed = await mount<DsChatStatus>('<ds-chat-status state="closed"></ds-chat-status>');
+    const onNew = vi.fn();
+    closed.addEventListener('ds-start-new', onNew);
+    await page.getByRole('button', { name: 'Start a new chat' }).click();
+    expect(onNew).toHaveBeenCalledOnce();
+    for (const system of ['default', 'alt']) {
+      const host = await mount<DsChatStatus>('<ds-chat-status state="queued" position="2"></ds-chat-status>', { system });
+      expect(getComputedStyle(host.shadowRoot!.querySelector('.position')!).color).toBe(rgb(systemTokens(system, 'light')['color.brand.foreground']));
+    }
+  });
+});
+
+describe('ds-chat-form', () => {
+  const schema: ChatFormSchema = {
+    id: 'prechat',
+    title: 'Before we start',
+    subtitle: 'Tell us a little about you.',
+    fields: [
+      { name: 'name', label: 'Name', type: 'text', required: true },
+      { name: 'email', label: 'Email', type: 'email', required: true },
+      { name: 'topic', label: 'Topic', type: 'select', options: ['Billing', 'Sales'], placeholder: 'Choose' },
+      { name: 'message', label: 'Message', type: 'textarea' },
+    ],
+  };
+
+  it('renders a named form of design-system fields from the schema', async () => {
+    const form = await mount<DsChatForm>('<ds-chat-form></ds-chat-form>');
+    form.schema = schema;
+    await settle(form.parentElement!);
+    await expect.element(page.getByRole('form', { name: 'Before we start' })).toBeVisible();
+    await expect.element(page.getByRole('textbox', { name: 'Name' })).toBeVisible();
+    await expect.element(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
+    await expect.element(page.getByRole('combobox', { name: 'Topic' })).toBeVisible();
+    await expect.element(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
+  });
+
+  it('checks required fields and email, focuses the first invalid field, then submits trimmed values', async () => {
+    const form = await mount<DsChatForm>('<ds-chat-form></ds-chat-form>');
+    form.schema = schema;
+    await settle(form.parentElement!);
+    const submits: unknown[] = [];
+    const changes: string[] = [];
+    form.addEventListener('ds-form-submit', (e) => submits.push((e as CustomEvent).detail));
+    form.addEventListener('ds-field-change', (e) => changes.push((e as CustomEvent).detail.name));
+    await page.getByRole('button', { name: 'Start chat' }).click();
+    expect(submits).toEqual([]);
+    await expect.element(page.getByText('Name is required')).toBeVisible();
+    await expect.element(page.getByText('Email is required')).toBeVisible();
+    await expect.poll(deepActiveElement).toBe(page.getByRole('textbox', { name: 'Name' }).element());
+    await page.getByRole('textbox', { name: 'Name' }).fill('  Ada  ');
+    await page.getByRole('textbox', { name: 'Email' }).fill('ada@');
+    await page.getByRole('button', { name: 'Start chat' }).click();
+    await expect.element(page.getByText('Enter a valid email address')).toBeVisible();
+    await expect.element(page.getByRole('textbox', { name: 'Email' })).toHaveAttribute('aria-invalid', 'true');
+    await page.getByRole('textbox', { name: 'Email' }).fill('ada@example.com');
+    await userEvent.selectOptions(page.getByRole('combobox', { name: 'Topic' }).element(), 'Sales');
+    await page.getByRole('button', { name: 'Start chat' }).click();
+    expect(submits).toEqual([{ formId: 'prechat', values: { name: 'Ada', email: 'ada@example.com', topic: 'Sales', message: '' } }]);
+    expect(changes).toContain('topic');
+  });
+
+  it('shows server errors and disables itself while submitting', async () => {
+    const form = await mount<DsChatForm>('<ds-chat-form></ds-chat-form>');
+    form.schema = { ...schema, submitLabel: 'Send' };
+    form.errors = { email: 'This address is blocked' };
+    form.submitting = true;
+    await settle(form.parentElement!);
+    await expect.element(page.getByText('This address is blocked')).toBeVisible();
+    await expect.element(page.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+  });
+});
+
+describe('ds-welcome-card', () => {
+  it('starts and closes, with the hero on the brand gradient (tenant check)', async () => {
+    const card = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi there" reply-time="Typically replies in 5 minutes"></ds-welcome-card>');
+    const onStart = vi.fn();
+    const onClose = vi.fn();
+    card.addEventListener('ds-start', onStart);
+    card.addEventListener('ds-close', onClose);
+    await expect.element(page.getByRole('heading', { name: 'Hi there' })).toBeVisible();
+    await expect.element(page.getByText('Typically replies in 5 minutes')).toBeVisible();
+    await page.getByRole('button', { name: 'Send us a message' }).click();
+    await page.getByRole('button', { name: 'Close chat' }).click();
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+    for (const system of ['default', 'alt']) {
+      const host = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi"></ds-welcome-card>', { system });
+      const t = systemTokens(system, 'light');
+      const image = getComputedStyle(part(host, 'card')).backgroundImage;
+      expect(image).toContain(rgb(t['color.brand.background']));
+      expect(image).toContain(rgb(t['color.brand.background-gradient-end']));
+    }
+  });
+});
+
+describe('ds-greet-window', () => {
+  it('opens the chat from its text, dismisses, takes a first message, and is hidden until open (tenant check)', async () => {
+    const greet = await mount<DsGreetWindow>('<ds-greet-window heading="Need help?" text="Ask us anything." input></ds-greet-window>');
+    expect(getComputedStyle(part(greet, 'window')).visibility).toBe('hidden');
+    greet.open = true;
+    await settle(greet.parentElement!);
+    const events: string[] = [];
+    for (const type of ['ds-open', 'ds-dismiss', 'ds-greet-submit']) greet.addEventListener(type, () => events.push(type));
+    await page.getByRole('button', { name: 'Need help? Ask us anything.' }).click();
+    await page.getByRole('textbox', { name: 'Message' }).fill('Hello');
+    await userEvent.keyboard('{Enter}');
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    expect(events).toEqual(['ds-open', 'ds-greet-submit', 'ds-dismiss']);
+    await expectTokenDriven('<ds-greet-window open heading="Hi"></ds-greet-window>', 'window', 'background-color', 'color.surface.card');
+  });
+});
+
+describe('ds-chatbar', () => {
+  it('the bar is a toggle with aria-expanded, an unread badge and the brand fill (tenant check)', async () => {
+    const bar = await mount<DsChatbar>('<ds-chatbar unread="2">Questions? Chat with us</ds-chatbar>');
+    const states: boolean[] = [];
+    bar.addEventListener('ds-open-change', (e) => states.push((e as CustomEvent).detail.open));
+    await expect.element(page.getByText('2 unread')).toBeInTheDocument();
+    await page.getByRole('button', { name: /Questions\? Chat with us/, expanded: false }).click();
+    await expect.element(page.getByRole('button', { name: /Questions\? Chat with us/, expanded: true })).toBeVisible();
+    expect(states).toEqual([true]);
+    await expectTokenDriven('<ds-chatbar>Chat</ds-chatbar>', 'control', 'background-color', 'color.brand.background');
+  });
+
+  it('the card layout is one button named by its heading and text', async () => {
+    await mount('<ds-chatbar layout="card">Questions about your order?<span slot="text">We reply in minutes.</span></ds-chatbar>');
+    await expect.element(page.getByRole('button', { name: 'Questions about your order? We reply in minutes.' })).toBeVisible();
+  });
+});
+
+describe('ds-image-cropper', () => {
+  /** A 100×50 PNG: left half red, right half blue. */
+  function testImage(): string {
+    const canvas = document.createElement('canvas');
+    canvas.width = 100;
+    canvas.height = 50;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = 'red';
+    ctx.fillRect(0, 0, 50, 50);
+    ctx.fillStyle = 'blue';
+    ctx.fillRect(50, 0, 50, 50);
+    return canvas.toDataURL('image/png');
+  }
+
+  async function openCropper(attributes = ''): Promise<DsImageCropper> {
+    const cropper = await mount<DsImageCropper>(`<ds-image-cropper ${attributes}></ds-image-cropper>`);
+    cropper.src = testImage();
+    cropper.open = true;
+    await settle(cropper.parentElement!);
+    await expect.poll(() => (cropper as unknown as { image: unknown }).image).toBeTruthy();
+    await settle(cropper.parentElement!);
+    return cropper;
+  }
+
+  it('is a modal dialog; Apply exports a PNG of the crop window at the requested width', async () => {
+    const cropper = await openCropper('width="128"');
+    await expect.element(page.getByRole('dialog', { name: 'Crop image' })).toBeVisible();
+    expect(part<HTMLDialogElement>(cropper, 'dialog').matches(':modal')).toBe(true);
+    const crops: CropDetail[] = [];
+    cropper.addEventListener('ds-crop', (e) => crops.push((e as CustomEvent).detail));
+    await page.getByRole('button', { name: 'Apply' }).click();
+    expect(crops).toHaveLength(1);
+    expect(crops[0]).toMatchObject({ shape: 'square', width: 128, height: 128 });
+    expect(crops[0].dataUrl.startsWith('data:image/png')).toBe(true);
+    expect(cropper.open).toBe(false);
+  });
+
+  it('a circle clips the corners; 16:9 changes the height', async () => {
+    const cropper = await openCropper('shape="circle" width="64"');
+    const circle = cropper.exportImage()!;
+    const img = new Image();
+    img.src = circle.dataUrl;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    expect(ctx.getImageData(1, 1, 1, 1).data[3]).toBe(0);
+    expect(ctx.getImageData(32, 32, 1, 1).data[3]).toBe(255);
+    cropper.shape = 'square';
+    cropper.aspect = '16:9';
+    await settle(cropper.parentElement!);
+    expect(cropper.exportImage()).toMatchObject({ width: 64, height: 36 });
+  });
+
+  it('the preview moves with the keyboard, + and - zoom, and Escape cancels', async () => {
+    const cropper = await openCropper();
+    const state = cropper as unknown as { offsetX: number; zoom: number; rotation: number };
+    const preview = page.getByRole('img', { name: /Image preview/ });
+    await preview.click();
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}++r');
+    expect(state.offsetX).toBe(20);
+    expect(state.zoom).toBeCloseTo(1.2);
+    expect(state.rotation).toBe(90);
+    await userEvent.keyboard('-');
+    expect(state.zoom).toBeCloseTo(1.1);
+    const onCancel = vi.fn();
+    cropper.addEventListener('ds-cancel', onCancel);
+    await userEvent.keyboard('{Escape}');
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(cropper.open).toBe(false);
   });
 });

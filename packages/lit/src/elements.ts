@@ -20,6 +20,13 @@ import { DsChatHeader } from './organisms/chat-header/ds-chat-header.ts';
 import { DsChatLauncher } from './molecules/chat-launcher/ds-chat-launcher.ts';
 import { DsMessageBubble } from './molecules/message-bubble/ds-message-bubble.ts';
 import { DsMessageList } from './organisms/message-list/ds-message-list.ts';
+import { DsChatPanel } from './organisms/chat-panel/ds-chat-panel.ts';
+import { DsChatStatus } from './organisms/chat-status/ds-chat-status.ts';
+import { DsChatForm } from './organisms/chat-form/ds-chat-form.ts';
+import { DsWelcomeCard } from './organisms/welcome-card/ds-welcome-card.ts';
+import { DsGreetWindow } from './organisms/greet-window/ds-greet-window.ts';
+import { DsChatbar } from './organisms/chatbar/ds-chatbar.ts';
+import { DsImageCropper } from './organisms/image-cropper/ds-image-cropper.ts';
 import { DsQuickReplies } from './molecules/quick-replies/ds-quick-replies.ts';
 import { DsTypingIndicator } from './atoms/typing-indicator/ds-typing-indicator.ts';
 import { DsIconButton } from './atoms/icon-button/ds-icon-button.ts';
@@ -55,6 +62,13 @@ export const elements = {
   'ds-consent-banner': DsConsentBanner,
   'ds-greet-input': DsGreetInput,
   'ds-welcome-hero': DsWelcomeHero,
+  'ds-chat-panel': DsChatPanel,
+  'ds-chat-status': DsChatStatus,
+  'ds-chat-form': DsChatForm,
+  'ds-welcome-card': DsWelcomeCard,
+  'ds-greet-window': DsGreetWindow,
+  'ds-chatbar': DsChatbar,
+  'ds-image-cropper': DsImageCropper,
 } as const satisfies Record<string, CustomElementConstructor>;
 
 declare global {
@@ -86,5 +100,12 @@ declare global {
     'ds-consent-banner': DsConsentBanner;
     'ds-greet-input': DsGreetInput;
     'ds-welcome-hero': DsWelcomeHero;
+    'ds-chat-panel': DsChatPanel;
+    'ds-chat-status': DsChatStatus;
+    'ds-chat-form': DsChatForm;
+    'ds-welcome-card': DsWelcomeCard;
+    'ds-greet-window': DsGreetWindow;
+    'ds-chatbar': DsChatbar;
+    'ds-image-cropper': DsImageCropper;
   }
 }

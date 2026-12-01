@@ -45,6 +45,7 @@ export const altSystem: DesignSystem = (() => {
   const overrides: Record<ColorMode, Partial<DesignSystem['tokens'][ColorMode]>> = {
     light: {
       'color.brand.background': '#B45309',
+      'color.brand.foreground': '#9A3412',
       'color.foreground.1': '#1E1B4B',
       'color.surface.card': '#FFFBEB',
       'color.stroke.2': '#C7D2FE',
@@ -63,6 +64,7 @@ export const altSystem: DesignSystem = (() => {
     },
     dark: {
       'color.brand.background': '#FBBF24',
+      'color.brand.foreground': '#FDBA74',
       'color.foreground.1': '#E0E7FF',
       'color.surface.card': '#1C1917',
       'color.stroke.2': '#3730A3',
