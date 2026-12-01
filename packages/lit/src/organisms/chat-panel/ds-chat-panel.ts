@@ -27,12 +27,18 @@ export class DsChatPanel extends DsElement {
   static override styles = [
     DsElement.styles,
     css`
+      /* A flex column, so the card shrinks (down to its header and composer) when its container,
+         e.g. ds-chat-widget-layout in a short viewport, caps the host's height. */
       :host {
-        display: block;
+        display: flex;
+        flex-direction: column;
+        min-block-size: 0;
       }
       .panel {
         position: relative;
         display: flex;
+        flex: 0 1 auto;
+        min-block-size: 0;
         flex-direction: column;
         inline-size: calc(var(--ds-spacing-xxxl) * 11);
         block-size: calc(var(--ds-spacing-xxxl) * 17);

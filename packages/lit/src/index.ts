@@ -58,4 +58,7 @@ export { DsGreetWindow } from './organisms/greet-window/ds-greet-window.ts';
 export { DsChatbar, type ChatbarLayout } from './organisms/chatbar/ds-chatbar.ts';
 export { DsImageCropper, type CropAspect, type CropDetail, type CropShape } from './organisms/image-cropper/ds-image-cropper.ts';
 
+// Templates
+export { DsChatWidgetLayout, type WidgetCorner, type WidgetPosition } from './templates/chat-widget-layout/ds-chat-widget-layout.ts';
+
 export { elements } from './elements.ts';

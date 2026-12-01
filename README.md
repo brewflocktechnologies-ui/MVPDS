@@ -75,6 +75,7 @@ All packages are private. `@ds/react` and `@ds/lit` are publish-ready (`pnpm pac
 - [docs/integration/shadcn-registry.md](docs/integration/shadcn-registry.md): the private shadcn registry for `@ds/react`.
 - [docs/integration/versioning.md](docs/integration/versioning.md): versioning of the libraries, the embed, the protocol, the canonical contract and design systems.
 - [docs/integration/platform-catalog.md](docs/integration/platform-catalog.md): how published tenants reach the lab, both Storybooks and the admin gallery, and the catalogue's configuration and security.
+- [docs/integration/chat-components.md](docs/integration/chat-components.md): the chat widget's components in `@ds/lit` (by atomic tier), the event and config-to-token mapping from the chatwidget, and how a chat product composes them.
 
 ## Onboarding a tenant
 

@@ -27,6 +27,7 @@ import { DsWelcomeCard } from './organisms/welcome-card/ds-welcome-card.ts';
 import { DsGreetWindow } from './organisms/greet-window/ds-greet-window.ts';
 import { DsChatbar } from './organisms/chatbar/ds-chatbar.ts';
 import { DsImageCropper } from './organisms/image-cropper/ds-image-cropper.ts';
+import { DsChatWidgetLayout } from './templates/chat-widget-layout/ds-chat-widget-layout.ts';
 import { DsQuickReplies } from './molecules/quick-replies/ds-quick-replies.ts';
 import { DsTypingIndicator } from './atoms/typing-indicator/ds-typing-indicator.ts';
 import { DsIconButton } from './atoms/icon-button/ds-icon-button.ts';
@@ -69,6 +70,7 @@ export const elements = {
   'ds-greet-window': DsGreetWindow,
   'ds-chatbar': DsChatbar,
   'ds-image-cropper': DsImageCropper,
+  'ds-chat-widget-layout': DsChatWidgetLayout,
 } as const satisfies Record<string, CustomElementConstructor>;
 
 declare global {
@@ -107,5 +109,6 @@ declare global {
     'ds-greet-window': DsGreetWindow;
     'ds-chatbar': DsChatbar;
     'ds-image-cropper': DsImageCropper;
+    'ds-chat-widget-layout': DsChatWidgetLayout;
   }
 }

@@ -95,3 +95,15 @@
   border-radius: var(--ds-radius-xlarge);
   background-image: linear-gradient(to bottom, var(--ds-color-brand-background), var(--ds-color-brand-background-gradient-end));
 }
+
+/* The page a widget sits on: tall enough for the panel above the launcher. */
+.story-widget-stage {
+  position: relative;
+  min-block-size: 44rem;
+  border: var(--ds-stroke-width-thin) dashed var(--ds-color-stroke-2);
+  border-radius: var(--ds-radius-large);
+}
+
+.story-widget-stage img[slot='attachment'] {
+  inline-size: 12rem;
+}
