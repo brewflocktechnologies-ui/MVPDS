@@ -1,17 +1,27 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
+import type { Presence } from '../../atoms/status-dot/ds-status-dot.ts';
+import type { AvatarSize } from './ds-avatar.ts';
 
 interface Args {
   name: string;
   src: string;
   decorative: boolean;
+  size: AvatarSize;
+  presence: Presence | '';
+  presenceLabel: string;
 }
 
 const meta = {
   title: 'Molecules/Avatar',
   component: 'ds-avatar',
-  args: { name: 'Ada Lovelace', src: '', decorative: false },
-  render: ({ name, src, decorative }) => html`<ds-avatar name=${name} src=${src} ?decorative=${decorative}></ds-avatar>`,
+  args: { name: 'Ada Lovelace', src: '', decorative: false, size: 'medium', presence: '', presenceLabel: '' },
+  argTypes: {
+    size: { control: 'inline-radio', options: ['small', 'medium', 'large'] },
+    presence: { control: 'inline-radio', options: ['', 'online', 'away', 'busy', 'offline'] },
+  },
+  render: ({ name, src, decorative, size, presence, presenceLabel }) =>
+    html`<ds-avatar name=${name} src=${src} ?decorative=${decorative} size=${size} presence=${presence} presence-label=${presenceLabel}></ds-avatar>`,
 } satisfies Meta<Args>;
 
 export default meta;
@@ -22,5 +32,14 @@ export const Initials: Story = {};
 export const Names: Story = {
   render: () => html`<div class="story-row">
     ${['Ada Lovelace', 'Grace Hopper', 'Alan Turing', 'Support'].map((name) => html`<ds-avatar name=${name}></ds-avatar>`)}
+  </div>`,
+};
+
+export const SizesAndPresence: Story = {
+  render: () => html`<div class="story-row">
+    <ds-avatar name="Ada Lovelace" size="small" presence="online" presence-label="Online"></ds-avatar>
+    <ds-avatar name="Grace Hopper" presence="away" presence-label="Away"></ds-avatar>
+    <ds-avatar name="Alan Turing" size="large" presence="busy" presence-label="Busy"></ds-avatar>
+    <ds-avatar name="Support" size="large" presence="offline" presence-label="Offline"></ds-avatar>
   </div>`,
 };

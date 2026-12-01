@@ -26,11 +26,18 @@ export { DsTooltip, type TooltipPlacement, type TooltipTrigger } from './atoms/t
 export { DsMenuItem, type MenuSelectDetail } from './atoms/menu-item/ds-menu-item.ts';
 
 // Molecules
-export { DsAvatar, initialsOf } from './molecules/avatar/ds-avatar.ts';
+export { DsAvatar, initialsOf, type AvatarSize } from './molecules/avatar/ds-avatar.ts';
 export { DsChatLauncher, type OpenChangeDetail } from './molecules/chat-launcher/ds-chat-launcher.ts';
-export { DsMessageBubble, type MessageSender } from './molecules/message-bubble/ds-message-bubble.ts';
+export { DsMessageBubble, type MessageDelivery, type MessageSender } from './molecules/message-bubble/ds-message-bubble.ts';
 export { DsChatComposer, type SendDetail } from './molecules/chat-composer/ds-chat-composer.ts';
 export { DsQuickReplies, type QuickReplyDetail } from './molecules/quick-replies/ds-quick-replies.ts';
+export { DsMenu, type MenuCloseDetail, type MenuCloseReason } from './molecules/menu/ds-menu.ts';
+export { DsEmojiPicker, defaultEmojis, type EmojiDetail } from './molecules/emoji-picker/ds-emoji-picker.ts';
+export { DsConfirmDialog } from './molecules/confirm-dialog/ds-confirm-dialog.ts';
+export { DsChatFooter } from './molecules/chat-footer/ds-chat-footer.ts';
+export { DsConsentBanner } from './molecules/consent-banner/ds-consent-banner.ts';
+export { DsGreetInput, type GreetInputLayout } from './molecules/greet-input/ds-greet-input.ts';
+export { DsWelcomeHero, type HeroAvatar, type WelcomeHeroTone } from './molecules/welcome-hero/ds-welcome-hero.ts';
 
 // Organisms
 export { DsChatHeader } from './organisms/chat-header/ds-chat-header.ts';

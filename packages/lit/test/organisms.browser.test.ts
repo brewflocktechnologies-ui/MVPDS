@@ -49,7 +49,7 @@ describe('ds-message-list and ds-message-bubble', () => {
     expect(log.scrollTop).toBe(0);
   });
 
-  it('own messages use the brand fill at the inline end; others use the card surface and show the author', async () => {
+  it('own messages use the own-message tokens at the inline end; others use the other-message tokens and show the author', async () => {
     const list = await mount<HTMLDivElement>(`<div style="inline-size: 40em">
       <ds-message-bubble sender="other" author="Ada">Hello</ds-message-bubble>
       <ds-message-bubble sender="own" author="You">Hi!</ds-message-bubble>
@@ -57,9 +57,10 @@ describe('ds-message-list and ds-message-bubble', () => {
     const [other, own] = list.querySelectorAll('ds-message-bubble');
     const otherBubble = part(other, 'bubble');
     const ownBubble = part(own, 'bubble');
-    expect(getComputedStyle(otherBubble).backgroundColor).toBe(rgb(tokens['color.surface.card']));
-    expect(getComputedStyle(ownBubble).backgroundColor).toBe(rgb(tokens['color.brand.background']));
-    expect(getComputedStyle(ownBubble).color).toBe(rgb(tokens['color.foreground.on-brand']));
+    expect(getComputedStyle(otherBubble).backgroundColor).toBe(rgb(tokens['color.message.other.background']));
+    expect(getComputedStyle(otherBubble).color).toBe(rgb(tokens['color.message.other.foreground']));
+    expect(getComputedStyle(ownBubble).backgroundColor).toBe(rgb(tokens['color.message.own.background']));
+    expect(getComputedStyle(ownBubble).color).toBe(rgb(tokens['color.message.own.foreground']));
     expect(ownBubble.getBoundingClientRect().right).toBeCloseTo(list.getBoundingClientRect().right, 0);
     expect(otherBubble.getBoundingClientRect().left).toBeCloseTo(list.getBoundingClientRect().left, 0);
     await expect.element(page.getByText('Ada')).toBeVisible();

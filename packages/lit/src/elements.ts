@@ -6,6 +6,13 @@ import { DsSpinner } from './atoms/spinner/ds-spinner.ts';
 import { DsStatusDot } from './atoms/status-dot/ds-status-dot.ts';
 import { DsTooltip } from './atoms/tooltip/ds-tooltip.ts';
 import { DsAvatar } from './molecules/avatar/ds-avatar.ts';
+import { DsMenu } from './molecules/menu/ds-menu.ts';
+import { DsEmojiPicker } from './molecules/emoji-picker/ds-emoji-picker.ts';
+import { DsConfirmDialog } from './molecules/confirm-dialog/ds-confirm-dialog.ts';
+import { DsChatFooter } from './molecules/chat-footer/ds-chat-footer.ts';
+import { DsConsentBanner } from './molecules/consent-banner/ds-consent-banner.ts';
+import { DsGreetInput } from './molecules/greet-input/ds-greet-input.ts';
+import { DsWelcomeHero } from './molecules/welcome-hero/ds-welcome-hero.ts';
 import { DsButton } from './atoms/button/ds-button.ts';
 import { DsCard } from './atoms/card/ds-card.ts';
 import { DsChatComposer } from './molecules/chat-composer/ds-chat-composer.ts';
@@ -41,6 +48,13 @@ export const elements = {
   'ds-chat-composer': DsChatComposer,
   'ds-typing-indicator': DsTypingIndicator,
   'ds-quick-replies': DsQuickReplies,
+  'ds-menu': DsMenu,
+  'ds-emoji-picker': DsEmojiPicker,
+  'ds-confirm-dialog': DsConfirmDialog,
+  'ds-chat-footer': DsChatFooter,
+  'ds-consent-banner': DsConsentBanner,
+  'ds-greet-input': DsGreetInput,
+  'ds-welcome-hero': DsWelcomeHero,
 } as const satisfies Record<string, CustomElementConstructor>;
 
 declare global {
@@ -65,5 +79,12 @@ declare global {
     'ds-chat-composer': DsChatComposer;
     'ds-typing-indicator': DsTypingIndicator;
     'ds-quick-replies': DsQuickReplies;
+    'ds-menu': DsMenu;
+    'ds-emoji-picker': DsEmojiPicker;
+    'ds-confirm-dialog': DsConfirmDialog;
+    'ds-chat-footer': DsChatFooter;
+    'ds-consent-banner': DsConsentBanner;
+    'ds-greet-input': DsGreetInput;
+    'ds-welcome-hero': DsWelcomeHero;
   }
 }

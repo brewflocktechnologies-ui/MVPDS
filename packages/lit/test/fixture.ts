@@ -52,6 +52,14 @@ export const altSystem: DesignSystem = (() => {
       'color.status.danger.foreground': '#9D174D',
       'color.status.danger.background': '#FCE7F3',
       'color.background.1-hover': '#EEF2FF',
+      'color.foreground.on-brand': '#FFF7ED',
+      'color.stroke.1': '#A5B4FC',
+      'color.surface.raised': '#F5F3FF',
+      'color.brand.background-gradient-end': '#7C3AED',
+      'color.message.own.background': '#7C2D12',
+      'color.message.other.background': '#ECFEFF',
+      'color.status.info.background': '#EFF6FF',
+      'color.status.info.foreground': '#1E40AF',
     },
     dark: {
       'color.brand.background': '#FBBF24',
@@ -62,6 +70,14 @@ export const altSystem: DesignSystem = (() => {
       'color.status.danger.foreground': '#F9A8D4',
       'color.status.danger.background': '#500724',
       'color.background.1-hover': '#312E81',
+      'color.foreground.on-brand': '#1C1917',
+      'color.stroke.1': '#4338CA',
+      'color.surface.raised': '#1E1B4B',
+      'color.brand.background-gradient-end': '#C4B5FD',
+      'color.message.own.background': '#FDBA74',
+      'color.message.other.background': '#083344',
+      'color.status.info.background': '#172554',
+      'color.status.info.foreground': '#BFDBFE',
     },
   };
   const tweak = (mode: ColorMode) => ({ ...base.tokens[mode], ...overrides[mode], 'radius.control': '2px', 'radius.medium': '2px' });
@@ -120,6 +136,13 @@ function* deepElements(root: ParentNode): Generator<Element> {
     yield el;
     if (el.shadowRoot) yield* deepElements(el.shadowRoot);
   }
+}
+
+/** The focused element, following shadow roots down (`document.activeElement` stops at the outer host). */
+export function deepActiveElement(): Element | null {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active;
 }
 
 /** `#rrggbb` → `rgb(r, g, b)`, the computed-style form. */

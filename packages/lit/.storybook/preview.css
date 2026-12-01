@@ -88,3 +88,10 @@
 .story-tooltip-stage.story-row {
   gap: calc(var(--ds-spacing-xxxl) * 3);
 }
+
+.story-brand-panel {
+  max-inline-size: 24rem;
+  padding: var(--ds-spacing-xl);
+  border-radius: var(--ds-radius-xlarge);
+  background-image: linear-gradient(to bottom, var(--ds-color-brand-background), var(--ds-color-brand-background-gradient-end));
+}
