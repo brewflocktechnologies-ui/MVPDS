@@ -1,21 +1,39 @@
 // @ds/lit: component classes (no side effects). Register the tags with
 // `@ds/lit/define`, or scope them inside another component with
 // `ScopedElementsMixin`.
+//
+// Sources follow atomic design: atoms compose no other DS element, molecules
+// compose atoms, organisms compose molecules, templates lay organisms out.
 export { DsElement, emit, focusDelegatingShadowRoot, resetStyles, slotHasContent } from './base/ds-element.ts';
 export { ScopedElementsMixin } from './base/scoped-elements.ts';
 export { hasNativeScopedRegistries } from './base/scoped-registry.ts';
-export { DsButton, type ButtonSize, type ButtonType, type ButtonVariant } from './button/ds-button.ts';
-export { DsIconButton } from './icon-button/ds-icon-button.ts';
-export { DsFieldElement, type FieldValueDetail } from './field/ds-field-element.ts';
-export { DsInput, type InputType } from './input/ds-input.ts';
-export { DsTextarea } from './textarea/ds-textarea.ts';
-export { DsCard } from './card/ds-card.ts';
-export { DsAvatar, initialsOf } from './avatar/ds-avatar.ts';
-export { DsChatLauncher, type OpenChangeDetail } from './chat/ds-chat-launcher.ts';
-export { DsChatHeader } from './chat/ds-chat-header.ts';
-export { DsMessageList } from './chat/ds-message-list.ts';
-export { DsMessageBubble, type MessageSender } from './chat/ds-message-bubble.ts';
-export { DsChatComposer, type SendDetail } from './chat/ds-chat-composer.ts';
-export { DsTypingIndicator } from './chat/ds-typing-indicator.ts';
-export { DsQuickReplies, type QuickReplyDetail } from './chat/ds-quick-replies.ts';
+
+// Atoms
+export { DsButton, type ButtonSize, type ButtonType, type ButtonVariant } from './atoms/button/ds-button.ts';
+export { DsIconButton } from './atoms/icon-button/ds-icon-button.ts';
+export { DsFieldElement, type FieldValueDetail } from './atoms/field/ds-field-element.ts';
+export { DsInput, type InputType } from './atoms/input/ds-input.ts';
+export { DsTextarea } from './atoms/textarea/ds-textarea.ts';
+export { DsCard } from './atoms/card/ds-card.ts';
+export { DsTypingIndicator } from './atoms/typing-indicator/ds-typing-indicator.ts';
+export { DsSelect, type SelectOption } from './atoms/select/ds-select.ts';
+export { DsIcon } from './atoms/icon/ds-icon.ts';
+export { iconNames, isIconName, type IconName } from './base/icon-glyphs.ts';
+export { DsBadge, type BadgeTone } from './atoms/badge/ds-badge.ts';
+export { DsStatusDot, type Presence } from './atoms/status-dot/ds-status-dot.ts';
+export { DsSpinner, type SpinnerSize } from './atoms/spinner/ds-spinner.ts';
+export { DsTooltip, type TooltipPlacement, type TooltipTrigger } from './atoms/tooltip/ds-tooltip.ts';
+export { DsMenuItem, type MenuSelectDetail } from './atoms/menu-item/ds-menu-item.ts';
+
+// Molecules
+export { DsAvatar, initialsOf } from './molecules/avatar/ds-avatar.ts';
+export { DsChatLauncher, type OpenChangeDetail } from './molecules/chat-launcher/ds-chat-launcher.ts';
+export { DsMessageBubble, type MessageSender } from './molecules/message-bubble/ds-message-bubble.ts';
+export { DsChatComposer, type SendDetail } from './molecules/chat-composer/ds-chat-composer.ts';
+export { DsQuickReplies, type QuickReplyDetail } from './molecules/quick-replies/ds-quick-replies.ts';
+
+// Organisms
+export { DsChatHeader } from './organisms/chat-header/ds-chat-header.ts';
+export { DsMessageList } from './organisms/message-list/ds-message-list.ts';
+
 export { elements } from './elements.ts';

@@ -64,9 +64,9 @@ export const componentLibraries: ComponentLibrary[] = [
     packageName: '@ds/lit',
     root: 'packages/lit/src',
     components: {
-      Button: { source: 'button/ds-button.ts', exportName: 'DsButton', styles: ['button/button.styles.ts'] },
-      Input: { source: 'input/ds-input.ts', exportName: 'DsInput', styles: ['field/field.styles.ts'] },
-      Card: { source: 'card/ds-card.ts', exportName: 'DsCard', styles: ['card/ds-card.ts'] },
+      Button: { source: 'atoms/button/ds-button.ts', exportName: 'DsButton', styles: ['atoms/button/button.styles.ts'] },
+      Input: { source: 'atoms/input/ds-input.ts', exportName: 'DsInput', styles: ['atoms/field/field.styles.ts'] },
+      Card: { source: 'atoms/card/ds-card.ts', exportName: 'DsCard', styles: ['atoms/card/ds-card.ts'] },
     },
   },
 ];

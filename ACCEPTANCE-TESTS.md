@@ -28,7 +28,7 @@ Test counts are kept in one place: the baselines in [docs/regression/CHECKLIST.m
 2. Single Input implementation exists **per runtime library**, and none in apps.
 3. Single Card implementation exists **per runtime library**, and none in apps.
 
-The React components are `packages/react/src/components/ui/{button,input,card}.tsx`. The Lit ones are `DsButton` (`button/ds-button.ts`), `DsInput` (`input/ds-input.ts`) and `DsCard` (`card/ds-card.ts`) under `packages/lit/src`.
+The React components are `packages/react/src/components/ui/{button,input,card}.tsx`. The Lit ones are `DsButton` (`atoms/button/ds-button.ts`), `DsInput` (`atoms/input/ds-input.ts`) and `DsCard` (`atoms/card/ds-card.ts`) under `packages/lit/src`.
 
 ## Lab switching (`apps/lab`)
 

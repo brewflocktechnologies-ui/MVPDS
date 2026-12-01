@@ -67,6 +67,8 @@ const preview: Preview = {
   parameters: {
     layout: 'fullscreen',
     controls: { expanded: true },
+    // Atomic design order (sources live in src/{atoms,molecules,organisms,templates}).
+    options: { storySort: { order: ['Atoms', 'Molecules', 'Organisms', 'Templates'] } },
   },
   decorators: [
     // The compiled design system's tokens.css applies to `[data-ds-system][data-ds-mode]`.

@@ -1,4 +1,8 @@
-/** Inline icons: decorative, sized by `font-size`, painted with `currentColor`. */
+/**
+ * The few inline icons the chat components draw directly (kept apart from the
+ * `ds-icon` registry in `icon-glyphs.ts`, so the embed launcher stays small):
+ * sized by `font-size` (1em), painted with `currentColor`.
+ */
 import { html, type TemplateResult } from 'lit';
 
 const icon = (path: string): TemplateResult =>

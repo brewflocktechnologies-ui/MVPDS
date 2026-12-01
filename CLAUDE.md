@@ -66,7 +66,11 @@ packages/token-compiler  BYODS: importers (DTCG 2025.10 + resolver, shadcn CSS, 
                          → HCT generator → @ds/tokens/compile → contrast gate → publish(store, …)
 packages/engine          core · /react providers · /next server helpers · /embed (shadow-root theming, adoptStyles) · /init-script
 packages/react           Button / Input / Card; styles.css (token-only Tailwind theme), bridge.css (shadcn → --ds-*); dist via publishConfig
-packages/lit             ds-button, ds-icon-button, ds-input, ds-textarea, ds-card, ds-avatar + chat components;
+packages/lit             atomic design: src/atoms (ds-button, ds-icon-button, ds-input, ds-textarea, ds-select, ds-card, ds-typing-indicator,
+                         ds-icon (registry in base/icon-glyphs.ts), ds-badge, ds-status-dot, ds-spinner, ds-tooltip, ds-menu-item),
+                         src/molecules (ds-avatar, ds-chat-launcher, ds-message-bubble, ds-chat-composer, ds-quick-replies),
+                         src/organisms (ds-chat-header, ds-message-list), src/templates (stories only); a tier composes only
+                         lower tiers; Storybook titles and test/<tier>.browser.test.ts follow the tiers;
                          ScopedElementsMixin (native scoped registries, else random per-page aliases; no polyfill); dist + CEM
 packages/embed           loader.js (classic IIFE) → launcher chunk (<ds-chat-widget-v1>, shadow DOM) → panel.html iframe;
                          /protocol, /origin, /session (panel state machine), /server (canonical paths, panelCsp, headers; Node)

@@ -36,16 +36,67 @@ export async function mount<T extends Element = HTMLElement>(
   return container.firstElementChild as T;
 }
 
-/** A synthetic second design system: Default with a different brand, radius and font stack (tests need two distinct systems). */
+/**
+ * A synthetic second design system (a "tenant"): Default with a different brand, radii, text, surface and
+ * status colours. Tests mount components in both systems to prove a value comes from a token, not a literal.
+ */
 export const altSystem: DesignSystem = (() => {
   const base = findSystem('default')!;
-  const tweak = (tokens: DesignSystem['tokens'][ColorMode], brand: string) => ({ ...tokens, 'color.brand.background': brand, 'radius.control': '2px' });
+  const overrides: Record<ColorMode, Partial<DesignSystem['tokens'][ColorMode]>> = {
+    light: {
+      'color.brand.background': '#B45309',
+      'color.foreground.1': '#1E1B4B',
+      'color.surface.card': '#FFFBEB',
+      'color.stroke.2': '#C7D2FE',
+      'color.status.presence': '#0E7490',
+      'color.status.danger.foreground': '#9D174D',
+      'color.status.danger.background': '#FCE7F3',
+      'color.background.1-hover': '#EEF2FF',
+    },
+    dark: {
+      'color.brand.background': '#FBBF24',
+      'color.foreground.1': '#E0E7FF',
+      'color.surface.card': '#1C1917',
+      'color.stroke.2': '#3730A3',
+      'color.status.presence': '#67E8F9',
+      'color.status.danger.foreground': '#F9A8D4',
+      'color.status.danger.background': '#500724',
+      'color.background.1-hover': '#312E81',
+    },
+  };
+  const tweak = (mode: ColorMode) => ({ ...base.tokens[mode], ...overrides[mode], 'radius.control': '2px', 'radius.medium': '2px' });
   return {
     ...base,
     manifest: { ...base.manifest, id: 'alt', label: 'Alt' },
-    tokens: { light: tweak(base.tokens.light, '#B45309'), dark: tweak(base.tokens.dark, '#FBBF24') },
-  };
+    tokens: { light: tweak('light'), dark: tweak('dark') },
+  } as DesignSystem;
 })();
+
+type TokenName = keyof DesignSystem['tokens'][ColorMode];
+
+/**
+ * Tenant check: mounts `markup` under Default and under `altSystem`, and asserts that the computed `property`
+ * of the part named `partName` equals `token` in each (colours compared as `rgb()`). The token must differ
+ * between the two systems, so a hard-coded value cannot pass.
+ */
+export async function expectTokenDriven(
+  markup: string,
+  partName: string,
+  property: string,
+  token: TokenName,
+  { mode = 'light' as ColorMode }: { mode?: ColorMode } = {},
+): Promise<void> {
+  const seen: string[] = [];
+  for (const system of ['default', altSystem.manifest.id]) {
+    const value = systemTokens(system, mode)[token];
+    const host = await mount(markup, { system, mode });
+    const actual = getComputedStyle(part(host, partName)).getPropertyValue(property);
+    const expected = value.startsWith('#') ? rgb(value) : value;
+    if (actual !== expected) throw new Error(`${system}: ${property} of part "${partName}" is "${actual}", expected ${token} = "${expected}"`);
+    seen.push(value);
+  }
+  if (seen[0] === seen[1]) throw new Error(`${token} is the same in both systems; the check would not catch a literal`);
+}
 
 export function systemTokens(id: string, mode: ColorMode) {
   const system = id === altSystem.manifest.id ? altSystem : findSystem(id);
