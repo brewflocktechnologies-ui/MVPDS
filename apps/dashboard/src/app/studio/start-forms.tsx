@@ -4,9 +4,12 @@
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { Button, cn } from '@ds/react';
 import { cornerOptions, densityOptions, fontStacks } from '../../studio/options';
+import type { ExportInspection } from '../../server/studio/export-zip';
 import {
   importDtcgAction,
+  importExportZipAction,
   importShadcnAction,
+  inspectExportZipAction,
   previewSeedAction,
   startFromSeedAction,
   startFromTemplateAction,
@@ -14,7 +17,7 @@ import {
 } from './actions';
 import { DesignSystemPreview } from './preview';
 import { SystemField } from './system-context';
-import { CheckboxField, controlClass, Field, FormStatus, SelectField } from './ui';
+import { CheckboxField, controlClass, Field, FormStatus, SelectField, Swatch } from './ui';
 import { useFormAction } from './use-form-action';
 
 export interface PresetOption {
@@ -189,6 +192,143 @@ export function DtcgImportForm({ presets }: { presets: PresetOption[] }) {
       <div>
         <Button type="submit" variant="primary" disabled={pending}>
           Import tokens
+        </Button>
+      </div>
+      <FormStatus state={state} />
+    </form>
+  );
+}
+
+/**
+ * A design tool's export as one zip (Material Theme Builder, Fluent 2). Choosing the file asks the server what is in it
+ * (vendor, colour schemes, warnings) without saving anything; submitting converts it there and imports the result.
+ * Without JavaScript the form still posts: the light and dark schemes default to the folders named `light` and `dark`.
+ */
+export function ExportZipForm({ presets }: { presets: PresetOption[] }) {
+  const { state, pending, action, onSubmit, formRef, errors } = useFormAction(importExportZipAction);
+  const [inspection, setInspection] = useState<ExportInspection>();
+  const [light, setLight] = useState('');
+  const [dark, setDark] = useState('');
+  const [, startTransition] = useTransition();
+  const latest = useRef(0);
+
+  const inspect = (choice: { light: string; dark: string }) => {
+    const form = formRef.current;
+    if (!form) return;
+    const data = new FormData(form);
+    const zip = data.get('zip');
+    if (!(zip instanceof File) || zip.size === 0) {
+      setInspection(undefined);
+      return;
+    }
+    data.set('light', choice.light);
+    data.set('dark', choice.dark);
+    const request = ++latest.current;
+    startTransition(async () => {
+      const next = await inspectExportZipAction(data);
+      // Responses can arrive out of order: only the newest request updates the form.
+      if (request !== latest.current) return;
+      setInspection(next);
+      setLight(next.light ?? '');
+      setDark(next.dark ?? '');
+    });
+  };
+
+  const schemes = inspection?.schemes ?? [];
+  // Each list holds the schemes whose surface really is of its mode (the folder name is not trusted), plus the current choice so a wrong-mode pick stays visible with its warning. An export with none of a mode lists everything.
+  const optionsFor = (mode: 'light' | 'dark', chosen: string) => {
+    const own = schemes.filter((s) => s.mode === mode || s.folder === chosen);
+    return (own.some((s) => s.mode === mode) ? own : schemes).map((s) => ({ value: s.folder, label: `${s.folder} (${s.primary})` }));
+  };
+  const primaryOf = (folder: string) => schemes.find((s) => s.folder === folder)?.primary;
+  return (
+    <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import a design tool export">
+      <SystemField />
+      <Field label="Export (.zip)" error={errors.zip ?? inspection?.error} hint="A Material Theme Builder export or a Fluent 2 export. It is converted on the server by the platform's rules; nothing in it is run.">
+        {(control) => <input {...control} type="file" name="zip" accept=".zip,application/zip" onChange={() => inspect({ light: '', dark: '' })} className={controlClass} data-testid="zip-file" />}
+      </Field>
+      {inspection?.vendor ? (
+        <p className="text-300 text-foreground-2" data-testid="zip-vendor">
+          Detected: {inspection.vendor.label}.
+        </p>
+      ) : null}
+      {schemes.length > 0 ? (
+        <div className="grid gap-m md:grid-cols-2">
+          <div className="flex flex-col gap-xs">
+            <SelectField
+              label="Light scheme"
+              name="light"
+              options={optionsFor('light', light)}
+              value={light}
+              onChange={(e) => {
+                setLight(e.currentTarget.value);
+                inspect({ light: e.currentTarget.value, dark });
+              }}
+              error={errors.light}
+            />
+            {primaryOf(light) ? <Swatch value={primaryOf(light)!} /> : null}
+          </div>
+          <div className="flex flex-col gap-xs">
+            <SelectField
+              label="Dark scheme"
+              name="dark"
+              options={optionsFor('dark', dark)}
+              value={dark}
+              onChange={(e) => {
+                setDark(e.currentTarget.value);
+                inspect({ light, dark: e.currentTarget.value });
+              }}
+              error={errors.dark}
+            />
+            {primaryOf(dark) ? <Swatch value={primaryOf(dark)!} /> : null}
+          </div>
+        </div>
+      ) : null}
+      {/* Always in the tree, so a warning that appears after a scheme change is announced. */}
+      <div aria-live="polite" className="text-300 text-warning-foreground" data-testid="zip-warnings">
+        {inspection?.warnings.length ? (
+          <ul>
+            {inspection.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      {inspection?.suggestions?.length ? (
+        <div className="flex flex-col gap-s" data-testid="zip-suggestions">
+          {(
+            [
+              ['hue', 'Closest in hue to the light scheme:'],
+              ['export', "This export's own dark schemes:"],
+            ] as const
+          ).map(([group, heading]) => {
+            const items = inspection.suggestions!.filter((s) => s.group === group);
+            return items.length ? (
+              <div key={group} className="flex flex-wrap items-center gap-s" data-testid={`zip-suggestions-${group}`}>
+                <span className="text-300 text-foreground-2">{heading}</span>
+                {items.map((s) => (
+                  <Button
+                    key={s.folder}
+                    type="button"
+                    variant="secondary"
+                    data-testid={`zip-suggest-${s.folder}`}
+                    onClick={() => {
+                      setDark(s.folder);
+                      inspect({ light, dark: s.folder });
+                    }}
+                  >
+                    {s.folder} ({s.primary})
+                  </Button>
+                ))}
+              </div>
+            ) : null;
+          })}
+        </div>
+      ) : null}
+      <PresetField label="Fill gaps from" name="extends" options={presets} error={errors.extends} />
+      <div>
+        <Button type="submit" variant="primary" disabled={pending} data-testid="zip-import-submit">
+          Convert and import
         </Button>
       </div>
       <FormStatus state={state} />

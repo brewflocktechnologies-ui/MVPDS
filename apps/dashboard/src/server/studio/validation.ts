@@ -9,6 +9,7 @@ import { inputLimits, sanitizeValue, type DtcgDocument, type ImportInput, type R
 import { normalizeHost, tenantProblems, variantProblem, type Tenant } from '../../tenants';
 import { cornerOptions, densityOptions, fontStacks, isOption, type FontStackId } from '../../studio/options';
 import { canonicalNames } from '../catalog';
+import { convertExportZip, EXPORT_ZIP_LIMITS } from './export-zip';
 import { FONT_NAME_PATTERN, MAX_FONT_BYTES, woff2Problem } from './fonts';
 import { publishBumps, type PublishBump } from './versions';
 
@@ -184,6 +185,32 @@ export async function parseDtcgImport(form: FormData): Promise<Parsed<{ extends:
   if (!file(form, 'light') && !file(form, 'dark')) errors.light = 'Choose a light file, a dark file, or both.';
   return Object.keys(errors).length ? invalid(errors) : ok({ extends: base, source: { format: 'dtcg', modes } });
 }
+
+/**
+ * A design tool's export as one zip (Material Theme Builder, Fluent 2). It is converted here, server-side, to the two
+ * canonical documents, and imported exactly like an uploaded pair of DTCG files. `label` is the tenant's name.
+ */
+export async function parseExportZip(form: FormData, label: string): Promise<Parsed<{ extends: string; source: ImportInput; vendor: string; warnings: string[] }>> {
+  const errors: Record<string, string> = {};
+  const base = preset(form, 'extends', errors);
+  const upload = file(form, 'zip');
+  if (!upload) errors.zip = 'Choose the export (.zip).';
+  else if (upload.size > EXPORT_ZIP_LIMITS.zipBytes) errors.zip = `${upload.name} is larger than ${EXPORT_ZIP_LIMITS.zipBytes / 1024 / 1024} MB.`;
+  if (Object.keys(errors).length || !upload) return invalid(errors);
+  const converted = convertExportZip(new Uint8Array(await upload.arrayBuffer()), { light: text(form, 'light'), dark: text(form, 'dark'), label });
+  if (!converted.ok) return invalid({ [converted.field]: converted.reason });
+  return ok({ extends: base, source: { format: 'dtcg', modes: { light: converted.light as DtcgDocument, dark: converted.dark as DtcgDocument } }, vendor: converted.vendor, warnings: converted.warnings });
+}
+
+/** The zip of the inspect action: present and within the size limit, else a reason. */
+export function exportZipUpload(form: FormData): { upload: File } | { error: string } {
+  const upload = file(form, 'zip');
+  if (!upload) return { error: 'Choose the export (.zip).' };
+  if (upload.size > EXPORT_ZIP_LIMITS.zipBytes) return { error: `${upload.name} is larger than ${EXPORT_ZIP_LIMITS.zipBytes / 1024 / 1024} MB.` };
+  return { upload };
+}
+
+export const exportChoice = (form: FormData): { light?: string; dark?: string } => ({ light: text(form, 'light') || undefined, dark: text(form, 'dark') || undefined });
 
 export function parseShadcnImport(form: FormData): Parsed<{ extends: string; source: ImportInput }> {
   const errors: Record<string, string> = {};

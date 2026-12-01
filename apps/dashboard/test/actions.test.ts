@@ -3,9 +3,13 @@
  * Host-derived tenant, and server-side validation of every action's input
  * (nothing invalid reaches the Studio). The Studio itself runs on temp stores.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tenant } from '../src/tenants';
 import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
+import { zipOfFolder as zipBuffer } from './zip-fixture';
 import { figmaDark, figmaLight, fixture, initech, tempStudio, woff2Bytes } from './helpers';
 
 const state = vi.hoisted(() => ({ studio: undefined as unknown, embedSettings: undefined as unknown, tenants: undefined as unknown, host: 'initech.localhost:3100' }));
@@ -82,6 +86,8 @@ describe('access', () => {
       actions.startFromSeedAction(idle, form(seedFields)),
       actions.importDtcgAction(idle, form({})),
       actions.importShadcnAction(idle, form({})),
+      actions.importExportZipAction(idle, form({})),
+      actions.inspectExportZipAction(form({})),
       actions.saveMappingAction(idle, form({})),
       actions.applyAllFixesAction(idle, form({})),
       actions.applyFixAction(idle, form({})),
@@ -544,5 +550,136 @@ describe('design systems: seed preview', () => {
     }
     expect((await actions.previewSeedAction(form({ ...seedFields, system: 'fresh' }))).system).toBeDefined();
     expect((await actions.previewSeedAction(form(seedFields))).system).toBeDefined();
+  });
+});
+
+// ------------------------------------------------------------------ zip import
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const googleFixture = join(repoRoot, 'docs', 'onboarding', 'google', 'fixture');
+const microsoftFixture = join(repoRoot, 'docs', 'onboarding', 'microsoft', 'fixture');
+
+/** The fixture folder as an uploaded zip file, with some entries replaced. */
+const zipOfFolder = (dir: string, override: Record<string, string> = {}) => new File([new Uint8Array(zipBuffer(dir, override))], 'export.zip', { type: 'application/zip' });
+
+describe('importExportZip: a design tool export as one zip', () => {
+  it('converts a Material export to the canonical documents, stores them as a DTCG draft, and the draft passes the gate', async () => {
+    const result = await actions.importExportZipAction(idle, form({ zip: zipOfFolder(googleFixture), extends: 'default' }));
+    expect(result).toMatchObject({ status: 'success' });
+    expect(result.message).toMatch(/Material Theme Builder export \(Token Press, DTCG\) converted and imported/);
+    expect((await draft())!.source).toMatchObject({ format: 'dtcg', modes: { light: { color: {} }, dark: { color: {} } } });
+    const { result: compiled } = (await ctx.studio.compileDraft(tenant, tenant.id))!;
+    expect(compiled.report.errors).toEqual([]);
+    expect(compiled.report.unmapped).toEqual([]);
+    expect(compiled.report.passed).toBe(true);
+    expect(compiled.system!.tokens.light['color.brand.background']).toBe('#6750A4');
+    expect(compiled.system!.tokens.dark['color.brand.background']).toBe('#D0BCFF');
+  });
+
+  it('uses the scheme pair the user picked (a high-contrast pair is another theme)', async () => {
+    const zip = zipOfFolder(googleFixture);
+    expect(await actions.importExportZipAction(idle, form({ zip, extends: 'default', light: 'light-high-contrast', dark: 'dark-high-contrast' }))).toMatchObject({ status: 'success' });
+    const { result: compiled } = (await ctx.studio.compileDraft(tenant, tenant.id))!;
+    expect(compiled.system!.tokens.light['color.brand.background']).not.toBe('#6750A4');
+    expect(compiled.report.passed).toBe(true);
+  });
+
+  it('converts a Fluent 2 export, which has no scheme to choose', async () => {
+    const result = await actions.importExportZipAction(idle, form({ zip: zipOfFolder(microsoftFixture), extends: 'default' }));
+    expect(result).toMatchObject({ status: 'success' });
+    expect(result.message).toMatch(/Fluent 2 export/);
+    const { result: compiled } = (await ctx.studio.compileDraft(tenant, tenant.id))!;
+    expect(compiled.system!.tokens.light['color.brand.background']).toBe('#0F6CBD');
+  });
+
+  it('says what is wrong, on the right field, and saves nothing: no file, too large, not a zip, an unknown layout, an unknown scheme', async () => {
+    const field = async (fields: Parameters<typeof form>[0]) => (await actions.importExportZipAction(idle, form({ extends: 'default', ...fields }))).fieldErrors;
+    expect(await field({})).toMatchObject({ zip: 'Choose the export (.zip).' });
+    expect((await field({ zip: new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'big.zip') }))!.zip).toMatch(/larger than 2 MB/);
+    expect((await field({ zip: new File(['not a zip at all'], 'x.zip') }))!.zip).toMatch(/cannot be read as a zip/);
+    expect((await field({ zip: zipOfFolder(googleFixture, { 'shared/shape.json': '{}' }) }))!.zip).toMatch(/the export has no Corner\/Small\/\$value/);
+    expect((await field({ zip: zipOfFolder(join(repoRoot, 'docs', 'onboarding', 'github')) }))!.zip).toMatch(/not a Material Theme Builder or Fluent 2 export/);
+    expect((await field({ zip: zipOfFolder(googleFixture), light: 'nope' }))!.light).toMatch(/"nope" is not a scheme in this export \(it has dark, dark-high-contrast, light, light-high-contrast\)/);
+    expect(await field({ zip: zipOfFolder(googleFixture), extends: 'nope' })).toHaveProperty('extends');
+    expect(await draft()).toBeUndefined();
+  });
+
+  it("refuses a zip whose scheme has a translucent colour, naming it (the converter's own diagnosis)", async () => {
+    const light = JSON.parse(readFileSync(join(googleFixture, 'light', 'm3.json'), 'utf8'));
+    light.Schemes.Primary.$value.alpha = 0.5;
+    const fields = (await actions.importExportZipAction(idle, form({ zip: zipOfFolder(googleFixture, { 'light/m3.json': JSON.stringify(light) }), extends: 'default' }))).fieldErrors;
+    expect(fields!.zip).toMatch(/light Schemes\.Primary: translucent colours are not supported/);
+    expect(await draft()).toBeUndefined();
+  });
+
+  it('inspect: the vendor, the scheme folders with their primary colours, the defaults and no warning for a matching pair', async () => {
+    const inspection = await actions.inspectExportZipAction(form({ zip: zipOfFolder(googleFixture) }));
+    expect(inspection).toMatchObject({ vendor: { id: 'm3' }, light: 'light', dark: 'dark', warnings: [] });
+    expect(inspection.schemes.map((s) => s.folder)).toEqual(['dark', 'dark-high-contrast', 'light', 'light-high-contrast']);
+    expect(inspection.schemes.find((s) => s.folder === 'light')!.primary).toBe('#6750A4');
+    expect(await actions.inspectExportZipAction(form({ zip: zipOfFolder(microsoftFixture) }))).toMatchObject({ vendor: { id: 'fluent2' }, schemes: [], warnings: [] });
+  });
+
+  it('inspect: warns, without blocking, when the light and dark schemes are clearly different hues (a custom-colour export whose dark folder is the stock scheme)', async () => {
+    const dark = JSON.parse(readFileSync(join(googleFixture, 'dark', 'm3.json'), 'utf8'));
+    dark.Schemes.Primary.$value.components = [0.92, 0, 0.1];
+    const zip = zipOfFolder(googleFixture, { 'dark/m3.json': JSON.stringify(dark) });
+    const inspection = await actions.inspectExportZipAction(form({ zip }));
+    expect(inspection.warnings).toHaveLength(1);
+    expect(inspection.warnings[0]).toMatch(/scheme "light" has primary #6750A4 and scheme "dark" has primary #EB001A: their hues differ by \d+°/);
+    // Nothing in the export matches the light hue, but its own plain dark scheme is still offered.
+    expect(inspection.warnings[0]).toMatch(/No other dark scheme in this export is close to it\. This export's own dark schemes: dark-high-contrast \(#[0-9A-F]{6}\)\. For a dark mode that is really yours, export again/);
+    expect(inspection.suggestions).toEqual([expect.objectContaining({ folder: 'dark-high-contrast', group: 'export' })]);
+    // The import goes ahead, and says so.
+    const result = await actions.importExportZipAction(idle, form({ zip, extends: 'default' }));
+    expect(result).toMatchObject({ status: 'success' });
+    expect(result.message).toMatch(/Check before you publish: scheme "light"/);
+  });
+
+  it('inspect: recommends a dark scheme of the same export that fits the light one, and importing with it clears the warning', async () => {
+    const original = readFileSync(join(googleFixture, 'dark', 'm3.json'), 'utf8');
+    const red = JSON.parse(original);
+    red.Schemes.Primary.$value.components = [0.92, 0, 0.1];
+    // `dark` is the odd one out; `purple-dt` is a real dark scheme in the light scheme's hue.
+    const zip = zipOfFolder(googleFixture, { 'dark/m3.json': JSON.stringify(red), 'purple-dt/m3.json': original });
+    const inspection = await actions.inspectExportZipAction(form({ zip }));
+    // A hue match exists, so only it is offered (the export's own plain dark schemes would repeat the Dark scheme list).
+    expect(inspection.suggestions).toEqual([expect.objectContaining({ folder: 'purple-dt', primary: '#D0BCFF', group: 'hue' })]);
+    expect(inspection.warnings[0]).toMatch(/Dark schemes in this export closest to #6750A4: purple-dt \(#D0BCFF\)\. For a dark mode/);
+    const chosen = await actions.inspectExportZipAction(form({ zip, light: 'light', dark: 'purple-dt' }));
+    expect(chosen).toMatchObject({ dark: 'purple-dt', warnings: [], suggestions: [] });
+  });
+
+  it('inspect: light and dark come from what each scheme really is, not from its folder name, and each scheme carries its mode', async () => {
+    const light = readFileSync(join(googleFixture, 'light', 'm3.json'), 'utf8');
+    const dark = readFileSync(join(googleFixture, 'dark', 'm3.json'), 'utf8');
+    // The folders are named the wrong way round: `light` holds a dark scheme and `dark` a light one.
+    const swapped = zipOfFolder(googleFixture, { 'light/m3.json': dark, 'dark/m3.json': light });
+    const inspection = await actions.inspectExportZipAction(form({ zip: swapped }));
+    expect(inspection).toMatchObject({ light: 'dark', dark: 'dark-high-contrast', warnings: [] });
+    expect(inspection.schemes.map((s) => [s.folder, s.mode])).toEqual([['dark', 'light'], ['dark-high-contrast', 'dark'], ['light', 'dark'], ['light-high-contrast', 'light']]);
+    const result = await actions.importExportZipAction(idle, form({ zip: swapped, extends: 'default' }));
+    expect(result).toMatchObject({ status: 'success' });
+    const { result: compiled } = (await ctx.studio.compileDraft(tenant, tenant.id))!;
+    expect(compiled.system!.tokens.light['color.surface.canvas']).toBe('#FEF7FF');
+    expect(compiled.system!.tokens.dark['color.surface.canvas']).toBe('#141218');
+  });
+
+  it('inspect: warns when a scheme chosen as light is dark, or chosen as dark is light, and recommends a dark scheme', async () => {
+    const zip = zipOfFolder(googleFixture);
+    const inspection = await actions.inspectExportZipAction(form({ zip, light: 'light', dark: 'light-high-contrast' }));
+    expect(inspection.warnings[0]).toMatch(/^scheme "light-high-contrast" is chosen as the dark scheme but its surface #[0-9A-F]{6} is light./);
+    expect(inspection.warnings.join(' ')).toMatch(/Dark schemes in this export closest to #6750A4: dark \(#D0BCFF\)/);
+    expect(inspection.suggestions!.map((s) => s.folder)).toContain('dark');
+    const lightIsDark = await actions.inspectExportZipAction(form({ zip, light: 'dark', dark: 'dark' }));
+    expect(lightIsDark.warnings[0]).toMatch(/^scheme "dark" is chosen as the light scheme but its surface #141218 is dark./);
+  });
+
+  it('inspect: explains an unreadable or unknown zip instead of failing (a fresh tenant: the inspect limit is per tenant)', async () => {
+    await ctx.studio.createTenant({ id: 'fresh2', name: 'Fresh Two', host: 'fresh2.localhost' });
+    state.host = 'fresh2.localhost:3100';
+    expect((await actions.inspectExportZipAction(form({}))).error).toBe('Choose the export (.zip).');
+    expect((await actions.inspectExportZipAction(form({ zip: new File(['nope'], 'x.zip') }))).error).toMatch(/cannot be read as a zip/);
+    expect((await actions.inspectExportZipAction(form({ zip: zipOfFolder(join(repoRoot, 'docs', 'onboarding', 'github')) }))).error).toMatch(/not a Material Theme Builder or Fluent 2 export/);
   });
 });

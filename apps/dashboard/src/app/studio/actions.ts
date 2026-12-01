@@ -18,13 +18,17 @@ import { embedSettings, studio, tenantRegistry } from '../../server/design-syste
 import { studioMutationsAllowed } from '../../server/embed/config';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { createRateLimiter } from '../../server/studio/rate-limit';
+import { inspectExportZip, type ExportInspection } from '../../server/studio/export-zip';
 import { importInput, seedInput, templateInput } from '../../server/studio/inputs';
 import { StudioError } from '../../server/studio/studio';
 import {
+  exportChoice,
+  exportZipUpload,
   parseCreateTenant,
   parseDeleteSystem,
   parseDeleteTenant,
   parseDtcgImport,
+  parseExportZip,
   parseFix,
   parseFontUpload,
   parseKeyId,
@@ -139,6 +143,30 @@ export async function importDtcgAction(_prev: ActionState, form: FormData): Prom
     await studio.startDraft(tenant, systemId, importInput('dtcg', source, base));
     return 'DTCG tokens imported. Review the diagnostics and map any unmapped tokens.';
   });
+}
+
+/**
+ * A design tool's export as one zip: converted on the server to the canonical light and dark documents, then imported
+ * like a pair of DTCG files (so the mapping, the gate and the preview are the ones the DTCG import already has).
+ */
+export async function importExportZipAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(form, (tenant) => parseExportZip(form, tenant.name), async (tenant, { extends: base, source, vendor, warnings }, systemId) => {
+    await studio.startDraft(tenant, systemId, importInput('dtcg', source, base));
+    const note = warnings.length ? ` Check before you publish: ${warnings.join(' ')}` : '';
+    return `${vendor} converted and imported. Review the diagnostics and the contrast below.${note}`;
+  });
+}
+
+/** Reading a zip is cheap but not free: at most 10 at once per tenant, then 2 per second. */
+const inspectLimit = createRateLimiter({ capacity: 10, refillPerSecond: 2 });
+
+/** What the zip form shows once a file is chosen: the vendor, the scheme folders to pick from, and any warning. Saves nothing. */
+export async function inspectExportZipAction(form: FormData): Promise<ExportInspection> {
+  const tenant = await studioTenant();
+  if (!inspectLimit(tenant.id)) return { error: 'Too many requests. Wait a moment, then choose the file again.', schemes: [], warnings: [] };
+  const checked = exportZipUpload(form);
+  if ('error' in checked) return { error: checked.error, schemes: [], warnings: [] };
+  return inspectExportZip(new Uint8Array(await checked.upload.arrayBuffer()), exportChoice(form));
 }
 
 export async function importShadcnAction(_prev: ActionState, form: FormData): Promise<ActionState> {

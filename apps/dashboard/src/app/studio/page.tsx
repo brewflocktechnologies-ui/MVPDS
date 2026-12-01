@@ -30,7 +30,7 @@ import {
 } from './draft-forms';
 import { AddOriginForm, IssueKeyForm, RemoveOriginForm, RevokeKeyForm } from './embed-forms';
 import { DesignSystemPreview } from './preview';
-import { DtcgImportForm, SeedWizard, ShadcnImportForm, TemplateForm, type ColorDefaults } from './start-forms';
+import { DtcgImportForm, ExportZipForm, SeedWizard, ShadcnImportForm, TemplateForm, type ColorDefaults } from './start-forms';
 import { SystemProvider } from './system-context';
 import { Swatch } from './ui';
 
@@ -590,6 +590,10 @@ export default async function StudioPage({ searchParams }: { searchParams: Searc
             <section aria-labelledby="start-dtcg" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
               <h3 id="start-dtcg">Import DTCG tokens (Figma, Tokens Studio)</h3>
               <DtcgImportForm presets={presetOptions} />
+            </section>
+            <section aria-labelledby="start-zip" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
+              <h3 id="start-zip">Import a design tool export (Material 3, Fluent 2 .zip)</h3>
+              <ExportZipForm presets={presetOptions} />
             </section>
             <section aria-labelledby="start-shadcn" className="flex flex-col gap-m border-t-thin border-stroke-2 pt-l">
               <h3 id="start-shadcn">Import a shadcn theme</h3>
