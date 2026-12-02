@@ -101,6 +101,11 @@ export class DsChatStatus extends ScopedElementsMixin(DsElement) {
   @property() accessor message = '';
   @property({ attribute: 'start-new-label' }) accessor startNewLabel = 'Start a new chat';
 
+  /** Focuses the "Start a new chat" button (`closed`), e.g. when the panel showing it opens. */
+  override focus(options?: FocusOptions): void {
+    this.renderRoot.querySelector<HTMLElement>('.start-new')?.focus(options);
+  }
+
   protected override render(): TemplateResult {
     const spinner = this.scopedTag('ds-spinner');
     const icon = this.scopedTag('ds-icon');
@@ -120,7 +125,7 @@ export class DsChatStatus extends ScopedElementsMixin(DsElement) {
       ${message ? html`<p class="message">${message}</p>` : nothing}
       <slot></slot>
       ${this.state === 'closed'
-        ? html`<${button} variant="primary" @click=${() => emit(this, 'ds-start-new', null)}>${this.startNewLabel}</${button}>`
+        ? html`<${button} class="start-new" variant="primary" @click=${() => emit(this, 'ds-start-new', null)}>${this.startNewLabel}</${button}>`
         : nothing}
     </div>`;
   }

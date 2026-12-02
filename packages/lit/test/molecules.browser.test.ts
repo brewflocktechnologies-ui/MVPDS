@@ -271,12 +271,38 @@ describe('ds-menu', () => {
     menu.addEventListener('ds-select', (e) => values.push((e as CustomEvent).detail.value));
     await page.getByRole('menuitem', { name: 'Sounds' }).click();
     await userEvent.keyboard('{Escape}');
-    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true }));
+    document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
     expect(values).toEqual(['sounds']);
     expect(reasons).toEqual(['select', 'escape', 'outside']);
     menu.open = false;
     await settle(menu.parentElement!);
     expect(getComputedStyle(menu).display).toBe('none');
+  });
+
+  it('its toggle button opens and closes it: the closing click does not reopen it', async () => {
+    const menu = await mount<DsMenu>(markup.replace(' open', ''));
+    const toggle = document.createElement('button');
+    toggle.textContent = 'Options';
+    toggle.addEventListener('click', () => (menu.open = !menu.open));
+    menu.addEventListener('ds-close', () => (menu.open = false));
+    const outside = document.createElement('p');
+    outside.textContent = 'Outside';
+    menu.before(toggle);
+    menu.after(outside);
+    const button = page.getByRole('button', { name: 'Options' });
+    await button.click();
+    await expect.poll(() => menu.open).toBe(true);
+    await settle(menu.parentElement!);
+    await button.click();
+    await settle(menu.parentElement!);
+    expect(menu.open).toBe(false);
+    await button.click();
+    await expect.poll(() => menu.open).toBe(true);
+    await settle(menu.parentElement!);
+    await page.getByText('Outside').click();
+    await expect.poll(() => menu.open).toBe(false);
+    toggle.remove();
+    outside.remove();
   });
 
   it('draws its surface with tokens (tenant check)', async () => {

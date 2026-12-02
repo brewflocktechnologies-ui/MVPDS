@@ -135,6 +135,8 @@ describe('ds-chat-status', () => {
     closed.addEventListener('ds-start-new', onNew);
     await page.getByRole('button', { name: 'Start a new chat' }).click();
     expect(onNew).toHaveBeenCalledOnce();
+    closed.focus();
+    await expect.poll(deepActiveElement).toBe(page.getByRole('button', { name: 'Start a new chat' }).element());
     for (const system of ['default', 'alt']) {
       const host = await mount<DsChatStatus>('<ds-chat-status state="queued" position="2"></ds-chat-status>', { system });
       expect(getComputedStyle(host.shadowRoot!.querySelector('.position')!).color).toBe(rgb(systemTokens(system, 'light')['color.brand.foreground']));

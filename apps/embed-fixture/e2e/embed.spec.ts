@@ -272,7 +272,7 @@ test.describe('AT-15: iframe panel', () => {
     expect(consoleErrors.filter((text) => /content security policy|refused to/i.test(text))).toEqual([]);
   });
 
-  test('the panel walks welcome → conversation → end chat (confirmed) → closed → welcome, and expand resizes the frame', async ({ page }) => {
+  test('the panel walks welcome → conversation → end chat → closed → welcome; expand resizes the frame; popups toggle and return focus', async ({ page }) => {
     await openHost(page, '/clean.html');
     await launcherButton(page).click();
     const panel = panelContent(page);
@@ -289,21 +289,43 @@ test.describe('AT-15: iframe panel', () => {
     await panel.getByRole('button', { name: 'Collapse chat' }).click();
     await expect(panelElement(page)).toHaveAttribute('data-size', 'regular');
 
-    // Escape closes the options menu, not the panel.
-    await panel.getByRole('button', { name: 'Chat options' }).click();
+    // The options button toggles its menu: a second click closes it.
+    const options = panel.getByRole('button', { name: 'Chat options' });
+    await options.click();
+    await expect(panel.getByRole('menu', { name: 'Chat options' })).toBeVisible();
+    await options.click();
+    await expect(panel.getByRole('menu')).toHaveCount(0);
+
+    // Escape closes the options menu, not the panel, and focus returns to its button.
+    await options.click();
     await expect(panel.getByRole('menu', { name: 'Chat options' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(panel.getByRole('menu')).toHaveCount(0);
     await expect(panelElement(page)).toBeVisible();
+    await expect(options).toBeFocused();
 
-    await panel.getByRole('button', { name: 'Chat options' }).click();
-    await panel.getByRole('menuitem', { name: 'End chat' }).click();
+    // Cancelling "End chat" returns focus to the options button.
     const dialog = panel.getByRole('dialog', { name: 'End chat' });
+    await options.click();
+    await panel.getByRole('menuitem', { name: 'End chat' }).click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(options).toBeFocused();
+
+    // Ending an expanded chat: the closed view takes focus, and a new chat starts in the regular frame.
+    await panel.getByRole('button', { name: 'Expand chat' }).click();
+    await expect(panelElement(page)).toHaveAttribute('data-size', 'large');
+    await options.click();
+    await panel.getByRole('menuitem', { name: 'End chat' }).click();
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: 'End chat' }).click();
     await expect(panel.locator('main')).toHaveAttribute('data-view', 'closed');
-    await panel.getByRole('button', { name: 'Start a new chat' }).click();
+    const startNew = panel.getByRole('button', { name: 'Start a new chat' });
+    await expect(startNew).toBeFocused();
+    await startNew.click();
     await expect(panel.locator('main')).toHaveAttribute('data-view', 'welcome');
+    await expect(panelElement(page)).toHaveAttribute('data-size', 'regular');
     await expect(startButton(page)).toBeVisible();
   });
 

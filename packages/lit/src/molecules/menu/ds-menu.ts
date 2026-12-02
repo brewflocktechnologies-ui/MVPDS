@@ -19,7 +19,7 @@ export interface MenuCloseDetail {
  * - Arrow Down and Arrow Up move between enabled items (wrapping), Home and End
  *   jump to the first and last, and Tab leaves the menu;
  * - choosing an item (its `ds-select` bubbles out) and Escape fire `ds-close`, as
- *   does a pointer press outside the menu.
+ *   does a click outside the menu.
  *
  * The app positions the menu and sets `open`; `ds-close` asks it to clear it.
  *
@@ -54,6 +54,8 @@ export class DsMenu extends DsElement {
   ];
 
   @property({ type: Boolean, reflect: true }) accessor open = false;
+  /** When the popup was last connected or opened: clicks older than this opened it. */
+  #shownAt = 0;
   /** Accessible name of the menu. */
   @property() accessor label = '';
 
@@ -66,12 +68,13 @@ export class DsMenu extends DsElement {
   override connectedCallback(): void {
     super.connectedCallback();
     if (!this.hasAttribute('role')) this.setAttribute('role', 'menu');
-    document.addEventListener('pointerdown', this.#onOutsidePointer, true);
+    this.#shownAt = performance.now();
+    document.addEventListener('click', this.#onOutsideClick);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    document.removeEventListener('pointerdown', this.#onOutsidePointer, true);
+    document.removeEventListener('click', this.#onOutsideClick);
   }
 
   /** The enabled items, in order. */
@@ -84,6 +87,11 @@ export class DsMenu extends DsElement {
   /** Focuses the first enabled item. */
   focusFirst(): void {
     this.#focusItem(0);
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    super.willUpdate(changed);
+    if (changed.has('open') && this.open) this.#shownAt = performance.now();
   }
 
   protected override updated(changed: PropertyValues<this>): void {
@@ -127,8 +135,12 @@ export class DsMenu extends DsElement {
     }
   };
 
-  #onOutsidePointer = (event: PointerEvent): void => {
-    if (this.open && !event.composedPath().includes(this)) this.#close('outside');
+  // An outside click closes the menu. It is handled once the click has reached its
+  // target (bubble phase), so the button that toggles the menu has already closed
+  // it and its click does not reopen it; the click that opened the menu (older
+  // than the menu's showing) is ignored.
+  #onOutsideClick = (event: MouseEvent): void => {
+    if (this.open && event.timeStamp > this.#shownAt && !event.composedPath().includes(this)) this.#close('outside');
   };
 
   protected override render(): TemplateResult {

@@ -15,10 +15,10 @@ export const defaultEmojis = ['😀', '😂', '😊', '😍', '🤔', '😢', '�
  * A small grid of emoji (`<ds-emoji-picker open>`). Each button is named by its
  * emoji, which screen readers read out. Arrow keys move through the grid (left
  * and right follow the text direction), Home and End jump to the ends, and
- * Escape or a pointer press outside fire `ds-close`.
+ * Escape or a click outside fire `ds-close`.
  *
  * @fires ds-emoji - An emoji was chosen; `detail.emoji`.
- * @fires ds-close - The picker asks to close (Escape or outside press).
+ * @fires ds-close - The picker asks to close (Escape or outside click).
  * @csspart picker - The picker surface.
  *
  * @tagname ds-emoji-picker
@@ -74,6 +74,8 @@ export class DsEmojiPicker extends DsElement {
   ];
 
   @property({ type: Boolean, reflect: true }) accessor open = false;
+  /** When the popup was last connected or opened: clicks older than this opened it. */
+  #shownAt = 0;
   @property({ attribute: false }) accessor emojis: string[] = defaultEmojis;
   /** Accessible name of the group. */
   @property() accessor label = 'Emoji';
@@ -84,17 +86,23 @@ export class DsEmojiPicker extends DsElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    document.addEventListener('pointerdown', this.#onOutsidePointer, true);
+    this.#shownAt = performance.now();
+    document.addEventListener('click', this.#onOutsideClick);
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    document.removeEventListener('pointerdown', this.#onOutsidePointer, true);
+    document.removeEventListener('click', this.#onOutsideClick);
   }
 
   /** Focuses the first emoji. */
   focusFirst(): void {
     this.#focus(0);
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    super.willUpdate(changed);
+    if (changed.has('open') && this.open) this.#shownAt = performance.now();
   }
 
   protected override updated(changed: PropertyValues<this>): void {
@@ -131,8 +139,10 @@ export class DsEmojiPicker extends DsElement {
     }
   };
 
-  #onOutsidePointer = (event: PointerEvent): void => {
-    if (this.open && !event.composedPath().includes(this)) emit(this, 'ds-close', null);
+  // As in `ds-menu`: an outside click, handled after its target (so the toggle
+  // button's click does not reopen the picker), ignoring the click that opened it.
+  #onOutsideClick = (event: MouseEvent): void => {
+    if (this.open && event.timeStamp > this.#shownAt && !event.composedPath().includes(this)) emit(this, 'ds-close', null);
   };
 
   protected override render(): TemplateResult {

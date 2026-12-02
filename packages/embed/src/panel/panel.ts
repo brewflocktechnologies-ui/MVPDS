@@ -22,7 +22,7 @@
  * the panel says "Sign-in required".
  */
 import '@ds/lit/define';
-import type { CropDetail, DsChatComposer, DsWelcomeCard, ExpandDetail, MessageSender } from '@ds/lit';
+import type { CropDetail, DsChatComposer, DsChatStatus, DsWelcomeCard, ExpandDetail, MessageSender } from '@ds/lit';
 import { applySelection } from '@ds/engine';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
@@ -117,9 +117,10 @@ function start(params: PanelParams): void {
   const signedIn = () => session.state.status === 'authenticated';
   const visitorName = () => (session.state.status === 'authenticated' ? session.state.session.name : undefined);
 
-  // Opening moves focus into the panel: to the welcome card's start button, or
-  // in the conversation to the composer (until the session token arrives and
-  // enables it, to the conversation, then on to the composer). WebKit ignores
+  // Opening moves focus into the panel: to the welcome card's start button, the
+  // closed view's "Start a new chat", or in the conversation to the composer
+  // (until the session token arrives and enables it, to the conversation, then
+  // on to the composer). WebKit ignores
   // programmatic focus inside a cross-origin frame without user activation in
   // it: there the frame itself is focused (the loader focuses it) and Tab
   // continues into the panel.
@@ -129,6 +130,12 @@ function start(params: PanelParams): void {
       const card = document.querySelector<DsWelcomeCard>('ds-welcome-card');
       await card?.updateComplete;
       card?.focus();
+      return;
+    }
+    if (state.view === 'closed') {
+      const status = document.querySelector<DsChatStatus>('ds-chat-status');
+      await status?.updateComplete;
+      status?.focus();
       return;
     }
     const composer = document.querySelector<DsChatComposer>('ds-chat-composer');
@@ -170,21 +177,43 @@ function start(params: PanelParams): void {
     setView('closed');
   };
 
-  const restart = () => {
-    state.messages = [];
-    state.replies = [];
-    setView('welcome');
-  };
-
   const setExpanded = (expanded: boolean) => {
     state.expanded = expanded;
     post(params, { type: 'resize', size: expanded ? 'large' : 'regular' });
     update();
   };
 
+  const restart = () => {
+    state.messages = [];
+    state.replies = [];
+    // The welcome view has no header, so no collapse control: it always shows in the regular frame.
+    if (state.expanded) setExpanded(false);
+    setView('welcome');
+  };
+
   const toggleOverlay = (overlay: Exclude<Overlay, ''>) => {
     state.overlay = state.overlay === overlay ? '' : overlay;
     update();
+  };
+
+  /** Returns focus to the control that opened a popup: the options button, or the composer (attach, emoji). */
+  const focusTrigger = (overlay: Overlay) => {
+    if (overlay === 'options') document.querySelector<HTMLElement>('.options')?.focus();
+    else if (overlay) document.querySelector<DsChatComposer>('ds-chat-composer')?.focus();
+  };
+
+  /**
+   * Closes the open popup. Focus inside it (Escape, a chosen item) would be lost
+   * with it, so it goes back to the popup's trigger; after a click elsewhere it
+   * stays where that click put it.
+   */
+  const closeOverlay = () => {
+    const overlay = state.overlay;
+    const popup = document.querySelector('[slot="overlay"]');
+    const focusLost = Boolean(popup?.matches(':focus-within')) || document.activeElement === document.body;
+    state.overlay = '';
+    update();
+    if (focusLost) focusTrigger(overlay);
   };
 
   /** The conversation as plain text, saved by the visitor's browser (nothing leaves the panel). */
@@ -202,19 +231,34 @@ function start(params: PanelParams): void {
   fileInput.type = 'file';
   fileInput.accept = 'image/*';
   fileInput.hidden = true;
+  /** Tells the visitor why a picture was not sent (a system line in the conversation). */
+  const refuseImage = (text: string) => {
+    push({ sender: 'system', author: '', text });
+    update();
+    focusTrigger('attach');
+  };
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
-    if (!file || !file.type.startsWith('image/') || file.size > MAX_IMAGE_BYTES) return;
-    state.cropSrc = await readImage(file);
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return refuseImage('Only pictures can be sent');
+    if (file.size > MAX_IMAGE_BYTES) return refuseImage('Pictures can be up to 10 MB');
+    try {
+      state.cropSrc = await readImage(file);
+    } catch {
+      return refuseImage('That picture could not be opened');
+    }
     update();
   });
 
+  // A menu asks to close on a choice (its `ds-close` comes before `ds-select`), so it is already gone here.
   const onOptionsSelect = (value: string) => {
-    state.overlay = '';
     if (value === 'transcript') downloadTranscript();
-    else if (value === 'end') state.confirmOpen = true;
-    update();
+    else if (value === 'end') {
+      // The confirm dialog takes focus; cancelling returns it to the options button.
+      state.confirmOpen = true;
+      update();
+    }
   };
 
   const renderHeader = (chatting: boolean): TemplateResult => html`<ds-chat-header
@@ -228,6 +272,7 @@ function start(params: PanelParams): void {
     ${chatting
       ? html`<ds-icon-button
           slot="actions"
+          class="options"
           variant="subtle"
           label="Chat options"
           .expanded=${state.overlay === 'options'}
@@ -264,26 +309,22 @@ function start(params: PanelParams): void {
   };
 
   const renderOverlay = (): TemplateResult | typeof nothing => {
-    const close = () => ((state.overlay = ''), update());
     switch (state.overlay) {
       case 'options':
-        return html`<ds-menu slot="overlay" open label="Chat options" @ds-close=${close}
+        return html`<ds-menu slot="overlay" open label="Chat options" @ds-close=${closeOverlay}
           @ds-select=${(e: CustomEvent<{ value: string }>) => onOptionsSelect(e.detail.value)}>
           <ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>
           <ds-menu-item value="end"><ds-icon slot="icon" name="power"></ds-icon>End chat</ds-menu-item>
         </ds-menu>`;
       case 'attach':
-        return html`<ds-menu slot="overlay" open label="Attach" @ds-close=${close}
-          @ds-select=${(e: CustomEvent<{ value: string }>) => {
-            close();
-            if (e.detail.value === 'image') fileInput.click();
-          }}>
+        return html`<ds-menu slot="overlay" open label="Attach" @ds-close=${closeOverlay}
+          @ds-select=${(e: CustomEvent<{ value: string }>) => e.detail.value === 'image' && fileInput.click()}>
           <ds-menu-item value="image"><ds-icon slot="icon" name="image"></ds-icon>Send an image</ds-menu-item>
         </ds-menu>`;
       case 'emoji':
-        return html`<ds-emoji-picker slot="overlay" open @ds-close=${close}
+        return html`<ds-emoji-picker slot="overlay" open @ds-close=${closeOverlay}
           @ds-emoji=${(e: CustomEvent<{ emoji: string }>) => {
-            close();
+            closeOverlay();
             document.querySelector<DsChatComposer>('ds-chat-composer')?.insertText(e.detail.emoji);
           }}></ds-emoji-picker>`;
       default:
@@ -323,16 +364,25 @@ function start(params: PanelParams): void {
           heading="End chat"
           message="Are you sure you want to end this chat?"
           confirm-label="End chat"
-          @ds-cancel=${() => ((state.confirmOpen = false), update())}
+          @ds-cancel=${() => {
+            state.confirmOpen = false;
+            update();
+            focusTrigger('options');
+          }}
           @ds-confirm=${endChat}
         ></ds-confirm-dialog>
         <ds-image-cropper
           ?open=${Boolean(state.cropSrc)}
           src=${state.cropSrc}
-          @ds-cancel=${() => ((state.cropSrc = ''), update())}
+          @ds-cancel=${() => {
+            state.cropSrc = '';
+            update();
+            focusTrigger('attach');
+          }}
           @ds-crop=${(e: CustomEvent<CropDetail>) => {
             state.cropSrc = '';
             send('', e.detail.dataUrl);
+            focusTrigger('attach');
           }}
         ></ds-image-cropper>`,
       document.body,
@@ -360,8 +410,7 @@ function start(params: PanelParams): void {
     // Popups and dialogs handle their own Escape (menus stop it; a modal dialog cancels itself).
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || state.confirmOpen || state.cropSrc) return;
     if (state.overlay) {
-      state.overlay = '';
-      update();
+      closeOverlay();
       return;
     }
     post(params, { type: 'close' });
