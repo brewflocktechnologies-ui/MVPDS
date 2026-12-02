@@ -302,6 +302,8 @@ const meta = {
   component: 'ds-chat-widget-layout',
   tags: ['!autodocs'],
   args: { corner: 'end', trigger: 'launcher' },
+  // The story renders the demo widget, which takes these two; the layout's other properties are documented, not wired.
+  parameters: { controls: { include: ['corner', 'trigger'] } },
   argTypes: {
     corner: { control: 'inline-radio', options: ['end', 'start'] },
     trigger: { control: 'inline-radio', options: ['launcher', 'chatbar'] },

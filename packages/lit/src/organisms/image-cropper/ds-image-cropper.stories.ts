@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
 import type { CropAspect, CropShape } from './ds-image-cropper.ts';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   shape: CropShape;
@@ -43,7 +44,7 @@ const meta = {
   },
   parameters: { actions: { handles: ['ds-crop', 'ds-cancel'] } },
   decorators: [withActions],
-  render: ({ shape, aspect, width }) => html`<ds-button
+  render: (args) => html`<ds-button
       variant="primary"
       @click=${(e: Event) => {
         const cropper = (e.currentTarget as HTMLElement).nextElementSibling as HTMLElement & { open: boolean; src: string };
@@ -52,7 +53,7 @@ const meta = {
       }}
       >Crop an image</ds-button
     >
-    <ds-image-cropper shape=${shape} aspect=${aspect} width=${width}></ds-image-cropper>`,
+    <ds-image-cropper ${props(args)}></ds-image-cropper>`,
 } satisfies Meta<Args>;
 
 export default meta;

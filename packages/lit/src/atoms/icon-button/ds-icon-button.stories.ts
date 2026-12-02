@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { closeIcon } from '../../base/icons.ts';
 import type { ButtonSize, ButtonVariant } from '../button/ds-button.ts';
+import { props, showcase } from '../../../.storybook/props.ts';
 
 interface Args {
   label: string;
@@ -18,8 +19,7 @@ const meta = {
     variant: { control: 'inline-radio', options: ['primary', 'secondary', 'subtle'] },
     size: { control: 'inline-radio', options: ['small', 'medium'] },
   },
-  render: ({ label, variant, size, disabled }) =>
-    html`<ds-icon-button label=${label} variant=${variant} size=${size} ?disabled=${disabled}>${closeIcon}</ds-icon-button>`,
+  render: (args) => html`<ds-icon-button ${props(args)}>${closeIcon}</ds-icon-button>`,
 } satisfies Meta<Args>;
 
 export default meta;
@@ -28,6 +28,7 @@ type Story = StoryObj<Args>;
 export const Playground: Story = {};
 
 export const Variants: Story = {
+  parameters: showcase,
   render: () => html`<div class="story-row">
     ${(['primary', 'secondary', 'subtle'] as const).map(
       (variant) => html`<ds-icon-button label="Close (${variant})" variant=${variant}>${closeIcon}</ds-icon-button>`,

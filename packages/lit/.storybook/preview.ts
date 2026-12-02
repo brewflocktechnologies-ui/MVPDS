@@ -12,6 +12,7 @@ import '@ds/tokens/css/all.css';
 import '../src/define.ts';
 import manifest from '../dist/custom-elements.json';
 import './preview.css';
+import { defaultArgs, enhanceArgTypes } from './controls.ts';
 
 // Autodocs: attributes, properties, slots, events and parts from the manifest.
 setCustomElementsManifest(manifest);
@@ -64,6 +65,9 @@ const preview: Preview = {
     theme: 'default',
     mode: 'light',
   },
+  // Controls from the manifest: one typed control per public property, starting at its default (see controls.ts).
+  argTypesEnhancers: [enhanceArgTypes],
+  argsEnhancers: [defaultArgs],
   parameters: {
     layout: 'fullscreen',
     controls: { expanded: true },

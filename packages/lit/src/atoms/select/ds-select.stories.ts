@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import type { SelectOption } from './ds-select.ts';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   label: string;
@@ -9,6 +10,7 @@ interface Args {
   placeholder: string;
   required: boolean;
   disabled: boolean;
+  options: SelectOption[];
 }
 
 const topics: SelectOption[] = [
@@ -21,20 +23,17 @@ const topics: SelectOption[] = [
 const meta = {
   title: 'Atoms/Select',
   component: 'ds-select',
-  args: { label: 'Topic', hint: 'We route you to the right team.', error: '', placeholder: 'Choose a topic', required: false, disabled: false },
+  args: {
+    label: 'Topic',
+    hint: 'We route you to the right team.',
+    error: '',
+    placeholder: 'Choose a topic',
+    required: false,
+    disabled: false,
+    options: topics,
+  },
   parameters: { actions: { handles: ['ds-input', 'ds-change'] } },
-  render: ({ label, hint, error, placeholder, required, disabled }) =>
-    html`<div class="story-stack">
-      <ds-select
-        label=${label}
-        hint=${hint}
-        error=${error}
-        placeholder=${placeholder}
-        ?required=${required}
-        ?disabled=${disabled}
-        .options=${topics}
-      ></ds-select>
-    </div>`,
+  render: (args) => html`<div class="story-stack"><ds-select ${props(args)}></ds-select></div>`,
 } satisfies Meta<Args>;
 
 export default meta;

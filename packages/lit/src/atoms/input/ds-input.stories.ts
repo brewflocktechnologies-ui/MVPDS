@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   label: string;
@@ -14,10 +15,7 @@ const meta = {
   title: 'Atoms/Input',
   component: 'ds-input',
   args: { label: 'Email', hint: 'We never share it.', error: '', placeholder: 'name@example.com', required: false, disabled: false },
-  render: ({ label, hint, error, placeholder, required, disabled }) =>
-    html`<div class="story-stack">
-      <ds-input label=${label} hint=${hint} error=${error} placeholder=${placeholder} ?required=${required} ?disabled=${disabled}></ds-input>
-    </div>`,
+  render: (args) => html`<div class="story-stack"><ds-input ${props(args)}></ds-input></div>`,
 } satisfies Meta<Args>;
 
 export default meta;

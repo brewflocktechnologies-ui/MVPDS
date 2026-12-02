@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
+import { props, showcase } from '../../../.storybook/props.ts';
 
 interface Args {
   open: boolean;
@@ -11,7 +12,7 @@ const meta = {
   title: 'Organisms/Chat panel',
   component: 'ds-chat-panel',
   args: { open: true, expanded: false, label: 'Chat with Acme' },
-  render: ({ open, expanded, label }) => html`<ds-chat-panel ?open=${open} ?expanded=${expanded} label=${label}>
+  render: (args) => html`<ds-chat-panel ${props(args)}>
     <ds-chat-header slot="header" heading="Acme support" status="Online" presence="online" expandable></ds-chat-header>
     <ds-message-list label="Conversation">
       <ds-message-bubble sender="system">Today</ds-message-bubble>
@@ -32,6 +33,7 @@ export const Expanded: Story = { args: { expanded: true } };
 
 /** A popup in the `overlay` slot, over the bottom of the body. */
 export const WithMenu: Story = {
+  parameters: showcase,
   render: () => html`<ds-chat-panel open label="Chat with Acme">
     <ds-chat-header slot="header" heading="Acme support"></ds-chat-header>
     <ds-message-list label="Conversation">

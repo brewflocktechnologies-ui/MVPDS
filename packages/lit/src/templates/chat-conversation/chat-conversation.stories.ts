@@ -6,7 +6,8 @@ import { withActions } from 'storybook/actions/decorator';
 const meta = {
   title: 'Templates/Chat conversation',
   tags: ['!autodocs'],
-  parameters: { actions: { handles: ['ds-send', 'ds-close', 'ds-quick-reply', 'ds-open-change'] } },
+  // A fixed composition: no Controls panel (each component's own story has its controls).
+  parameters: { controls: { disable: true }, actions: { handles: ['ds-send', 'ds-close', 'ds-quick-reply', 'ds-open-change'] } },
   decorators: [withActions],
 } satisfies Meta;
 

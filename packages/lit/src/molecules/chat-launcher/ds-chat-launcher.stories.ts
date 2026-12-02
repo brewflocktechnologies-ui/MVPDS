@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   open: boolean;
@@ -15,10 +16,7 @@ const meta = {
   args: { open: false, label: 'Chat with us', unread: 0, hint: '' },
   parameters: { actions: { handles: ['ds-open-change'] } },
   decorators: [withActions],
-  render: ({ open, label, unread, hint }) =>
-    html`<div class="story-tooltip-stage">
-      <ds-chat-launcher ?open=${open} label=${label} unread=${unread} hint=${hint}></ds-chat-launcher>
-    </div>`,
+  render: (args) => html`<div class="story-tooltip-stage"><ds-chat-launcher ${props(args)}></ds-chat-launcher></div>`,
 } satisfies Meta<Args>;
 
 export default meta;

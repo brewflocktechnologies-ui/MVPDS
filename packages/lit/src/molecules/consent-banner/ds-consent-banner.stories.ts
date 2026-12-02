@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   dismissible: boolean;
@@ -12,8 +13,8 @@ const meta = {
   args: { dismissible: true },
   parameters: { actions: { handles: ['ds-dismiss'] } },
   decorators: [withActions],
-  render: ({ dismissible }) => html`<div class="story-stack">
-    <ds-consent-banner .dismissible=${dismissible}
+  render: (args) => html`<div class="story-stack">
+    <ds-consent-banner ${props(args)}
       >By chatting you agree to our <a href="#">terms</a> and <a href="#">privacy policy</a>.</ds-consent-banner
     >
   </div>`,

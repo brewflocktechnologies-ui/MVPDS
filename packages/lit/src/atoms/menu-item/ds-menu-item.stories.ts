@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
+import { props, showcase } from '../../../.storybook/props.ts';
 
 interface Args {
   label: string;
@@ -12,8 +13,9 @@ const meta = {
   component: 'ds-menu-item',
   args: { label: 'Download transcript', value: 'download', disabled: false },
   parameters: { actions: { handles: ['ds-select'] } },
-  render: ({ label, value, disabled }) => html`<div class="story-menu" role="menu" aria-label="Chat options">
-    <ds-menu-item value=${value} ?disabled=${disabled}><ds-icon slot="icon" name="download"></ds-icon>${label}</ds-menu-item>
+  // `label` is the slot text; `value` and `disabled` are properties of ds-menu-item.
+  render: (args) => html`<div class="story-menu" role="menu" aria-label="Chat options">
+    <ds-menu-item ${props(args)}><ds-icon slot="icon" name="download"></ds-icon>${args.label}</ds-menu-item>
   </div>`,
 } satisfies Meta<Args>;
 
@@ -24,6 +26,7 @@ export const Playground: Story = {};
 
 /** The items of the chat widget's two menus. Keyboard navigation between items comes with `ds-menu` (a molecule). */
 export const ChatMenus: Story = {
+  parameters: showcase,
   render: () => html`<div class="story-row">
     <div class="story-menu" role="menu" aria-label="Attach">
       <ds-menu-item value="image"><ds-icon slot="icon" name="image"></ds-icon>Send an image</ds-menu-item>

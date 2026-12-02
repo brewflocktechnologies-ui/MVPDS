@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   open: boolean;
@@ -14,7 +15,7 @@ const meta = {
   argTypes: { columns: { control: 'inline-radio', options: [6, 8] } },
   parameters: { actions: { handles: ['ds-emoji', 'ds-close'] } },
   decorators: [withActions],
-  render: ({ open, columns }) => html`<ds-emoji-picker ?open=${open} columns=${columns}></ds-emoji-picker>`,
+  render: (args) => html`<ds-emoji-picker ${props(args)}></ds-emoji-picker>`,
 } satisfies Meta<Args>;
 
 export default meta;

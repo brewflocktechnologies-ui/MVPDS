@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import type { MessageDelivery, MessageSender } from './ds-message-bubble.ts';
+import { props, showcase } from '../../../.storybook/props.ts';
 
 interface Args {
   sender: MessageSender;
@@ -18,10 +19,8 @@ const meta = {
     sender: { control: 'inline-radio', options: ['own', 'other', 'system'] },
     delivery: { control: 'inline-radio', options: ['', 'sending', 'sent', 'delivered', 'read'] },
   },
-  render: ({ sender, author, time, delivery, text }) =>
-    html`<div class="story-stack">
-      <ds-message-bubble sender=${sender} author=${author} time=${time} delivery=${delivery}>${text}</ds-message-bubble>
-    </div>`,
+  // `text` is the message (slot content); every other control is a property of ds-message-bubble.
+  render: (args) => html`<div class="story-stack"><ds-message-bubble ${props(args)}>${args.text}</ds-message-bubble></div>`,
 } satisfies Meta<Args>;
 
 export default meta;
@@ -33,6 +32,7 @@ export const System: Story = { args: { sender: 'system', text: 'Ada joined the c
 
 /** Delivery ticks, an avatar beside the other side's last message, and an attachment. */
 export const Thread: Story = {
+  parameters: showcase,
   render: () => html`<div class="story-stack">
     <ds-message-bubble sender="system">Today</ds-message-bubble>
     <!-- Message text keeps its whitespace (pre-wrap), so it starts right after the avatar. -->

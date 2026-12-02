@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
 import type { GreetInputLayout } from './ds-greet-input.ts';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   layout: GreetInputLayout;
@@ -15,8 +16,7 @@ const meta = {
   argTypes: { layout: { control: 'inline-radio', options: ['joined', 'separated'] } },
   parameters: { actions: { handles: ['ds-greet-submit'] } },
   decorators: [withActions],
-  render: ({ layout, placeholder }) =>
-    html`<div class="story-stack"><ds-greet-input layout=${layout} placeholder=${placeholder}></ds-greet-input></div>`,
+  render: (args) => html`<div class="story-stack"><ds-greet-input ${props(args)}></ds-greet-input></div>`,
 } satisfies Meta<Args>;
 
 export default meta;

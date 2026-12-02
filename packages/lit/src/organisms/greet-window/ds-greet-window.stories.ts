@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   open: boolean;
@@ -15,8 +16,7 @@ const meta = {
   args: { open: true, heading: 'Need help with your order?', text: 'We are online and happy to help.', input: false },
   parameters: { actions: { handles: ['ds-open', 'ds-dismiss', 'ds-greet-submit'] } },
   decorators: [withActions],
-  render: ({ open, heading, text, input }) =>
-    html`<ds-greet-window ?open=${open} heading=${heading} text=${text} ?input=${input}></ds-greet-window>`,
+  render: (args) => html`<ds-greet-window ${props(args)}></ds-greet-window>`,
 } satisfies Meta<Args>;
 
 export default meta;

@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   label: string;
@@ -18,18 +19,7 @@ const meta = {
   args: { label: 'Message', sendLabel: 'Send', placeholder: 'Write a message…', disabled: false, busy: false, attachments: false, emoji: false },
   parameters: { actions: { handles: ['ds-send', 'ds-draft-change', 'ds-attach', 'ds-emoji-toggle'] } },
   decorators: [withActions],
-  render: ({ label, sendLabel, placeholder, disabled, busy, attachments, emoji }) =>
-    html`<div class="story-stack">
-      <ds-chat-composer
-        label=${label}
-        send-label=${sendLabel}
-        placeholder=${placeholder}
-        ?disabled=${disabled}
-        ?busy=${busy}
-        ?attachments=${attachments}
-        ?emoji=${emoji}
-      ></ds-chat-composer>
-    </div>`,
+  render: (args) => html`<div class="story-stack"><ds-chat-composer ${props(args)}></ds-chat-composer></div>`,
 } satisfies Meta<Args>;
 
 export default meta;

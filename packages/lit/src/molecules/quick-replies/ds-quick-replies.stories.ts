@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   label: string;
@@ -13,7 +14,7 @@ const meta = {
   args: { label: 'Suggested replies', replies: ['Billing', 'Change my plan', 'Talk to a person'] },
   parameters: { actions: { handles: ['ds-quick-reply'] } },
   decorators: [withActions],
-  render: ({ label, replies }) => html`<ds-quick-replies label=${label} .replies=${replies}></ds-quick-replies>`,
+  render: (args) => html`<ds-quick-replies ${props(args)}></ds-quick-replies>`,
 } satisfies Meta<Args>;
 
 export default meta;

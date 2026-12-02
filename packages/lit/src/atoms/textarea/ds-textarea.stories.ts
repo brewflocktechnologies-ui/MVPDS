@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   label: string;
@@ -13,10 +14,7 @@ const meta = {
   title: 'Atoms/Textarea',
   component: 'ds-textarea',
   args: { label: 'Message', hint: 'Markdown is not supported.', error: '', rows: 3, disabled: false },
-  render: ({ label, hint, error, rows, disabled }) =>
-    html`<div class="story-stack">
-      <ds-textarea label=${label} hint=${hint} error=${error} rows=${rows} ?disabled=${disabled}></ds-textarea>
-    </div>`,
+  render: (args) => html`<div class="story-stack"><ds-textarea ${props(args)}></ds-textarea></div>`,
 } satisfies Meta<Args>;
 
 export default meta;

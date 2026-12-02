@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
 import type { ChatFormSchema } from './ds-chat-form.ts';
+import { props } from '../../../.storybook/props.ts';
 
 const prechat: ChatFormSchema = {
   id: 'prechat',
@@ -36,6 +37,7 @@ const postchat: ChatFormSchema = {
 };
 
 interface Args {
+  schema: ChatFormSchema;
   submitting: boolean;
   disabled: boolean;
 }
@@ -43,11 +45,11 @@ interface Args {
 const meta = {
   title: 'Organisms/Chat form',
   component: 'ds-chat-form',
-  args: { submitting: false, disabled: false },
+  args: { schema: prechat, submitting: false, disabled: false },
   parameters: { actions: { handles: ['ds-form-submit', 'ds-field-change'] } },
   decorators: [withActions],
-  render: ({ submitting, disabled }) =>
-    html`<div class="story-panel"><ds-chat-form .schema=${prechat} ?submitting=${submitting} ?disabled=${disabled}></ds-chat-form></div>`,
+  // `schema` is editable as JSON in the Controls panel: add, remove or retitle fields.
+  render: (args) => html`<div class="story-panel"><ds-chat-form ${props(args)}></ds-chat-form></div>`,
 } satisfies Meta<Args>;
 
 export default meta;
@@ -55,6 +57,6 @@ type Story = StoryObj<Args>;
 
 /** Submit it empty to see the errors; the first invalid field gets focus. */
 export const PreChat: Story = {};
-export const Offline: Story = { render: () => html`<div class="story-panel"><ds-chat-form .schema=${offline}></ds-chat-form></div>` };
-export const PostChat: Story = { render: () => html`<div class="story-panel"><ds-chat-form .schema=${postchat}></ds-chat-form></div>` };
+export const Offline: Story = { args: { schema: offline } };
+export const PostChat: Story = { args: { schema: postchat } };
 export const Submitting: Story = { args: { submitting: true } };

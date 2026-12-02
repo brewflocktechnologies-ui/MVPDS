@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   heading: string;
@@ -15,7 +16,7 @@ const meta = {
   args: { heading: 'End chat', message: 'Are you sure you want to end this chat?', confirmLabel: 'End chat', cancelLabel: 'Cancel' },
   parameters: { actions: { handles: ['ds-confirm', 'ds-cancel'] } },
   decorators: [withActions],
-  render: ({ heading, message, confirmLabel, cancelLabel }) => html`<ds-button
+  render: (args) => html`<ds-button
       variant="primary"
       @click=${(e: Event) => {
         const dialog = (e.currentTarget as HTMLElement).nextElementSibling as HTMLElement & { open: boolean };
@@ -23,7 +24,7 @@ const meta = {
       }}
       >Open the dialog</ds-button
     >
-    <ds-confirm-dialog heading=${heading} message=${message} confirm-label=${confirmLabel} cancel-label=${cancelLabel}></ds-confirm-dialog>`,
+    <ds-confirm-dialog ${props(args)}></ds-confirm-dialog>`,
 } satisfies Meta<Args>;
 
 export default meta;

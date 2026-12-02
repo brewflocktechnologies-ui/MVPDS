@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
 import type { Presence } from '../../atoms/status-dot/ds-status-dot.ts';
+import { props, showcase } from '../../../.storybook/props.ts';
 
 interface Args {
   heading: string;
@@ -19,17 +20,7 @@ const meta = {
   argTypes: { presence: { control: 'inline-radio', options: ['', 'online', 'away', 'busy', 'offline'] } },
   parameters: { actions: { handles: ['ds-close', 'ds-expand-toggle'] } },
   decorators: [withActions],
-  render: ({ heading, status, closeLabel, presence, expandable, expanded }) =>
-    html`<div class="story-stack">
-      <ds-chat-header
-        heading=${heading}
-        status=${status}
-        close-label=${closeLabel}
-        presence=${presence}
-        ?expandable=${expandable}
-        ?expanded=${expanded}
-      ></ds-chat-header>
-    </div>`,
+  render: (args) => html`<div class="story-stack"><ds-chat-header ${props(args)}></ds-chat-header></div>`,
 } satisfies Meta<Args>;
 
 export default meta;
@@ -40,6 +31,7 @@ export const WithoutStatus: Story = { args: { status: '' } };
 
 /** Presence, the expand button and app-chosen actions (call, video, end chat, more). */
 export const WithActions: Story = {
+  parameters: showcase,
   render: () => html`<div class="story-stack">
     <ds-chat-header heading="Sarah from Acme" status="Online" presence="online" expandable>
       <ds-icon-button slot="actions" variant="subtle" label="Voice call"><ds-icon name="phone"></ds-icon></ds-icon-button>

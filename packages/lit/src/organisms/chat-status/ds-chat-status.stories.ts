@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
 import type { ChatState } from './ds-chat-status.ts';
+import { props } from '../../../.storybook/props.ts';
 
 interface Args {
   state: ChatState;
@@ -15,7 +16,7 @@ const meta = {
   argTypes: { state: { control: 'inline-radio', options: ['connecting', 'queued', 'sent', 'closed'] } },
   parameters: { actions: { handles: ['ds-start-new'] } },
   decorators: [withActions],
-  render: ({ state, position }) => html`<div class="story-panel"><ds-chat-status state=${state} position=${position}></ds-chat-status></div>`,
+  render: (args) => html`<div class="story-panel"><ds-chat-status ${props(args)}></ds-chat-status></div>`,
 } satisfies Meta<Args>;
 
 export default meta;

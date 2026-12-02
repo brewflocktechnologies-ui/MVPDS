@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
+import { props, showcase } from '../../../.storybook/props.ts';
 
 interface Args {
   heading: string;
@@ -12,9 +13,9 @@ const meta = {
   component: 'ds-card',
   args: { heading: 'Usage', subheading: 'This month', padding: 'normal' },
   argTypes: { padding: { control: 'inline-radio', options: ['normal', 'none'] } },
-  render: ({ heading, subheading, padding }) =>
+  render: (args) =>
     html`<div class="story-stack">
-      <ds-card heading=${heading} subheading=${subheading} padding=${padding}>
+      <ds-card ${props(args)}>
         <ds-button slot="actions" variant="subtle" size="small">Details</ds-button>
         Every value on this card is a canonical token of the selected design system.
         <div slot="footer" class="story-row">
@@ -31,6 +32,7 @@ type Story = StoryObj<Args>;
 export const Playground: Story = {};
 
 export const Form: Story = {
+  parameters: showcase,
   render: () => html`<div class="story-stack">
     <ds-card heading="Profile" subheading="Visible to your team">
       <div class="story-stack">
