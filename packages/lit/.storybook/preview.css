@@ -40,8 +40,9 @@
   overflow: hidden;
 }
 
-.story-panel > ds-message-list {
-  flex: 1;
+/* The panel's body takes the height left by the header and composer, as in ds-chat-panel. */
+.story-panel > :is(ds-message-list, ds-welcome-card, ds-chat-form, ds-chat-status) {
+  flex: 1 1 auto;
   min-block-size: 0;
 }
 

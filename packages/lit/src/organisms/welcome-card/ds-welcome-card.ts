@@ -33,15 +33,17 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
   static override styles = [
     DsElement.styles,
     css`
+      /* The card fills whatever height its container gives the host (a panel body, a flex column). */
       :host {
-        display: block;
+        display: flex;
+        flex-direction: column;
       }
       .card {
         position: relative;
         display: flex;
+        flex: 1 1 auto;
         flex-direction: column;
         gap: var(--ds-spacing-xl);
-        block-size: 100%;
         padding: var(--ds-spacing-xxl);
         background-color: var(--ds-color-brand-background);
         background-image: linear-gradient(
