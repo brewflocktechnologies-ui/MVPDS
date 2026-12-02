@@ -20,14 +20,26 @@ body {
   block-size: 100%;
 }
 
-.messages {
+/* The chat window shell fills the frame; the loader's iframe already draws the border, radius and shadow. */
+.panel > ds-chat-panel {
   flex: 1 1 auto;
+  min-block-size: 0;
+}
+
+.panel > ds-chat-panel::part(panel) {
+  border-style: none;
+  box-shadow: none;
 }
 
 .replies {
-  padding-block: 0 var(--ds-spacing-m);
+  padding-block: var(--ds-spacing-s);
   padding-inline: var(--ds-spacing-l);
-  background-color: var(--ds-color-surface-canvas);
+  background-color: var(--ds-color-surface-card);
+}
+
+/* Sent pictures: a thumbnail-sized attachment in the bubble. */
+ds-message-bubble img[slot='attachment'] {
+  inline-size: calc(var(--ds-spacing-xxxl) * 5);
 }
 
 /* Session status ("Connecting…", "Sign-in required"); not rendered once signed in. */
@@ -35,6 +47,7 @@ body {
   margin: 0;
   padding-block: var(--ds-spacing-s);
   padding-inline: var(--ds-spacing-l);
+  background-color: var(--ds-color-surface-card);
   color: var(--ds-color-foreground-2);
   font-size: var(--ds-font-size-200);
   line-height: var(--ds-line-height-200);

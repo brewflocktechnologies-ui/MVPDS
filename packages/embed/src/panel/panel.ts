@@ -10,14 +10,21 @@
  * typed protocol. Served with a strict CSP: no inline scripts or styles. The
  * design system's web fonts are added to its document (`../fonts`).
  *
+ * Screens, composed from the chat components in a `ds-chat-panel` shell:
+ * welcome (`ds-welcome-card`) → conversation (header with an options menu and
+ * expand, message list, composer with emoji and image attachments cropped in
+ * `ds-image-cropper`) → closed (`ds-chat-status`, after `ds-confirm-dialog`
+ * confirms "End chat") → welcome again. The host's backend already identified
+ * the visitor (the session's `name`), so there is no pre-chat form.
+ *
  * The conversation is local until the chat backend lands; the composer is
  * enabled only while the session is authenticated (`./session`). Signed out,
  * the panel says "Sign-in required".
  */
 import '@ds/lit/define';
-import type { DsChatComposer } from '@ds/lit';
+import type { CropDetail, DsChatComposer, DsWelcomeCard, ExpandDetail, MessageSender } from '@ds/lit';
 import { applySelection } from '@ds/engine';
-import { html, nothing, render } from 'lit';
+import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { cdnBase, readPanelParams, sessionUrl, tokensUrl, type PanelParams } from '../config';
 import { loadSystemFonts } from '../fonts';
@@ -27,23 +34,31 @@ import './panel.css';
 
 interface ChatMessage {
   id: number;
-  sender: 'own' | 'other';
+  sender: MessageSender;
   author: string;
   text: string;
+  time: string;
+  /** A picture the visitor sent (a PNG data URL from the cropper). */
+  image?: string;
 }
+
+type View = 'welcome' | 'chat' | 'closed';
+type Overlay = '' | 'options' | 'attach' | 'emoji';
 
 // Placeholder conversation content until the chat backend lands.
 const AGENT = 'Support';
-const state = {
-  messages: [{ id: 0, sender: 'other', author: AGENT, text: 'Hi! How can we help you today?' }] as ChatMessage[],
-  replies: ['Track my order', 'Talk to a person'],
-};
+const GREETING = 'Hi! How can we help you today?';
+const REPLIES = ['Track my order', 'Talk to a person'];
+/** Pictures larger than this are refused before they are read. */
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 const STATUS_TEXT: Record<AuthState['status'], string> = {
   connecting: 'Connecting…',
   authenticated: '',
   unauthenticated: 'Sign-in required',
 };
+
+const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 function post(params: PanelParams, message: PanelMessage): void {
   window.parent.postMessage(envelope(message), params.origin);
@@ -67,19 +82,27 @@ function loadTokens(params: PanelParams): Promise<void> {
   return loaded;
 }
 
+/** Reads a picture the visitor chose as a data URL (the panel's CSP allows `data:` images). */
+function readImage(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('[ds-chat] could not read the picture'));
+    reader.readAsDataURL(file);
+  });
+}
+
 function start(params: PanelParams): void {
-  // Opening moves focus into the panel: to the composer, or (until the session
-  // token arrives and enables it) to the conversation, then on to the composer.
-  // WebKit ignores programmatic focus inside a cross-origin frame without user
-  // activation in it: there the frame itself is focused (the loader focuses
-  // it) and Tab continues into the panel.
-  let composerFocusPending = false;
-  const moveFocusIn = async () => {
-    const composer = document.querySelector<DsChatComposer>('ds-chat-composer')!;
-    await composer.updateComplete;
-    composerFocusPending = composer.disabled;
-    (composerFocusPending ? document.querySelector<HTMLElement>('ds-message-list')! : composer).focus();
+  const state = {
+    view: 'welcome' as View,
+    messages: [] as ChatMessage[],
+    replies: [] as string[],
+    overlay: '' as Overlay,
+    expanded: false,
+    confirmOpen: false,
+    cropSrc: '',
   };
+  let nextId = 0;
 
   const session = new PanelSession({
     endpoint: sessionUrl(cdnBase(location.href)),
@@ -92,37 +115,226 @@ function start(params: PanelParams): void {
     },
   });
   const signedIn = () => session.state.status === 'authenticated';
+  const visitorName = () => (session.state.status === 'authenticated' ? session.state.session.name : undefined);
 
-  let nextId = 1;
-  const send = (text: string) => {
-    if (!signedIn()) return;
-    state.messages = [...state.messages, { id: nextId++, sender: 'own', author: 'You', text }];
+  // Opening moves focus into the panel: to the welcome card's start button, or
+  // in the conversation to the composer (until the session token arrives and
+  // enables it, to the conversation, then on to the composer). WebKit ignores
+  // programmatic focus inside a cross-origin frame without user activation in
+  // it: there the frame itself is focused (the loader focuses it) and Tab
+  // continues into the panel.
+  let composerFocusPending = false;
+  const moveFocusIn = async () => {
+    if (state.view === 'welcome') {
+      const card = document.querySelector<DsWelcomeCard>('ds-welcome-card');
+      await card?.updateComplete;
+      card?.focus();
+      return;
+    }
+    const composer = document.querySelector<DsChatComposer>('ds-chat-composer');
+    if (!composer) return;
+    await composer.updateComplete;
+    composerFocusPending = composer.disabled;
+    (composerFocusPending ? document.querySelector<HTMLElement>('ds-message-list')! : composer).focus();
+  };
+
+  const push = (message: Omit<ChatMessage, 'id' | 'time'>) => {
+    state.messages = [...state.messages, { ...message, id: nextId++, time: time() }];
+  };
+
+  const send = (text: string, image?: string) => {
+    if (!signedIn() || (!text.trim() && !image)) return;
+    push({ sender: 'own', author: visitorName() ?? 'You', text, image });
     state.replies = [];
     update();
   };
 
-  const update = () => {
-    const status = STATUS_TEXT[session.state.status];
-    render(
-      html`<main class="panel" data-auth=${session.state.status}>
-        <ds-chat-header heading="Chat" @ds-close=${() => post(params, { type: 'close' })}></ds-chat-header>
-        <ds-message-list class="messages" label="Conversation">
+  const setView = (view: View) => {
+    state.view = view;
+    state.overlay = '';
+    update();
+    void moveFocusIn();
+  };
+
+  const startChat = () => {
+    if (!state.messages.length) {
+      push({ sender: 'other', author: AGENT, text: GREETING });
+      state.replies = REPLIES;
+    }
+    setView('chat');
+  };
+
+  const endChat = () => {
+    state.confirmOpen = false;
+    push({ sender: 'system', author: '', text: 'You ended the chat' });
+    setView('closed');
+  };
+
+  const restart = () => {
+    state.messages = [];
+    state.replies = [];
+    setView('welcome');
+  };
+
+  const setExpanded = (expanded: boolean) => {
+    state.expanded = expanded;
+    post(params, { type: 'resize', size: expanded ? 'large' : 'regular' });
+    update();
+  };
+
+  const toggleOverlay = (overlay: Exclude<Overlay, ''>) => {
+    state.overlay = state.overlay === overlay ? '' : overlay;
+    update();
+  };
+
+  /** The conversation as plain text, saved by the visitor's browser (nothing leaves the panel). */
+  const downloadTranscript = () => {
+    const lines = state.messages.map((m) => (m.sender === 'system' ? `— ${m.text}` : `[${m.time}] ${m.author}: ${m.text || '(picture)'}`));
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'chat-transcript.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
+  const fileInput = document.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/*';
+  fileInput.hidden = true;
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file || !file.type.startsWith('image/') || file.size > MAX_IMAGE_BYTES) return;
+    state.cropSrc = await readImage(file);
+    update();
+  });
+
+  const onOptionsSelect = (value: string) => {
+    state.overlay = '';
+    if (value === 'transcript') downloadTranscript();
+    else if (value === 'end') state.confirmOpen = true;
+    update();
+  };
+
+  const renderHeader = (chatting: boolean): TemplateResult => html`<ds-chat-header
+    slot="header"
+    heading="Chat"
+    expandable
+    ?expanded=${state.expanded}
+    @ds-expand-toggle=${(e: CustomEvent<ExpandDetail>) => setExpanded(e.detail.expanded)}
+    @ds-close=${() => post(params, { type: 'close' })}
+  >
+    ${chatting
+      ? html`<ds-icon-button
+          slot="actions"
+          variant="subtle"
+          label="Chat options"
+          .expanded=${state.overlay === 'options'}
+          @click=${() => toggleOverlay('options')}
+          ><ds-icon name="more-horizontal"></ds-icon
+        ></ds-icon-button>`
+      : nothing}
+  </ds-chat-header>`;
+
+  const renderBody = (): TemplateResult => {
+    switch (state.view) {
+      case 'welcome': {
+        const name = visitorName()?.split(/\s+/)[0];
+        return html`<ds-welcome-card
+          heading=${name ? `Hi ${name} 👋` : 'Hi there 👋'}
+          description="Ask us anything, or share your feedback."
+          @ds-start=${startChat}
+          @ds-close=${() => post(params, { type: 'close' })}
+        ></ds-welcome-card>`;
+      }
+      case 'closed':
+        return html`<ds-chat-status state="closed" @ds-start-new=${restart}></ds-chat-status>`;
+      default:
+        return html`<ds-message-list class="messages" label="Conversation">
           ${repeat(
             state.messages,
             (m) => m.id,
-            (m) => html`<ds-message-bubble sender=${m.sender} author=${m.author}>${m.text}</ds-message-bubble>`,
+            (m) => html`<ds-message-bubble sender=${m.sender} author=${m.author} time=${m.sender === 'system' ? '' : m.time}
+              >${m.image ? html`<img slot="attachment" src=${m.image} alt="Picture you sent" />` : nothing}${m.text}</ds-message-bubble
+            >`,
           )}
-        </ds-message-list>
-        ${status ? html`<p class="status" role="status">${status}</p>` : nothing}
-        ${state.replies.length && signedIn()
-          ? html`<ds-quick-replies class="replies" .replies=${state.replies} @ds-quick-reply=${(e: CustomEvent<{ value: string }>) => send(e.detail.value)}></ds-quick-replies>`
-          : nothing}
-        <ds-chat-composer
-          ?disabled=${!signedIn()}
-          placeholder=${status}
-          @ds-send=${(e: CustomEvent<{ text: string }>) => send(e.detail.text)}
-        ></ds-chat-composer>
-      </main>`,
+        </ds-message-list>`;
+    }
+  };
+
+  const renderOverlay = (): TemplateResult | typeof nothing => {
+    const close = () => ((state.overlay = ''), update());
+    switch (state.overlay) {
+      case 'options':
+        return html`<ds-menu slot="overlay" open label="Chat options" @ds-close=${close}
+          @ds-select=${(e: CustomEvent<{ value: string }>) => onOptionsSelect(e.detail.value)}>
+          <ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>
+          <ds-menu-item value="end"><ds-icon slot="icon" name="power"></ds-icon>End chat</ds-menu-item>
+        </ds-menu>`;
+      case 'attach':
+        return html`<ds-menu slot="overlay" open label="Attach" @ds-close=${close}
+          @ds-select=${(e: CustomEvent<{ value: string }>) => {
+            close();
+            if (e.detail.value === 'image') fileInput.click();
+          }}>
+          <ds-menu-item value="image"><ds-icon slot="icon" name="image"></ds-icon>Send an image</ds-menu-item>
+        </ds-menu>`;
+      case 'emoji':
+        return html`<ds-emoji-picker slot="overlay" open @ds-close=${close}
+          @ds-emoji=${(e: CustomEvent<{ emoji: string }>) => {
+            close();
+            document.querySelector<DsChatComposer>('ds-chat-composer')?.insertText(e.detail.emoji);
+          }}></ds-emoji-picker>`;
+      default:
+        return nothing;
+    }
+  };
+
+  const update = () => {
+    const status = STATUS_TEXT[session.state.status];
+    const chatting = state.view === 'chat';
+    render(
+      html`<main class="panel" data-auth=${session.state.status} data-view=${state.view}>
+          <ds-chat-panel open fill label="Chat">
+            ${state.view === 'welcome' ? nothing : renderHeader(chatting)} ${renderBody()} ${renderOverlay()}
+            ${chatting && state.replies.length && signedIn()
+              ? html`<ds-quick-replies slot="composer" class="replies" .replies=${state.replies}
+                  @ds-quick-reply=${(e: CustomEvent<{ value: string }>) => send(e.detail.value)}></ds-quick-replies>`
+              : nothing}
+            ${chatting
+              ? html`<ds-chat-composer
+                  slot="composer"
+                  ?disabled=${!signedIn()}
+                  placeholder=${status || 'Write a message…'}
+                  attachments
+                  emoji
+                  ?emoji-open=${state.overlay === 'emoji'}
+                  @ds-send=${(e: CustomEvent<{ text: string }>) => send(e.detail.text)}
+                  @ds-attach=${() => toggleOverlay('attach')}
+                  @ds-emoji-toggle=${() => toggleOverlay('emoji')}
+                ></ds-chat-composer>`
+              : nothing}
+            ${status ? html`<p slot="footer" class="status" role="status">${status}</p>` : nothing}
+          </ds-chat-panel>
+        </main>
+        <ds-confirm-dialog
+          ?open=${state.confirmOpen}
+          heading="End chat"
+          message="Are you sure you want to end this chat?"
+          confirm-label="End chat"
+          @ds-cancel=${() => ((state.confirmOpen = false), update())}
+          @ds-confirm=${endChat}
+        ></ds-confirm-dialog>
+        <ds-image-cropper
+          ?open=${Boolean(state.cropSrc)}
+          src=${state.cropSrc}
+          @ds-cancel=${() => ((state.cropSrc = ''), update())}
+          @ds-crop=${(e: CustomEvent<CropDetail>) => {
+            state.cropSrc = '';
+            send('', e.detail.dataUrl);
+          }}
+        ></ds-image-cropper>`,
       document.body,
     );
   };
@@ -145,10 +357,18 @@ function start(params: PanelParams): void {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !event.isComposing) post(params, { type: 'close' });
+    // Popups and dialogs handle their own Escape (menus stop it; a modal dialog cancels itself).
+    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || state.confirmOpen || state.cropSrc) return;
+    if (state.overlay) {
+      state.overlay = '';
+      update();
+      return;
+    }
+    post(params, { type: 'close' });
   });
 
   update();
+  document.body.append(fileInput);
   post(params, { type: 'ready' });
   post(params, { type: 'resize', size: 'regular' });
   session.start();

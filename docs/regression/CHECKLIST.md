@@ -32,7 +32,7 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/token-compiler` | 159 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry) |
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
-| `@ds/lit` | 112 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
+| `@ds/lit` | 113 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
 | `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
@@ -45,8 +45,8 @@ Size budgets (printed by `@ds/embed` test; gzip):
 | Bundle | Budget | Baseline |
 |---|---|---|
 | `loader.js` | ≤ 15 kB | 1.27 kB |
-| Launcher chunk (incl. Lit) | ≤ 35 kB | 16.89 kB |
-| Panel | informational | 26.11 kB |
+| Launcher chunk (incl. Lit) | ≤ 35 kB | 19.83 kB |
+| Panel | informational | 53.38 kB |
 
 ## Phase 2: Packaging (independent of each other; may run in parallel after Phase 1)
 
@@ -62,7 +62,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 |---|---|---|---|---|
 | 3.1 | Lab: theming + AT-13 parity matrix (Default, a published tenant and its variant × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs, Theme selector) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **70 passed** |
 | 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub, Google and Microsoft onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery), update and delete of a tenant and a design system, zip import of a design tool export | `pnpm dashboard:e2e` | 3100–3102 | **69 passed** |
-| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **114 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
+| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **117 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
 - A failure is first re-run **alone** (the single test, with `--retries=0`) to separate a load-related flake from a regression. Report both runs. A test that fails twice is a regression.

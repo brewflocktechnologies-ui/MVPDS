@@ -72,10 +72,14 @@ export async function panelFrame(page: Page): Promise<Frame> {
   return page.frames().find((f) => f.url().includes(PANEL_PATH))!;
 }
 
-/** Opens the panel with a click and waits until it is shown and has its session token. */
+/** The welcome screen's main action, which starts the conversation. */
+export const startButton = (page: Page): Locator => panelContent(page).getByRole('button', { name: 'Send us a message' });
+
+/** Opens the panel with a click, starts the conversation from the welcome screen, and waits for the session token. */
 export async function openPanel(page: Page): Promise<Frame> {
   await launcherButton(page).click();
   await expect(panelElement(page)).toBeVisible();
+  await startButton(page).click();
   await expect(panelContent(page).locator('ds-chat-composer')).not.toHaveAttribute('disabled');
   return panelFrame(page);
 }

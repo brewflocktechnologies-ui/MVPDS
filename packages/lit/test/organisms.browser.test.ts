@@ -223,6 +223,12 @@ describe('ds-welcome-card', () => {
       expect(image).toContain(rgb(t['color.brand.background-gradient-end']));
     }
   });
+
+  it('focus() focuses the start button, its main action', async () => {
+    const card = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi"></ds-welcome-card>');
+    card.focus();
+    await expect.poll(deepActiveElement).toBe(page.getByRole('button', { name: 'Send us a message' }).element());
+  });
 });
 
 describe('ds-greet-window', () => {

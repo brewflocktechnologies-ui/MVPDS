@@ -49,6 +49,7 @@ import {
   publishedTokens,
   rgb,
   screenshotOptions,
+  startButton,
   useRegistry,
   widgets,
   widgetStyles,
@@ -271,6 +272,41 @@ test.describe('AT-15: iframe panel', () => {
     expect(consoleErrors.filter((text) => /content security policy|refused to/i.test(text))).toEqual([]);
   });
 
+  test('the panel walks welcome → conversation → end chat (confirmed) → closed → welcome, and expand resizes the frame', async ({ page }) => {
+    await openHost(page, '/clean.html');
+    await launcherButton(page).click();
+    const panel = panelContent(page);
+    // The session's verified name greets the visitor.
+    await expect(panel.getByRole('heading', { name: 'Hi Ada 👋' })).toBeVisible();
+    await startButton(page).click();
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'chat');
+    await expect(panel.locator('ds-message-bubble[sender="other"]')).toContainText('How can we help');
+
+    const regular = (await panelElement(page).boundingBox())!.width;
+    await panel.getByRole('button', { name: 'Expand chat' }).click();
+    await expect(panelElement(page)).toHaveAttribute('data-size', 'large');
+    await expect.poll(async () => (await panelElement(page).boundingBox())!.width).toBeGreaterThan(regular);
+    await panel.getByRole('button', { name: 'Collapse chat' }).click();
+    await expect(panelElement(page)).toHaveAttribute('data-size', 'regular');
+
+    // Escape closes the options menu, not the panel.
+    await panel.getByRole('button', { name: 'Chat options' }).click();
+    await expect(panel.getByRole('menu', { name: 'Chat options' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel.getByRole('menu')).toHaveCount(0);
+    await expect(panelElement(page)).toBeVisible();
+
+    await panel.getByRole('button', { name: 'Chat options' }).click();
+    await panel.getByRole('menuitem', { name: 'End chat' }).click();
+    const dialog = panel.getByRole('dialog', { name: 'End chat' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('button', { name: 'End chat' }).click();
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'closed');
+    await panel.getByRole('button', { name: 'Start a new chat' }).click();
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'welcome');
+    await expect(startButton(page)).toBeVisible();
+  });
+
   test('the CDN serves the cache policy and hides build metadata', async ({ request }) => {
     const pointer = await request.get(`${CDN}/ds/acme/current.json`);
     expect(pointer.headers()['cache-control']).toBe('public, max-age=60, stale-while-revalidate=300');
@@ -292,6 +328,8 @@ test.describe('AT-15: embed auth (origin-bound JWT)', () => {
     await expect(panelElement(page)).toBeVisible();
     await expect(status(page)).toHaveText('Sign-in required');
     await expect(panelContent(page).locator('main')).toHaveAttribute('data-auth', 'unauthenticated');
+    await startButton(page).click();
+    await expect(status(page)).toHaveText('Sign-in required');
     await expect(panelContent(page).locator('ds-chat-composer')).toHaveAttribute('disabled');
   }
 
@@ -640,8 +678,7 @@ test.describe('keyboard', () => {
     await expect(launcher).toBeFocused();
     await expect(launcher).toHaveAttribute('aria-expanded', 'false');
 
-    const message = panelContent(page).getByRole('textbox', { name: 'Message' });
-    /** Focus is in the panel: on the message field, or (WebKit) on the panel frame itself. */
+    /** Focus is in the panel: on the welcome screen's start button, or (WebKit) on the panel frame itself. */
     const expectFocusInPanel = async () => {
       if (browserName === 'webkit') {
         // WebKit ignores programmatic focus inside a cross-origin frame without user
@@ -649,7 +686,7 @@ test.describe('keyboard', () => {
         const frame = await panelFrame(page);
         await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(true);
       } else {
-        await expect(message).toBeFocused();
+        await expect(startButton(page)).toBeFocused();
       }
     };
 

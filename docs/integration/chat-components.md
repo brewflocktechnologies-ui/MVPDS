@@ -109,6 +109,18 @@ Not carried over: glass / backdrop blur, neon glow and per-element shadows (the 
 check text on a translucent blurred surface), arbitrary custom SVG launcher icons, and hard-coded
 tenant copy. Copy is props or slots on each component, with English defaults.
 
+## The platform's embed panel
+
+The chat embed's panel (`packages/embed/src/panel/panel.ts`, the iframe the loader opens) is built
+from these components too, in a `ds-chat-panel` with `fill`: welcome (`ds-welcome-card`, greeting
+the visitor by the session's verified `name`) → conversation (`ds-chat-header` with expand and a
+"Chat options" `ds-menu`, `ds-message-list`, `ds-quick-replies`, `ds-chat-composer` with emoji and
+image attachments cropped in `ds-image-cropper`) → closed (`ds-chat-status`, after
+`ds-confirm-dialog` confirms "End chat") → welcome again. Expand asks the loader for the `large`
+frame size. The host's backend already identified the visitor, so there is no pre-chat form. The
+launcher and the panel are separate documents, so `ds-chat-widget-layout` is not used there: the
+loader's own dock places the launcher and the frame.
+
 ## Rebuilding the product's root
 
 `cw-widget-root` stays in the product and becomes a thin view over its store:

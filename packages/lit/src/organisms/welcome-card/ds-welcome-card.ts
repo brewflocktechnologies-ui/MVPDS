@@ -13,7 +13,8 @@ import { DsWelcomeHero, type HeroAvatar } from '../../molecules/welcome-hero/ds-
  * The first screen of a chat panel before a conversation starts: a hero on the
  * brand gradient (`color.brand.background` toward
  * `color.brand.background-gradient-end`), a "Start a conversation" card with
- * the expected reply time, and a close button.
+ * the expected reply time, and a close button. `focus()` focuses the start
+ * button, the card's main action.
  *
  * @slot logo - A logo for the hero.
  * @slot footer - Under the card, e.g. a "powered by" line.
@@ -110,6 +111,11 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
 
   @state() private accessor hasFooter = false;
 
+  /** Focuses the start button (e.g. when the panel holding the card opens). */
+  override focus(options?: FocusOptions): void {
+    this.renderRoot.querySelector<HTMLElement>('.start-button')?.focus(options);
+  }
+
   protected override render(): TemplateResult {
     const hero = this.scopedTag('ds-welcome-hero');
     const button = this.scopedTag('ds-button');
@@ -126,7 +132,7 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
       <section class="start" aria-labelledby="start-heading">
         <h3 id="start-heading" class="start-heading">${this.startHeading}</h3>
         ${this.replyTime ? html`<p class="reply-time">${this.replyTime}</p>` : nothing}
-        <${button} variant="primary" full-width @click=${() => emit(this, 'ds-start', null)}
+        <${button} class="start-button" variant="primary" full-width @click=${() => emit(this, 'ds-start', null)}
           ><${icon} slot="icon" name="send"></${icon}>${this.startLabel}</${button}
         >
       </section>
