@@ -9,7 +9,7 @@
  */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { findSystem } from '@ds/tokens/catalog';
-import { artifactsFor, assembleSystem, modeRecord } from '@ds/tokens/compile';
+import { artifactsFor, assembleSystem, baseLayer, modeRecord } from '@ds/tokens/compile';
 import { FsDesignSystemStore } from '@ds/tokens/store';
 import { FONT_FAMILY, FONT_SYSTEM, FONT_SYSTEM_VERSION, fontFile, fontPath, GENERATED_ROOT } from './font-system';
 
@@ -24,7 +24,8 @@ export async function publishFontSystem(): Promise<void> {
   writeFileSync(`${GENERATED_ROOT}${fontPath().slice(1)}`, fontFile());
   const base = findSystem('default')!;
   const authored = { 'font.family.base': `'${FONT_FAMILY}', system-ui, sans-serif` };
-  const layers = modeRecord((mode) => ({ authored, base: base.tokens[mode] }));
+  // `baseLayer`: what Default derived re-derives from each system's own values (as a Studio publish does).
+  const layers = modeRecord((mode) => ({ authored, base: baseLayer(base, mode) }));
   const system = assembleSystem(
     { id: FONT_SYSTEM, label: 'Font demo', version: FONT_SYSTEM_VERSION, extends: 'default', fonts: [{ family: FONT_FAMILY, src: fontPath(), display: 'swap' }] },
     layers,
@@ -34,7 +35,7 @@ export async function publishFontSystem(): Promise<void> {
   await store.publishVersion(FONT_SYSTEM, FONT_SYSTEM_VERSION, await artifactsFor(system));
   await store.setCurrent(FONT_SYSTEM, FONT_SYSTEM_VERSION);
   for (const [id, brand] of Object.entries(BRAND_SYSTEMS)) {
-    const brandLayers = modeRecord((mode) => ({ authored: { 'color.brand.background': brand }, base: base.tokens[mode] }));
+    const brandLayers = modeRecord((mode) => ({ authored: { 'color.brand.background': brand }, base: baseLayer(base, mode) }));
     const branded = assembleSystem(
       { id, label: id, version: BRAND_SYSTEM_VERSION, extends: 'default' },
       brandLayers,

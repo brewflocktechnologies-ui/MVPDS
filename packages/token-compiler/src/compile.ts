@@ -257,10 +257,10 @@ async function compile(input: CompileInput, { presets }: CompileOptions, privile
   const sanitized = sanitizeImport(imported, errors);
   const authored = modeRecord((m) => sanitized[m] ?? {});
   if (!pinLimit) applyPins(input.pins, authored, errors);
-  const base = preset ? modeRecord((m) => baseLayer(preset, m) as Values) : undefined;
-  const generated = generate(input, authored, base, errors, warnings);
+  const bases = preset ? modeRecord((m) => baseLayer(preset, m)) : undefined;
+  const generated = generate(input, authored, bases as Record<ColorMode, Values> | undefined, errors, warnings);
   const layers = modeRecord(
-    (m): ModeLayers => ({ authored: authored[m], generated: valuesOf(generated[m]), ...(base ? { base: base[m] } : {}) }),
+    (m): ModeLayers => ({ authored: authored[m], generated: valuesOf(generated[m]), ...(bases ? { base: bases[m] } : {}) }),
   );
   const missing = colorModes.flatMap((mode) => missingTokens(layers[mode]).map((token) => ({ mode, token })));
   for (const { mode, token } of missing) {

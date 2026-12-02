@@ -21,12 +21,21 @@ import {
 } from './system';
 import { assertCompleteCanonical, assertPartialCanonical, canonicalToDtcg, orderCanonical } from './adapters/dtcg';
 
+declare const baseLayerBrand: unique symbol;
+
+/**
+ * A preset's tokens prepared as the base of a system that extends it. Only `baseLayer()`
+ * makes one, so a raw preset map (which would carry the preset's derived values into the
+ * tenant) cannot be passed as `ModeLayers.base` by mistake: it does not type-check.
+ */
+export type BaseLayer = Partial<CanonicalTokenMap> & { readonly [baseLayerBrand]: true };
+
 /** The value sources of one mode, highest precedence first: authored > generated > base > derived. */
 export interface ModeLayers {
   authored: Record<string, string>;
   generated?: Record<string, string>;
-  /** The `extends` preset for this mode (see `baseLayer`). Presets have no base. */
-  base?: Partial<CanonicalTokenMap>;
+  /** The `extends` preset for this mode, from `baseLayer(preset, mode)`. Presets have no base. */
+  base?: BaseLayer;
 }
 
 export interface CompiledMode {
@@ -41,10 +50,10 @@ export interface CompiledMode {
  * bubbles and gradients in its brand, not in the preset's. Values the preset authored
  * deliberately (even when equal to an alias) stay.
  */
-export function baseLayer(preset: DesignSystem, mode: ColorMode): Partial<CanonicalTokenMap> {
+export function baseLayer(preset: DesignSystem, mode: ColorMode): BaseLayer {
   const origins = preset.manifest.origins[mode];
   const tokens = preset.tokens[mode];
-  return Object.fromEntries(canonicalTokenNames.filter((n) => origins?.[n] !== 'derived').map((n) => [n, tokens[n]])) as Partial<CanonicalTokenMap>;
+  return Object.fromEntries(canonicalTokenNames.filter((n) => origins?.[n] !== 'derived').map((n) => [n, tokens[n]])) as BaseLayer;
 }
 
 /** Canonical tokens no layer or derive rule can fill. */

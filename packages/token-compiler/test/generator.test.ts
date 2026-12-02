@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assembleSystem, modeRecord } from '@ds/tokens/compile';
+import { assembleSystem, baseLayer, modeRecord } from '@ds/tokens/compile';
 import { canonicalTokens, contrastRatio, type CanonicalTokenName } from '@ds/tokens';
 import { colorRoles, contrastGate, generateBrandStates, generateFromSeed, generateModeFrom, mcuSpecVersion, planFixes, type Seed } from '../src';
 import { hctOf } from '../src/generate/palette';
@@ -15,7 +15,7 @@ function seedSystem(seed: Seed, authored: Partial<Record<'light' | 'dark', Recor
   const base = presetById('default');
   return assembleSystem(
     { id: 'corpus', label: 'Corpus', version: '1.0.0', extends: 'default' },
-    modeRecord((m) => ({ authored: authored[m] ?? {}, generated: valuesOf(modes[m]), base: base.tokens[m] })),
+    modeRecord((m) => ({ authored: authored[m] ?? {}, generated: valuesOf(modes[m]), base: baseLayer(base, m) })),
   );
 }
 

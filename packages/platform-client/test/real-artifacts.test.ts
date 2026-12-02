@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DesignSystem } from '@ds/tokens';
 import { findSystem } from '@ds/tokens/catalog';
-import { artifactsFor, assembleSystem, modeRecord } from '@ds/tokens/compile';
+import { artifactsFor, assembleSystem, baseLayer, modeRecord } from '@ds/tokens/compile';
 import { fetchCatalog } from '../src/catalog';
 import { config, entry } from './helpers';
 
@@ -28,7 +28,7 @@ const read = (id: string, file: string) => {
 async function compileTenant(id: string) {
   const base = findSystem('default') as DesignSystem;
   const brand = { light: '#1f883d', dark: '#2ea043' } as const;
-  const layers = modeRecord((m) => ({ authored: { 'color.brand.background': brand[m] }, base: base.tokens[m] }));
+  const layers = modeRecord((m) => ({ authored: { 'color.brand.background': brand[m] }, base: baseLayer(base, m) }));
   const system = assembleSystem({ id, label: 'GitHub', version: '1.0.0', extends: 'default' }, layers, { kind: 'extends', preset: 'default' });
   return { system, artifacts: await artifactsFor(system) };
 }

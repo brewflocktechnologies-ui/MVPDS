@@ -124,6 +124,12 @@ for (const registry of ['native', 'fallback'] as const satisfies Registry[]) {
 
       // Absolute checks: the values are the design system's, not just equal on both pages.
       expect(hostileClosed.control['background-color']).toBe(rgb(light['color.brand.background']));
+      // The brand gradient (canonical 1.2.0): acme authors only its brand, so the gradient end is derived from
+      // that brand (not inherited from Default's): every colour stop is acme's own.
+      const stops = hostileClosed.control['background-image'].match(/rgba?\([^)]*\)/g) ?? [];
+      expect(stops.length).toBeGreaterThan(0);
+      for (const stop of stops) expect(stop).toBe(rgb(light['color.brand.background']));
+      expect(light['color.brand.background-gradient-end']).toBe(light['color.brand.background']);
       const unquoted = (family: string) => family.replace(/["']/g, ''); // engines serialise quotes differently
       expect(unquoted(hostileClosed.root['font-family'])).toBe(unquoted(light['font.family.base']));
       expect(hostileClosed.root['font-size']).toBe(light['font.size.300']);

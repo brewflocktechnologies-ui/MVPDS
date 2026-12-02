@@ -120,7 +120,7 @@ export function widgetStyles(page: Page) {
         'font-feature-settings', 'font-variation-settings', '-webkit-font-smoothing', 'text-rendering', 'hyphens', 'word-break',
         'overflow-wrap', 'cursor', 'visibility', 'writing-mode', 'caret-color',
       ]),
-      control: pick(control, ['background-color', 'color', 'border-radius', 'border-top-width', 'border-top-style', 'width', 'height', 'box-sizing', 'box-shadow', 'filter', 'transition-duration', 'font-family', 'cursor', 'visibility', 'writing-mode']),
+      control: pick(control, ['background-color', 'background-image', 'color', 'border-radius', 'border-top-width', 'border-top-style', 'width', 'height', 'box-sizing', 'box-shadow', 'filter', 'transition-duration', 'font-family', 'cursor', 'visibility', 'writing-mode']),
       icon: pick(icon, ['width', 'height', 'fill', 'transform']),
       launcher: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     };

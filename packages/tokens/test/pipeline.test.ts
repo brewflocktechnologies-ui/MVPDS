@@ -33,7 +33,7 @@ import {
   mergeDtcg,
   type DtcgTree,
 } from '../src/adapters';
-import { artifactsFor, assembleSystem, builtInPrivileges, compileMode, missingTokens } from '../src/compile';
+import { artifactsFor, assembleSystem, baseLayer, builtInPrivileges, compileMode, missingTokens } from '../src/compile';
 import { FsDesignSystemStore } from '../src/store-fs';
 
 const root = resolve(__dirname, '..');
@@ -192,16 +192,25 @@ describe('design systems (frozen output format)', () => {
     expect(dark['color.surface.canvas']).not.toBe(light['color.surface.canvas']);
   });
 
-  it('a tenant over Default authors only its overrides; the rest is the base, and derive never overrides the base (authored > base > derived)', () => {
-    const base = presetTokens.default;
+  it('a tenant over Default authors only its overrides; what Default authored is the base, what Default derived re-derives from the tenant (authored > base > derived)', () => {
+    const preset = findSystem('default')!;
     const overrides = { 'color.brand.background': '#1F883D', 'radius.surface': '2px' };
-    const layers = { light: { authored: overrides, base: base.light }, dark: { authored: overrides, base: base.dark } };
+    const layers = { light: { authored: overrides, base: baseLayer(preset, 'light') }, dark: { authored: overrides, base: baseLayer(preset, 'dark') } };
     const tenant = assembleSystem({ id: 'acme', label: 'Acme', version: '1.0.0', extends: 'default' }, layers);
     for (const mode of colorModes) {
-      const authored = Object.entries(tenant.manifest.origins[mode]).filter(([, o]) => o === 'authored').map(([n]) => n);
+      const origins = tenant.manifest.origins[mode];
+      const authored = Object.entries(origins).filter(([, o]) => o === 'authored').map(([n]) => n);
       expect(authored.sort()).toEqual(Object.keys(overrides).sort());
-      expect(tenant.tokens[mode]).toEqual({ ...base[mode], ...overrides });
-      expect(Object.values(tenant.manifest.origins[mode])).not.toContain('derived');
+      const presetDerived = canonicalTokenNames.filter((n) => preset.manifest.origins[mode][n] === 'derived');
+      for (const name of canonicalTokenNames) {
+        if (name in overrides) continue;
+        // Default's own (authored) values are inherited as is; derive never overrides them.
+        if (!presetDerived.includes(name)) expect(tenant.tokens[mode][name], name).toBe(preset.tokens[mode][name]);
+        else expect(origins[name], name).toBe('derived');
+      }
+      // Default derived these from its brand; the tenant's are derived from the tenant's brand.
+      expect(tenant.tokens[mode]['color.message.own.background']).toBe('#1F883D');
+      expect(tenant.tokens[mode]['color.brand.background-gradient-end']).toBe('#1F883D');
     }
     expect(tenant.manifest.extends).toBe('default');
   });
@@ -326,7 +335,7 @@ describe('DesignSystemStore.listSystems', () => {
 });
 
 describe('shared compile module (@ds/tokens/compile)', () => {
-  const base = presetTokens.default.light;
+  const base = baseLayer(findSystem('default')!, 'light');
 
   it('layers authored > generated > base > derived and records each origin', () => {
     const { tokens, origins } = compileMode(
@@ -340,7 +349,7 @@ describe('shared compile module (@ds/tokens/compile)', () => {
     expect(origins['font.family.base']).toBe('base');
     expect(Object.keys(tokens)).toEqual(canonicalTokenNames);
     // Without a base, derive rules fill derivable gaps.
-    const { 'radius.input': _dropped, ...withoutInputRadius } = base;
+    const { 'radius.input': _dropped, ...withoutInputRadius } = presetTokens.default.light;
     expect(compileMode({ authored: withoutInputRadius }, 't').origins['radius.input']).toBe('derived');
   });
 
@@ -354,7 +363,7 @@ describe('shared compile module (@ds/tokens/compile)', () => {
   });
 
   it('assembles a manifest with generator provenance only when something was generated', async () => {
-    const layers = { light: { authored: {}, base }, dark: { authored: {}, base: presetTokens.default.dark } };
+    const layers = { light: { authored: {}, base }, dark: { authored: {}, base: baseLayer(findSystem('default')!, 'dark') } };
     const plain = assembleSystem({ id: 'x', label: 'X', version: '1.0.0', extends: 'default', generators: { light: {}, dark: {} } }, layers);
     expect(plain.manifest).not.toHaveProperty('generators');
     const provenance = { rule: 'seed-role', inputs: { tone: 40 }, mcuSpecVersion: '2025' };
