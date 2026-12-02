@@ -31,6 +31,11 @@ export const Required: Story = {
   args: { label: 'Company', required: true, hint: 'Shown on invoices.' },
 };
 
+/**
+ * A disabled field's hint is text of an inactive control, which WCAG 1.4.3 exempts from contrast; axe can't tell,
+ * since the hint sits outside the control, so the Accessibility panel skips it (as the lab parity suite does).
+ */
 export const Disabled: Story = {
   args: { label: 'Plan', defaultValue: 'Enterprise', disabled: true, hint: 'Contact sales to change plan.' },
+  parameters: { a11y: { context: { exclude: ['[data-slot="field-hint"]'] } } },
 };

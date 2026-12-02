@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import type { SelectOption } from './ds-select.ts';
+import { inactiveHint } from '../../../.storybook/a11y.ts';
 import { props } from '../../../.storybook/props.ts';
 
 interface Args {
@@ -42,4 +43,5 @@ type Story = StoryObj<Args>;
 export const Playground: Story = {};
 export const WithoutPlaceholder: Story = { args: { placeholder: '' } };
 export const Invalid: Story = { args: { required: true, error: 'Choose a topic.' } };
-export const Disabled: Story = { args: { disabled: true } };
+/** The hint of a disabled field is exempt from contrast (inactive control); the Accessibility panel skips it. */
+export const Disabled: Story = { args: { disabled: true }, parameters: inactiveHint('ds-select') };

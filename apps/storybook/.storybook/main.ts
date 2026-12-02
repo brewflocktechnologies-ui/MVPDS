@@ -8,7 +8,9 @@ import type { StorybookConfig } from '@storybook/react-vite';
 const config: StorybookConfig = {
   // Stories live next to the components they document.
   stories: ['../../../packages/react/src/**/*.stories.@(ts|tsx)'],
-  addons: ['@storybook/addon-docs'],
+  // addon-a11y: axe-core checks on every story, in the selected Tenant, Theme and Mode (see `a11y` in preview).
+  // Chromatic: the Visual tests panel (screenshot comparisons; runs only after signing in to a Chromatic project).
+  addons: ['@storybook/addon-docs', '@storybook/addon-a11y', '@chromatic-com/storybook'],
   framework: {
     name: '@storybook/react-vite',
     options: {},

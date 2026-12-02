@@ -71,6 +71,12 @@ const preview: Preview = {
   parameters: {
     layout: 'fullscreen',
     controls: { expanded: true },
+    // Accessibility panel (addon-a11y, axe-core): the WCAG 2.2 A/AA rules the embed e2e checks with AxeBuilder.
+    // `test: 'error'` makes a violation fail the story when stories run as tests.
+    a11y: {
+      options: { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } },
+      test: 'error',
+    },
     // Atomic design order (sources live in src/{atoms,molecules,organisms,templates}).
     options: { storySort: { order: ['Atoms', 'Molecules', 'Organisms', 'Templates'] } },
   },
