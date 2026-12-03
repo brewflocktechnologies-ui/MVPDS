@@ -276,7 +276,7 @@ A tenant can embed only **its own** design systems: its default (system id equal
 
 1. **GitHub is already published.** `pnpm dashboard` onboarded it. Open http://github.localhost:3000/studio: the Embed card's snippet shows `data-system="github"` (a tenant that has not published yet shows `data-system="default"`, and its snippet changes to its own id at its first publish, which never changes again).
 2. **Allowed origins.** In the **Embed** card, under **Allowed origins**, add `http://localhost:8080`. Exact origins only: https, plus `http://localhost` in development. Wildcards and paths are refused.
-3. **Secret, shown once.** Under **Backend secrets**, click **Issue a new secret**. The secret is shown once, with "store it in your backend's secret manager now". Copy it. Reload the page: only the key id and its issue date remain. The platform stores only a SHA-256 hash.
+3. **Secret, shown once.** Issue it in **the tenant's own Studio**, http://github.localhost:3000/studio, whose heading reads "GitHub on github.localhost". `http://localhost:3000/studio` is the Platform tenant's Studio: a secret issued there is refused for `github` with 401 `invalid_client`, and Platform can never embed a chat. Under **Backend secrets**, click **Issue a new secret**. The secret is shown once, with "store it in your backend's secret manager now". Copy it. Reload the page: only the key id and its issue date remain. The platform stores only a SHA-256 hash.
 4. **Host backend example.** **Your backend and page** shows the `curl` call your server makes and the `getToken` page snippet. Save this script **outside the repository**, for example as `C:\temp\ds-site\site.mjs`. It plays a tenant's site on http://localhost:8080 and its backend:
 
    ```js
@@ -296,12 +296,21 @@ A tenant can embed only **its own** design systems: its default (system id equal
 
    createServer(async (req, res) => {
      if (req.method === 'POST' && req.url === '/backend/embed-token') {
-       // A real backend authenticates its user first. Tokens are single use: mint one per call.
-       const r = await fetch(`${API}/api/embed/token`, {
-         method: 'POST',
-         headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
-         body: JSON.stringify({ tenant: 'github', sub: 'user-1', name: 'Ada Lovelace', origin: `http://${req.headers.host}` }),
-       });
+       // A real backend authenticates its user first (`sub` is its user id, `name` the greeting).
+       // Tokens are single use: mint one per call.
+       let r;
+       try {
+         r = await fetch(`${API}/api/embed/token`, {
+           method: 'POST',
+           headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
+           body: JSON.stringify({ tenant: 'github', sub: 'user-1', name: 'Ada Lovelace', origin: `http://${req.headers.host}` }),
+         });
+       } catch {
+         console.log('token request failed: is the dashboard running on 127.0.0.1:3000?');
+         res.writeHead(502, { 'Content-Type': 'application/json' }).end('{"error":"platform_unreachable"}');
+         return;
+       }
+       if (!r.ok) console.log(`token request refused: ${r.status} ${await r.clone().text()}`);
        res.writeHead(r.ok ? 200 : 502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
        res.end(r.ok ? await r.text() : JSON.stringify({ error: 'token_unavailable', status: r.status }));
        return;
@@ -316,6 +325,10 @@ A tenant can embed only **its own** design systems: its default (system id equal
    $env:DS_EMBED_SECRET = '<the secret>'
    node C:\temp\ds-site\site.mjs
    ```
+
+   The secret stays in that window's environment, never in a file or the repository. The script prints the reason for every refused token request in its own window.
+
+   **Another port.** The page's origin must be exactly one of the tenant's allowed origins. To run the site on another port (for example 5174, once that origin is allowed), change the port in the last line of the script and add `http://localhost:<port>` under **Allowed origins**. Stop the embed fixture first if it holds the port (`EADDRINUSE`).
 
 5. **The chat on the tenant's site.** Open http://localhost:8080. The GitHub chat launcher appears in the bottom inline-end corner, in GitHub's published brand. Open it: the panel loads from `localhost:3000`, authenticated (the composer is enabled), and accepts a message. DevTools → Network shows `POST /backend/embed-token` (your backend) and `POST localhost:3000/api/embed/session`. No token appears in any URL.
 6. **The token endpoint directly.** In a third PowerShell window (same `$env:DS_EMBED_SECRET`):
@@ -344,6 +357,16 @@ A tenant can embed only **its own** design systems: its default (system id equal
     One key: `kty` `OKP`, `crv` `Ed25519`, `alg` `Ed25519`, `use` `sig`, and a `kid` starting with `ephemeral-` in development. There is only the public `x`, never `d`. The response is `public, max-age=300` with `Access-Control-Allow-Origin: *`.
 
 Stop the site script with Ctrl+C when done.
+
+**When the chat says "Sign-in required".** The composer is enabled only while the visitor has a session. Read the site script's window first, then the dashboard's log (`[embed] token.refused` or `[embed] session.refused`, with a `reason`):
+
+| What you see | Cause | Fix |
+|---|---|---|
+| `token request refused: 401 {"error":"invalid_client"}` | The secret is another tenant's (often Platform's) or was revoked | Issue a new secret on http://github.localhost:3000/studio and restart the script with it |
+| `token request refused: 403` | The page's origin is not in **Allowed origins** | Add the exact origin: `localhost` and `127.0.0.1` are different origins |
+| `token request failed: is the dashboard running…` | Nothing listens on port 3000 | Start `pnpm dashboard` |
+| Session `401 {"error":"invalid_token"}` right after restarting the dashboard | The development signing key changed | Reload the page: the script mints a new token on every call |
+| Session `401 {"error":"invalid_token"}` on a fixture page pointed at `localhost:3000` | The page still gets tokens from the fixture's own test platform (`:5175`), which the dashboard does not trust | Use a site whose backend calls the dashboard, like the script above |
 
 ## 8. Embed fixture
 
