@@ -6,7 +6,10 @@ import { requestSystemId, requestTenant } from '../../server/request';
 import { ModePicker } from './mode-picker';
 import { SystemPicker, type SystemOption } from './system-picker';
 
-export const metadata: Metadata = { title: 'Settings · Canonical DS Dashboard' };
+export const metadata: Metadata = {
+  title: 'Settings · Canonical DS Dashboard',
+  description: 'Choose the colour mode and, where the site has several, the design system this browser uses.',
+};
 
 /** A system's display name from its published manifest (its id when it cannot be read). */
 async function labelOf(id: string): Promise<string> {

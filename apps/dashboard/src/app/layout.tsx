@@ -11,7 +11,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Canonical DS Dashboard',
-  description: 'Product dashboard themed by the tenant design system.',
+  description: 'Workspace overview: monthly recurring revenue, active users, churn and open tickets, themed by the tenant design system.',
 };
 
 /**
