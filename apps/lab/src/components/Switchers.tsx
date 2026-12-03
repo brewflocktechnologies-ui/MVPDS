@@ -93,16 +93,16 @@ export function ModeSwitcher() {
             size="small"
             variant={pressed ? 'primary' : 'subtle'}
             aria-pressed={pressed}
-            aria-label={isSystem ? `System (currently ${resolvedLabel.toLowerCase()})` : undefined}
             data-testid={`mode-option-${m.id}`}
             title={detail}
             onClick={() => setModePreference(m.id)}
           >
             {m.label}
+            {/* The name is the visible text ("System Light"; WCAG 2.5.3 label in name), the title the explanation. */}
             {isSystem && pressed ? (
-              <span className="segmented__resolved" data-testid="mode-resolved" aria-hidden="true">
+              <span className="segmented__resolved" data-testid="mode-resolved">
                 {' '}
-                · {resolvedLabel}
+                <span aria-hidden="true">·</span> {resolvedLabel}
               </span>
             ) : null}
           </Button>
