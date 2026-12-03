@@ -94,7 +94,8 @@
   max-inline-size: 24rem;
   padding: var(--ds-spacing-xl);
   border-radius: var(--ds-radius-xlarge);
-  background-image: linear-gradient(to bottom, var(--ds-color-brand-background), var(--ds-color-brand-background-gradient-end));
+  /* A solid fill: axe cannot measure text contrast over a gradient and reports it as "needs review". */
+  background-color: var(--ds-color-brand-background);
 }
 
 /* The page a widget sits on: tall enough for the panel above the launcher. */

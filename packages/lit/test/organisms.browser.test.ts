@@ -205,7 +205,7 @@ describe('ds-chat-form', () => {
 });
 
 describe('ds-welcome-card', () => {
-  it('starts and closes, with the hero on the brand gradient (tenant check)', async () => {
+  it('starts and closes, with the brand gradient behind the start card only (tenant check)', async () => {
     const card = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi there" reply-time="Typically replies in 5 minutes"></ds-welcome-card>');
     const onStart = vi.fn();
     const onClose = vi.fn();
@@ -220,7 +220,13 @@ describe('ds-welcome-card', () => {
     for (const system of ['default', 'alt']) {
       const host = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi"></ds-welcome-card>', { system });
       const t = systemTokens(system, 'light');
-      const image = getComputedStyle(part(host, 'card')).backgroundImage;
+      const band = (name: string) => getComputedStyle(host.shadowRoot!.querySelector(`.${name}`)!);
+      // Text sits on solid fills only (axe cannot measure contrast over a gradient): the hero on the brand background,
+      // the footer on the gradient's end.
+      expect(getComputedStyle(part(host, 'card')).backgroundColor).toBe(rgb(t['color.brand.background']));
+      expect(getComputedStyle(part(host, 'card')).backgroundImage).toBe('none');
+      expect(band('bottom').backgroundColor).toBe(rgb(t['color.brand.background-gradient-end']));
+      const image = band('middle').backgroundImage;
       expect(image).toContain(rgb(t['color.brand.background']));
       expect(image).toContain(rgb(t['color.brand.background-gradient-end']));
     }

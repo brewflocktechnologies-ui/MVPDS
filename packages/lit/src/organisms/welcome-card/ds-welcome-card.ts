@@ -39,21 +39,39 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         display: flex;
         flex-direction: column;
       }
+      /*
+       * Three bands, so that no text sits on the gradient (axe cannot measure contrast over one): the hero on solid
+       * color.brand.background, the gradient behind the start card, and the footer on solid gradient-end.
+       */
       .card {
         position: relative;
         display: flex;
         flex: 1 1 auto;
         flex-direction: column;
-        gap: var(--ds-spacing-xl);
-        padding: var(--ds-spacing-xxl);
         background-color: var(--ds-color-brand-background);
+        color: var(--ds-color-foreground-on-brand);
+        font-family: var(--ds-font-family-base);
+      }
+      .top {
+        padding-block-start: var(--ds-spacing-xxl);
+        padding-inline: var(--ds-spacing-xxl);
+      }
+      .middle {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        padding-block-start: var(--ds-spacing-xl);
+        padding-inline: var(--ds-spacing-xxl);
         background-image: linear-gradient(
           to bottom,
           var(--ds-color-brand-background),
           var(--ds-color-brand-background-gradient-end)
         );
-        color: var(--ds-color-foreground-on-brand);
-        font-family: var(--ds-font-family-base);
+      }
+      .bottom {
+        padding-block-end: var(--ds-spacing-xxl);
+        padding-inline: var(--ds-spacing-xxl);
+        background-color: var(--ds-color-brand-background-gradient-end);
       }
       .close {
         position: absolute;
@@ -90,6 +108,7 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         line-height: var(--ds-line-height-200);
       }
       .footer {
+        padding-block-start: var(--ds-spacing-xl);
         color: var(--ds-color-foreground-on-brand);
         font-size: var(--ds-font-size-200);
         text-align: center;
@@ -127,17 +146,23 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         : html`<${iconButton} class="close" variant="subtle" .label=${this.closeLabel} @click=${() => emit(this, 'ds-close', null)}
             >${closeIcon}</${iconButton}
           >`}
-      <${hero} tone="brand" .heading=${this.heading} .description=${this.description} .avatars=${this.avatars}
-        .avatarsLabel=${this.avatarsLabel}><slot name="logo" slot="logo"></slot></${hero}>
-      <section class="start" aria-labelledby="start-heading">
-        <h3 id="start-heading" class="start-heading">${this.startHeading}</h3>
-        ${this.replyTime ? html`<p class="reply-time">${this.replyTime}</p>` : nothing}
-        <${button} class="start-button" variant="primary" full-width @click=${() => emit(this, 'ds-start', null)}
-          ><${icon} slot="icon" name="send"></${icon}>${this.startLabel}</${button}
-        >
-      </section>
-      <div class="footer" ?hidden=${!this.hasFooter}>
-        <slot name="footer" @slotchange=${(e: Event) => (this.hasFooter = slotHasContent(e.target as HTMLSlotElement))}></slot>
+      <div class="top">
+        <${hero} tone="brand" .heading=${this.heading} .description=${this.description} .avatars=${this.avatars}
+          .avatarsLabel=${this.avatarsLabel}><slot name="logo" slot="logo"></slot></${hero}>
+      </div>
+      <div class="middle">
+        <section class="start" aria-labelledby="start-heading">
+          <h3 id="start-heading" class="start-heading">${this.startHeading}</h3>
+          ${this.replyTime ? html`<p class="reply-time">${this.replyTime}</p>` : nothing}
+          <${button} class="start-button" variant="primary" full-width @click=${() => emit(this, 'ds-start', null)}
+            ><${icon} slot="icon" name="send"></${icon}>${this.startLabel}</${button}
+          >
+        </section>
+      </div>
+      <div class="bottom">
+        <div class="footer" ?hidden=${!this.hasFooter}>
+          <slot name="footer" @slotchange=${(e: Event) => (this.hasFooter = slotHasContent(e.target as HTMLSlotElement))}></slot>
+        </div>
       </div>
     </div>`;
   }
