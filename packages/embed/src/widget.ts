@@ -81,9 +81,9 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       box-shadow: var(--ds-shadow-16);
       background-color: var(--ds-color-surface-canvas);
     }
+    /* Expanded is wider only: the height stays, as in ds-chat-panel's own expanded state. */
     .dock > .panel[data-size='large'] {
       inline-size: calc(var(--ds-spacing-xxxl) * 20);
-      block-size: 100%;
     }
     [hidden] {
       display: none !important;

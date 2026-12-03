@@ -282,10 +282,12 @@ test.describe('AT-15: iframe panel', () => {
     await expect(panel.locator('main')).toHaveAttribute('data-view', 'chat');
     await expect(panel.locator('ds-message-bubble[sender="other"]')).toContainText('How can we help');
 
-    const regular = (await panelElement(page).boundingBox())!.width;
+    const regular = (await panelElement(page).boundingBox())!;
     await panel.getByRole('button', { name: 'Expand chat' }).click();
     await expect(panelElement(page)).toHaveAttribute('data-size', 'large');
-    await expect.poll(async () => (await panelElement(page).boundingBox())!.width).toBeGreaterThan(regular);
+    await expect.poll(async () => (await panelElement(page).boundingBox())!.width).toBeGreaterThan(regular.width);
+    // Expanded is wider only: the height stays.
+    expect((await panelElement(page).boundingBox())!.height).toBeCloseTo(regular.height, 0);
     await panel.getByRole('button', { name: 'Collapse chat' }).click();
     await expect(panelElement(page)).toHaveAttribute('data-size', 'regular');
 
