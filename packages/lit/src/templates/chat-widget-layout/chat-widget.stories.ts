@@ -1,7 +1,20 @@
-import type { Meta, StoryObj } from '@storybook/web-components-vite';
-import { html, LitElement, nothing, type TemplateResult } from 'lit';
+import type { ArgTypes, Meta, StoryObj } from '@storybook/web-components-vite';
+import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import type { DsChatComposer, ChatFormSchema, CropDetail, MessageDelivery, MessageSender, WidgetCorner } from '../../index.ts';
+import type {
+  AttentionMotion,
+  ChatFormSchema,
+  ComposerSendIcon,
+  CropDetail,
+  DsChatComposer,
+  GreetInputLayout,
+  GreetMediaAlign,
+  MessageDelivery,
+  MessageSender,
+  Presence,
+  TooltipPlacement,
+  WidgetCorner,
+} from '../../index.ts';
 
 /**
  * The whole chat widget, assembled from the design system's components the way a chat
@@ -10,10 +23,121 @@ import type { DsChatComposer, ChatFormSchema, CropDetail, MessageDelivery, Messa
  * answers; there is no network.
  *
  * Flow: greeting → launcher → welcome card → pre-chat form → conversation (typing,
- * delivery ticks, emoji, attach → crop) → header menu → end chat (confirm) → closed →
- * start again. Switch Tenant, Theme and Mode in the toolbar: everything follows the
- * selected design system.
+ * delivery ticks, quick replies, emoji, attach → crop, calls) → header menu → end chat
+ * (confirm) → post-chat feedback → closed → start again.
+ *
+ * The controls are the widget's configuration: copy, features and variants, grouped
+ * like a chat product's settings. Colours, sizes, radii, fonts and motion are not
+ * controls here: they are the tenant's design system. Switch Tenant, Theme and Mode
+ * in the toolbar and everything follows it.
  */
+
+type Trigger = 'launcher' | 'chatbar' | 'chatcard';
+
+/** The widget's configuration: every control of the story. */
+interface WidgetConfig {
+  corner: WidgetCorner;
+  trigger: Trigger;
+  brand: string;
+  launcherHint: string;
+  hintPlacement: TooltipPlacement;
+  attention: AttentionMotion;
+  unread: number;
+  chatbarText: string;
+  chatcardText: string;
+  chatcardCta: string;
+  greet: boolean;
+  greetDelay: number;
+  greetHeading: string;
+  greetText: string;
+  greetMediaAlign: GreetMediaAlign;
+  greetMediaMotion: AttentionMotion;
+  greetInput: boolean;
+  greetInputLayout: GreetInputLayout;
+  greetPlaceholder: string;
+  welcome: boolean;
+  welcomeHeading: string;
+  welcomeDescription: string;
+  welcomeStartHeading: string;
+  welcomeStartLabel: string;
+  welcomeReplyTime: string;
+  welcomeTeam: boolean;
+  agentName: string;
+  presence: Presence;
+  expandable: boolean;
+  voiceCall: boolean;
+  videoCall: boolean;
+  transcript: boolean;
+  endChat: boolean;
+  prechat: boolean;
+  postchat: boolean;
+  consent: boolean;
+  consentText: string;
+  typingIndicator: boolean;
+  deliveryTicks: boolean;
+  quickReplies: boolean;
+  placeholder: string;
+  attachments: boolean;
+  emoji: boolean;
+  sendIcon: ComposerSendIcon;
+  maxLength: number;
+  poweredBy: string;
+  endChatMessage: string;
+  endChatConfirmLabel: string;
+  endChatCancelLabel: string;
+}
+
+const defaults: WidgetConfig = {
+  corner: 'end',
+  trigger: 'launcher',
+  brand: 'Acme',
+  launcherHint: 'Chat with us',
+  hintPlacement: 'start',
+  attention: 'none',
+  unread: 0,
+  chatbarText: 'Questions? Chat with us',
+  chatcardText: 'We typically reply in a few minutes.',
+  chatcardCta: 'Chat now',
+  greet: true,
+  greetDelay: 0,
+  greetHeading: 'Need help with your plan?',
+  greetText: 'We are online and happy to help.',
+  greetMediaAlign: 'start',
+  greetMediaMotion: 'none',
+  greetInput: true,
+  greetInputLayout: 'joined',
+  greetPlaceholder: 'Write your message…',
+  welcome: true,
+  welcomeHeading: 'Hi there 👋',
+  welcomeDescription: 'Ask us anything, or share your feedback.',
+  welcomeStartHeading: 'Start a conversation',
+  welcomeStartLabel: 'Send us a message',
+  welcomeReplyTime: 'Typically replies in 5 minutes',
+  welcomeTeam: true,
+  agentName: 'Sarah',
+  presence: 'online',
+  expandable: true,
+  voiceCall: false,
+  videoCall: false,
+  transcript: true,
+  endChat: true,
+  prechat: true,
+  postchat: false,
+  consent: true,
+  consentText: 'By chatting you agree to our terms.',
+  typingIndicator: true,
+  deliveryTicks: true,
+  quickReplies: true,
+  placeholder: 'Write a message…',
+  attachments: true,
+  emoji: true,
+  sendIcon: 'send',
+  maxLength: 0,
+  poweredBy: 'Acme',
+  endChatMessage: 'Are you sure you want to end this chat?',
+  endChatConfirmLabel: 'End chat',
+  endChatCancelLabel: 'Cancel',
+};
 
 interface Message {
   id: number;
@@ -25,9 +149,9 @@ interface Message {
   image?: string;
 }
 
-type View = 'welcome' | 'prechat' | 'chat' | 'closed';
+type View = 'welcome' | 'prechat' | 'chat' | 'postchat' | 'closed';
 
-const prechat: ChatFormSchema = {
+const prechatSchema: ChatFormSchema = {
   id: 'prechat',
   title: 'Before we start',
   subtitle: 'Tell us a little about you so we can help faster.',
@@ -38,6 +162,19 @@ const prechat: ChatFormSchema = {
   ],
 };
 
+const postchatSchema: ChatFormSchema = {
+  id: 'postchat',
+  title: 'How did we do?',
+  subtitle: 'Your feedback helps us improve.',
+  submitLabel: 'Send feedback',
+  fields: [
+    { name: 'rating', label: 'Rating', type: 'select', required: true, placeholder: 'Choose a rating', options: ['Excellent', 'Good', 'Okay', 'Poor'] },
+    { name: 'comment', label: 'Comments', type: 'textarea' },
+  ],
+};
+
+const replies = ['Pricing', 'Billing question', 'Talk to sales'];
+const presenceText: Record<Presence, string> = { online: 'Online', away: 'Away', busy: 'Busy', offline: 'Offline' };
 const team = [{ name: 'Sarah Chen' }, { name: 'Omar Haddad' }, { name: 'Lea Martin' }];
 const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -63,8 +200,7 @@ function samplePicture(from: Element): string {
 // No decorators here: Storybook's story indexer parses this file and does not read them.
 class StoryChatWidget extends LitElement {
   static override properties = {
-    corner: {},
-    trigger: {},
+    config: { attribute: false },
     open: { state: true },
     expanded: { state: true },
     greetOpen: { state: true },
@@ -78,10 +214,11 @@ class StoryChatWidget extends LitElement {
     confirmOpen: { state: true },
     cropSrc: { state: true },
     sounds: { state: true },
+    showReplies: { state: true },
+    feedback: { state: true },
   };
 
-  declare corner: WidgetCorner;
-  declare trigger: 'launcher' | 'chatbar';
+  declare config: WidgetConfig;
   declare private open: boolean;
   declare private expanded: boolean;
   declare private greetOpen: boolean;
@@ -95,14 +232,15 @@ class StoryChatWidget extends LitElement {
   declare private confirmOpen: boolean;
   declare private cropSrc: string;
   declare private sounds: boolean;
+  declare private showReplies: boolean;
+  declare private feedback: boolean;
 
   constructor() {
     super();
-    this.corner = 'end';
-    this.trigger = 'launcher';
+    this.config = defaults;
     this.open = false;
     this.expanded = false;
-    this.greetOpen = true;
+    this.greetOpen = false;
     this.view = 'welcome';
     this.messages = [];
     this.typing = false;
@@ -113,13 +251,41 @@ class StoryChatWidget extends LitElement {
     this.confirmOpen = false;
     this.cropSrc = '';
     this.sounds = true;
+    this.showReplies = false;
+    this.feedback = false;
   }
 
   #next = 1;
+  #greetTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Bumped by every restart, so replies still pending from the previous conversation are dropped. */
+  #conversation = 0;
 
   // Light DOM: the Storybook layout classes apply, as they would to a product's own markup.
   protected override createRenderRoot(): HTMLElement {
     return this;
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    clearTimeout(this.#greetTimer);
+  }
+
+  // A changed control applies at once; the flow restarts only when its shape changes.
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (!changed.has('config')) return;
+    const previous = changed.get('config') as WidgetConfig | undefined;
+    const cur = this.config;
+    if (!previous || previous.greet !== cur.greet || previous.greetDelay !== cur.greetDelay) this.#scheduleGreeting();
+    if (!previous || previous.unread !== cur.unread) this.unread = this.open ? 0 : cur.unread;
+    if (!previous || previous.welcome !== cur.welcome || previous.prechat !== cur.prechat) this.#restart();
+    if (!cur.expandable) this.expanded = false;
+  }
+
+  #scheduleGreeting(): void {
+    clearTimeout(this.#greetTimer);
+    this.greetOpen = false;
+    if (!this.config.greet) return;
+    this.#greetTimer = setTimeout(() => (this.greetOpen = true), this.config.greetDelay * 1000);
   }
 
   #push(message: Omit<Message, 'id' | 'time'>): number {
@@ -130,19 +296,23 @@ class StoryChatWidget extends LitElement {
   }
 
   #setDelivery(id: number, delivery: MessageDelivery): void {
-    this.messages = this.messages.map((m) => (m.id === id ? { ...m, delivery } : m));
+    if (this.config.deliveryTicks) this.messages = this.messages.map((m) => (m.id === id ? { ...m, delivery } : m));
   }
 
   async #agentReply(text: string): Promise<void> {
+    const conversation = this.#conversation;
     await wait(500);
-    this.typing = true;
+    if (conversation !== this.#conversation) return;
+    this.typing = this.config.typingIndicator;
     await wait(1200);
     this.typing = false;
-    this.#push({ sender: 'other', author: 'Sarah', text });
+    if (conversation !== this.#conversation || this.view !== 'chat') return;
+    this.#push({ sender: 'other', author: this.config.agentName, text });
   }
 
   async #send(text: string, image?: string): Promise<void> {
-    const id = this.#push({ sender: 'own', author: this.visitor || 'You', text, image, delivery: 'sending' });
+    this.showReplies = false;
+    const id = this.#push({ sender: 'own', author: this.visitor || 'You', text, image, delivery: this.config.deliveryTicks ? 'sending' : '' });
     await wait(300);
     this.#setDelivery(id, 'sent');
     await wait(400);
@@ -154,15 +324,36 @@ class StoryChatWidget extends LitElement {
 
   #toggle(open: boolean): void {
     this.open = open;
+    clearTimeout(this.#greetTimer);
     this.greetOpen = false;
     if (open) this.unread = 0;
   }
 
+  /** After the welcome card (or straight away without one): the pre-chat form, or the conversation. */
+  #proceed(): void {
+    if (this.config.prechat) this.view = 'prechat';
+    else void this.#start({});
+  }
+
   async #start(values: Record<string, string>): Promise<void> {
-    this.visitor = values.name;
+    const { agentName, quickReplies } = this.config;
+    this.visitor = values.name ?? '';
     this.view = 'chat';
-    this.#push({ sender: 'system', author: '', text: 'Sarah joined the chat' });
-    await this.#agentReply(`Hi ${values.name}! How can I help${values.topic ? ` with ${values.topic.toLowerCase()}` : ''}?`);
+    this.#push({ sender: 'system', author: '', text: `${agentName} joined the chat` });
+    const topic = values.topic ? ` with ${values.topic.toLowerCase()}` : '';
+    await this.#agentReply(`Hi${this.visitor ? ` ${this.visitor}` : ''}! How can I help${topic}?`);
+    this.showReplies = quickReplies && this.view === 'chat';
+  }
+
+  #endChat(): void {
+    this.confirmOpen = false;
+    this.showReplies = false;
+    this.#push({ sender: 'system', author: '', text: 'You ended the chat' });
+    this.view = this.config.postchat ? 'postchat' : 'closed';
+  }
+
+  #call(kind: 'voice' | 'video'): void {
+    this.#push({ sender: 'system', author: '', text: `${kind === 'voice' ? 'Voice' : 'Video'} call requested: ${this.config.agentName} will call you back` });
   }
 
   #onMenuSelect(value: string): void {
@@ -174,36 +365,53 @@ class StoryChatWidget extends LitElement {
   }
 
   #restart(): void {
+    this.#conversation += 1;
     this.messages = [];
     this.visitor = '';
-    this.view = 'welcome';
+    this.typing = false;
+    this.showReplies = false;
+    this.feedback = false;
+    this.menu = '';
+    this.emojiOpen = false;
+    if (this.config.welcome) this.view = 'welcome';
+    else this.#proceed();
   }
 
   #renderTrigger(): TemplateResult {
-    if (this.trigger === 'chatbar') {
-      return html`<ds-chatbar slot="trigger" ?open=${this.open} unread=${this.unread}
-        @ds-open-change=${(e: CustomEvent<{ open: boolean }>) => this.#toggle(e.detail.open)}>Questions? Chat with us</ds-chatbar>`;
+    const c = this.config;
+    const onChange = (e: CustomEvent<{ open: boolean }>) => this.#toggle(e.detail.open);
+    if (c.trigger === 'chatbar') {
+      return html`<ds-chatbar slot="trigger" ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}>${c.chatbarText}</ds-chatbar>`;
     }
-    return html`<ds-chat-launcher slot="trigger" label="Chat with Acme" hint="Chat with us" ?open=${this.open} unread=${this.unread}
-      @ds-open-change=${(e: CustomEvent<{ open: boolean }>) => this.#toggle(e.detail.open)}></ds-chat-launcher>`;
+    if (c.trigger === 'chatcard') {
+      return html`<ds-chatbar slot="trigger" layout="card" cta-label=${c.chatcardCta} ?open=${this.open} unread=${this.unread}
+        @ds-open-change=${onChange}>${c.chatbarText}<span slot="text">${c.chatcardText}</span></ds-chatbar>`;
+    }
+    return html`<ds-chat-launcher slot="trigger" label=${`Chat with ${c.brand}`} hint=${c.launcherHint} hint-placement=${c.hintPlacement}
+      attention=${c.attention} ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}></ds-chat-launcher>`;
   }
 
   #renderBody(): TemplateResult {
+    const c = this.config;
     switch (this.view) {
       case 'welcome':
-        return html`<ds-welcome-card heading="Hi there 👋" description="Ask us anything, or share your feedback."
-          reply-time="Typically replies in 5 minutes" avatars-label="Our support team" .avatars=${team}
-          @ds-start=${() => (this.view = 'prechat')} @ds-close=${() => this.#toggle(false)}></ds-welcome-card>`;
+        return html`<ds-welcome-card heading=${c.welcomeHeading} description=${c.welcomeDescription} start-heading=${c.welcomeStartHeading}
+          start-label=${c.welcomeStartLabel} reply-time=${c.welcomeReplyTime} avatars-label="Our support team"
+          .avatars=${c.welcomeTeam ? team : []} @ds-start=${() => this.#proceed()} @ds-close=${() => this.#toggle(false)}></ds-welcome-card>`;
       case 'prechat':
-        return html`<ds-chat-form .schema=${prechat}
+        return html`<ds-chat-form .schema=${prechatSchema}
           @ds-form-submit=${(e: CustomEvent<{ values: Record<string, string> }>) => this.#start(e.detail.values)}></ds-chat-form>`;
+      case 'postchat':
+        return html`<ds-chat-form .schema=${postchatSchema}
+          @ds-form-submit=${() => ((this.feedback = true), (this.view = 'closed'))}></ds-chat-form>`;
       case 'closed':
-        return html`<ds-chat-status state="closed" @ds-start-new=${() => this.#restart()}></ds-chat-status>`;
+        return html`<ds-chat-status state="closed" message=${this.feedback ? 'Thanks for your feedback.' : ''}
+          @ds-start-new=${() => this.#restart()}></ds-chat-status>`;
       default:
         return html`<ds-message-list label="Conversation">
-          <ds-consent-banner @ds-dismiss=${(e: Event) => (e.currentTarget as HTMLElement).remove()}
-            >By chatting you agree to our <a href="#">terms</a>.</ds-consent-banner
-          >
+          ${c.consent
+            ? html`<ds-consent-banner @ds-dismiss=${(e: Event) => (e.currentTarget as HTMLElement).remove()}>${c.consentText}</ds-consent-banner>`
+            : nothing}
           ${repeat(
             this.messages,
             (m) => m.id,
@@ -212,7 +420,7 @@ class StoryChatWidget extends LitElement {
               >${m.image ? html`<img slot="attachment" src=${m.image} alt="Shared picture" />` : nothing}${m.text}</ds-message-bubble
             >`,
           )}
-          ${this.typing ? html`<ds-typing-indicator label="Sarah is typing"></ds-typing-indicator>` : nothing}
+          ${this.typing ? html`<ds-typing-indicator label=${`${c.agentName} is typing`}></ds-typing-indicator>` : nothing}
         </ds-message-list>`;
     }
   }
@@ -221,9 +429,11 @@ class StoryChatWidget extends LitElement {
     if (this.menu === 'options') {
       return html`<ds-menu slot="overlay" open label="Chat options" @ds-close=${() => (this.menu = '')}
         @ds-select=${(e: CustomEvent<{ value: string }>) => this.#onMenuSelect(e.detail.value)}>
-        <ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>
+        ${this.config.transcript
+          ? html`<ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>`
+          : nothing}
         <ds-menu-item value="sounds"><ds-icon slot="icon" name="volume"></ds-icon>Sounds<span slot="end">${this.sounds ? 'On' : 'Off'}</span></ds-menu-item>
-        <ds-menu-item value="end"><ds-icon slot="icon" name="power"></ds-icon>End chat</ds-menu-item>
+        ${this.config.endChat ? html`<ds-menu-item value="end"><ds-icon slot="icon" name="power"></ds-icon>End chat</ds-menu-item>` : nothing}
       </ds-menu>`;
     }
     if (this.menu === 'attach') {
@@ -243,44 +453,65 @@ class StoryChatWidget extends LitElement {
     return nothing;
   }
 
-  protected override render(): TemplateResult {
+  #renderHeader(): TemplateResult | typeof nothing {
+    const c = this.config;
     const chatting = this.view === 'chat';
+    if (this.view === 'welcome' || this.view === 'prechat') return nothing;
+    const action = (label: string, icon: string, onClick: () => void, expanded?: boolean) =>
+      html`<ds-icon-button slot="actions" variant="subtle" label=${label} .expanded=${expanded} @click=${onClick}
+        ><ds-icon name=${icon}></ds-icon
+      ></ds-icon-button>`;
+    return html`<ds-chat-header slot="header" heading=${`${c.brand} support`}
+      status=${chatting ? `${c.agentName} · ${presenceText[c.presence]}` : ''} presence=${chatting ? c.presence : ''}
+      ?expandable=${c.expandable} ?expanded=${this.expanded}
+      @ds-expand-toggle=${(e: CustomEvent<{ expanded: boolean }>) => (this.expanded = e.detail.expanded)}
+      @ds-close=${() => this.#toggle(false)}>
+      ${chatting && c.voiceCall ? action('Voice call', 'phone', () => this.#call('voice')) : nothing}
+      ${chatting && c.videoCall ? action('Video call', 'video', () => this.#call('video')) : nothing}
+      ${chatting
+        ? action('Chat options', 'more-horizontal', () => (this.menu = this.menu === 'options' ? '' : 'options'), this.menu === 'options')
+        : nothing}
+    </ds-chat-header>`;
+  }
+
+  #renderComposer(): TemplateResult | typeof nothing {
+    const c = this.config;
+    if (this.view !== 'chat') return nothing;
+    return html`${this.showReplies
+        ? html`<ds-quick-replies slot="composer" class="story-replies" .replies=${replies}
+            @ds-quick-reply=${(e: CustomEvent<{ value: string }>) => this.#send(e.detail.value)}></ds-quick-replies>`
+        : nothing}
+      <ds-chat-composer slot="composer" placeholder=${c.placeholder} ?attachments=${c.attachments} ?emoji=${c.emoji}
+        send-icon=${c.sendIcon} .maxLength=${c.maxLength > 0 ? c.maxLength : undefined} ?emoji-open=${this.emojiOpen}
+        @ds-send=${(e: CustomEvent<{ text: string }>) => this.#send(e.detail.text)}
+        @ds-attach=${() => ((this.emojiOpen = false), (this.menu = this.menu === 'attach' ? '' : 'attach'))}
+        @ds-emoji-toggle=${() => ((this.menu = ''), (this.emojiOpen = !this.emojiOpen))}></ds-chat-composer>`;
+  }
+
+  protected override render(): TemplateResult {
+    const c = this.config;
     return html`<div class="story-widget-stage">
-      <ds-chat-widget-layout position="absolute" corner=${this.corner}>
-        <ds-greet-window slot="greet" ?open=${this.greetOpen && !this.open} heading="Need help with your plan?"
-          text="We are online and happy to help." input
-          @ds-open=${() => this.#toggle(true)} @ds-dismiss=${() => (this.greetOpen = false)}
-          @ds-greet-submit=${(e: CustomEvent<{ text: string }>) => {
-            this.#toggle(true);
-            this.view = 'chat';
-            void this.#send(e.detail.text);
-          }}></ds-greet-window>
-        <ds-chat-panel slot="panel" label="Chat with Acme" ?open=${this.open} ?expanded=${this.expanded}>
-          ${chatting || this.view === 'closed'
-            ? html`<ds-chat-header slot="header" heading="Acme support" status=${chatting ? 'Sarah · Online' : ''}
-                presence=${chatting ? 'online' : ''} expandable ?expanded=${this.expanded}
-                @ds-expand-toggle=${(e: CustomEvent<{ expanded: boolean }>) => (this.expanded = e.detail.expanded)}
-                @ds-close=${() => this.#toggle(false)}>
-                ${chatting
-                  ? html`<ds-icon-button slot="actions" variant="subtle" label="Chat options" .expanded=${this.menu === 'options'}
-                      @click=${() => (this.menu = this.menu === 'options' ? '' : 'options')}><ds-icon name="more-horizontal"></ds-icon></ds-icon-button>`
-                  : nothing}
-              </ds-chat-header>`
-            : nothing}
-          ${this.#renderBody()} ${this.#renderOverlay()}
-          ${chatting
-            ? html`<ds-chat-composer slot="composer" placeholder="Write a message…" attachments emoji ?emoji-open=${this.emojiOpen}
-                @ds-send=${(e: CustomEvent<{ text: string }>) => this.#send(e.detail.text)}
-                @ds-attach=${() => ((this.emojiOpen = false), (this.menu = this.menu === 'attach' ? '' : 'attach'))}
-                @ds-emoji-toggle=${() => ((this.menu = ''), (this.emojiOpen = !this.emojiOpen))}></ds-chat-composer>`
-            : nothing}
-          <ds-chat-footer slot="footer">Powered by <a href="#">Acme</a></ds-chat-footer>
+      <ds-chat-widget-layout position="absolute" corner=${c.corner}>
+        ${c.greet
+          ? html`<ds-greet-window slot="greet" ?open=${this.greetOpen && !this.open} heading=${c.greetHeading} text=${c.greetText}
+              ?input=${c.greetInput} input-layout=${c.greetInputLayout} placeholder=${c.greetPlaceholder}
+              media-align=${c.greetMediaAlign} media-motion=${c.greetMediaMotion}
+              @ds-open=${() => this.#toggle(true)} @ds-dismiss=${() => (this.greetOpen = false)}
+              @ds-greet-submit=${(e: CustomEvent<{ text: string }>) => {
+                this.#toggle(true);
+                this.view = 'chat';
+                void this.#send(e.detail.text);
+              }}></ds-greet-window>`
+          : nothing}
+        <ds-chat-panel slot="panel" label=${`Chat with ${c.brand}`} ?open=${this.open} ?expanded=${this.expanded}>
+          ${this.#renderHeader()} ${this.#renderBody()} ${this.#renderOverlay()} ${this.#renderComposer()}
+          ${c.poweredBy ? html`<ds-chat-footer slot="footer">Powered by <a href="#">${c.poweredBy}</a></ds-chat-footer>` : nothing}
         </ds-chat-panel>
         ${this.#renderTrigger()}
       </ds-chat-widget-layout>
-      <ds-confirm-dialog ?open=${this.confirmOpen} heading="End chat" message="Are you sure you want to end this chat?"
-        confirm-label="End chat" @ds-cancel=${() => (this.confirmOpen = false)}
-        @ds-confirm=${() => ((this.confirmOpen = false), (this.view = 'closed'))}></ds-confirm-dialog>
+      <ds-confirm-dialog ?open=${this.confirmOpen} heading="End chat" message=${c.endChatMessage}
+        confirm-label=${c.endChatConfirmLabel} cancel-label=${c.endChatCancelLabel} @ds-cancel=${() => (this.confirmOpen = false)}
+        @ds-confirm=${() => this.#endChat()}></ds-confirm-dialog>
       <ds-image-cropper ?open=${Boolean(this.cropSrc)} src=${this.cropSrc} @ds-cancel=${() => (this.cropSrc = '')}
         @ds-crop=${(e: CustomEvent<CropDetail>) => {
           this.cropSrc = '';
@@ -292,31 +523,113 @@ class StoryChatWidget extends LitElement {
 
 if (!customElements.get('ds-story-chat-widget')) customElements.define('ds-story-chat-widget', StoryChatWidget);
 
-interface Args {
-  corner: WidgetCorner;
-  trigger: 'launcher' | 'chatbar';
-}
+// Controls, grouped like a chat product's widget settings.
+const LAYOUT = '1. Layout & trigger';
+const LAUNCHER = '2. Launcher';
+const BAR = '3. Chat bar & card';
+const GREET = '4. Greeting';
+const WELCOME = '5. Welcome card';
+const HEADER = '6. Header & features';
+const MESSAGES = '7. Messages';
+const COMPOSER = '8. Composer';
+const FOOTER = '9. Footer & end chat';
+
+const motions: AttentionMotion[] = ['none', 'pulse', 'bounce', 'float', 'wiggle'];
+const onLauncher = { arg: 'trigger', eq: 'launcher' };
+const onBar = { arg: 'trigger', neq: 'launcher' };
+const onCard = { arg: 'trigger', eq: 'chatcard' };
+const onGreet = { arg: 'greet' };
+const onGreetInput = { arg: 'greetInput' };
+const onWelcome = { arg: 'welcome' };
+const onConsent = { arg: 'consent' };
+const onEndChat = { arg: 'endChat' };
+
+const argTypes: Partial<ArgTypes<WidgetConfig>> = {
+  corner: { name: 'Corner', control: 'inline-radio', options: ['end', 'start'], description: 'Bottom inline end or start (logical: follows the text direction).', table: { category: LAYOUT } },
+  trigger: { name: 'Trigger', control: 'inline-radio', options: ['launcher', 'chatbar', 'chatcard'], table: { category: LAYOUT } },
+  brand: { name: 'Brand name', control: 'text', description: 'Names the launcher, the panel and the header.', table: { category: LAYOUT } },
+
+  launcherHint: { name: 'Hint tooltip', control: 'text', description: 'Empty: no tooltip.', if: onLauncher, table: { category: LAUNCHER } },
+  hintPlacement: { name: 'Hint placement', control: 'inline-radio', options: ['start', 'top', 'end', 'bottom'], if: onLauncher, table: { category: LAUNCHER } },
+  attention: { name: 'Attention motion', control: 'select', options: motions, description: 'Plays a few times while closed, then rests; never under reduced motion.', if: onLauncher, table: { category: LAUNCHER } },
+  unread: { name: 'Unread count', control: { type: 'number', min: 0, max: 120 }, description: 'Badge while closed (the launcher and the bar).', table: { category: LAUNCHER } },
+
+  chatbarText: { name: 'Bar text / card heading', control: 'text', if: onBar, table: { category: BAR } },
+  chatcardText: { name: 'Card text', control: 'text', if: onCard, table: { category: BAR } },
+  chatcardCta: { name: 'Card call to action', control: 'text', if: onCard, table: { category: BAR } },
+
+  greet: { name: 'Show greeting', control: 'boolean', table: { category: GREET } },
+  greetDelay: { name: 'Delay (s)', control: { type: 'range', min: 0, max: 10, step: 0.5 }, if: onGreet, table: { category: GREET } },
+  greetHeading: { name: 'Heading', control: 'text', if: onGreet, table: { category: GREET } },
+  greetText: { name: 'Text', control: 'text', if: onGreet, table: { category: GREET } },
+  greetMediaAlign: { name: 'Media alignment', control: 'inline-radio', options: ['start', 'center', 'end'], if: onGreet, table: { category: GREET } },
+  greetMediaMotion: { name: 'Media motion', control: 'select', options: motions, if: onGreet, table: { category: GREET } },
+  greetInput: { name: 'Reply field', control: 'boolean', description: 'Lets the visitor type a first message in the greeting.', if: onGreet, table: { category: GREET } },
+  greetInputLayout: { name: 'Reply field layout', control: 'inline-radio', options: ['joined', 'separated'], if: onGreetInput, table: { category: GREET } },
+  greetPlaceholder: { name: 'Reply placeholder', control: 'text', if: onGreetInput, table: { category: GREET } },
+
+  welcome: { name: 'Show welcome card', control: 'boolean', description: 'Off: opening goes straight to the pre-chat form or the conversation.', table: { category: WELCOME } },
+  welcomeHeading: { name: 'Heading', control: 'text', if: onWelcome, table: { category: WELCOME } },
+  welcomeDescription: { name: 'Description', control: 'text', if: onWelcome, table: { category: WELCOME } },
+  welcomeStartHeading: { name: 'Start heading', control: 'text', if: onWelcome, table: { category: WELCOME } },
+  welcomeStartLabel: { name: 'Start button', control: 'text', if: onWelcome, table: { category: WELCOME } },
+  welcomeReplyTime: { name: 'Reply time', control: 'text', description: 'The line under the start button.', if: onWelcome, table: { category: WELCOME } },
+  welcomeTeam: { name: 'Team avatars', control: 'boolean', if: onWelcome, table: { category: WELCOME } },
+
+  agentName: { name: 'Agent name', control: 'text', table: { category: HEADER } },
+  presence: { name: 'Agent presence', control: 'inline-radio', options: ['online', 'away', 'busy', 'offline'], table: { category: HEADER } },
+  expandable: { name: 'Expand button', control: 'boolean', table: { category: HEADER } },
+  voiceCall: { name: 'Voice call action', control: 'boolean', table: { category: HEADER } },
+  videoCall: { name: 'Video call action', control: 'boolean', table: { category: HEADER } },
+  transcript: { name: 'Download transcript', control: 'boolean', description: 'An item in the chat options menu.', table: { category: HEADER } },
+  endChat: { name: 'End chat', control: 'boolean', description: 'An item in the chat options menu, confirmed in a dialog.', table: { category: HEADER } },
+  prechat: { name: 'Pre-chat form', control: 'boolean', table: { category: HEADER } },
+  postchat: { name: 'Post-chat feedback', control: 'boolean', description: 'Asks for a rating after the chat ends.', table: { category: HEADER } },
+
+  consent: { name: 'Consent banner', control: 'boolean', table: { category: MESSAGES } },
+  consentText: { name: 'Consent text', control: 'text', if: onConsent, table: { category: MESSAGES } },
+  typingIndicator: { name: 'Typing indicator', control: 'boolean', table: { category: MESSAGES } },
+  deliveryTicks: { name: 'Delivery ticks', control: 'boolean', table: { category: MESSAGES } },
+  quickReplies: { name: 'Quick replies', control: 'boolean', description: 'Suggested answers after the agent greets.', table: { category: MESSAGES } },
+
+  placeholder: { name: 'Placeholder', control: 'text', table: { category: COMPOSER } },
+  attachments: { name: 'Attachments', control: 'boolean', table: { category: COMPOSER } },
+  emoji: { name: 'Emoji picker', control: 'boolean', table: { category: COMPOSER } },
+  sendIcon: { name: 'Send icon', control: 'inline-radio', options: ['send', 'arrow-up'], table: { category: COMPOSER } },
+  maxLength: { name: 'Maximum length', control: { type: 'number', min: 0, max: 2000, step: 50 }, description: '0: no limit.', table: { category: COMPOSER } },
+
+  poweredBy: { name: 'Powered by', control: 'text', description: 'Empty: no footer.', table: { category: FOOTER } },
+  endChatMessage: { name: 'End chat message', control: 'text', if: onEndChat, table: { category: FOOTER } },
+  endChatConfirmLabel: { name: 'End chat confirm', control: 'text', if: onEndChat, table: { category: FOOTER } },
+  endChatCancelLabel: { name: 'End chat cancel', control: 'text', if: onEndChat, table: { category: FOOTER } },
+};
 
 const meta = {
   title: 'Templates/Chat widget',
-  component: 'ds-chat-widget-layout',
+  // No `component`: the story renders the demo widget, whose configuration is the controls below
+  // (the layout's own properties are documented on ds-chat-widget-layout, in the manifest).
   tags: ['!autodocs'],
-  args: { corner: 'end', trigger: 'launcher' },
-  // The story renders the demo widget, which takes these two; the layout's other properties are documented, not wired.
-  parameters: { controls: { include: ['corner', 'trigger'] } },
-  argTypes: {
-    corner: { control: 'inline-radio', options: ['end', 'start'] },
-    trigger: { control: 'inline-radio', options: ['launcher', 'chatbar'] },
-  },
-  render: ({ corner, trigger }) => html`<ds-story-chat-widget corner=${corner} trigger=${trigger}></ds-story-chat-widget>`,
-} satisfies Meta<Args>;
+  args: defaults,
+  argTypes,
+  render: (args) => html`<ds-story-chat-widget .config=${{ ...args }}></ds-story-chat-widget>`,
+} satisfies Meta<WidgetConfig>;
 
 export default meta;
-type Story = StoryObj<Args>;
+type Story = StoryObj<WidgetConfig>;
 
 /** Click the greeting or the launcher and follow the flow. */
 export const Widget: Story = {};
 /** The same widget with a bar instead of a round launcher. */
 export const WithChatbar: Story = { args: { trigger: 'chatbar' } };
+/** A card with a heading, a line of text and a call to action. */
+export const WithChatcard: Story = { args: { trigger: 'chatcard' } };
 /** The bottom inline-start corner (bottom left in left-to-right text). */
 export const StartCorner: Story = { args: { corner: 'start' } };
+/** Every feature on: calls, post-chat feedback, an attention motion and a delayed greeting. */
+export const AllFeatures: Story = {
+  args: { attention: 'bounce', unread: 2, greetDelay: 2, greetMediaMotion: 'wiggle', voiceCall: true, videoCall: true, postchat: true, sendIcon: 'arrow-up' },
+};
+/** Straight into the conversation: no welcome card, no pre-chat form. */
+export const Minimal: Story = {
+  args: { greet: false, welcome: false, prechat: false, consent: false, quickReplies: false, attachments: false, emoji: false, transcript: false, poweredBy: '' },
+};

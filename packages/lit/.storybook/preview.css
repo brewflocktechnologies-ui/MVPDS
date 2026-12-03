@@ -108,3 +108,10 @@
 .story-widget-stage img[slot='attachment'] {
   inline-size: 12rem;
 }
+
+/* Templates/Chat widget: quick replies above the composer, on the composer's surface. */
+.story-widget-stage .story-replies {
+  padding-block: var(--ds-spacing-s);
+  padding-inline: var(--ds-spacing-l);
+  background-color: var(--ds-color-surface-card);
+}

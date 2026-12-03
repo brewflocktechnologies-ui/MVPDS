@@ -1,7 +1,7 @@
 // Organisms: ds-chat-header, ds-message-list (with ds-message-bubble), ds-chat-panel, ds-chat-status, ds-chat-form,
 // ds-welcome-card, ds-greet-window, ds-chatbar, ds-image-cropper.
 import { describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from '@vitest/browser/context';
+import { commands, page, userEvent } from '@vitest/browser/context';
 import '../src/define';
 import type {
   ChatFormSchema,
@@ -247,6 +247,24 @@ describe('ds-greet-window', () => {
     await page.getByRole('button', { name: 'Dismiss' }).click();
     expect(events).toEqual(['ds-open', 'ds-greet-submit', 'ds-dismiss']);
     await expectTokenDriven('<ds-greet-window open heading="Hi"></ds-greet-window>', 'window', 'background-color', 'color.surface.card');
+  });
+});
+
+describe('ds-greet-window (media and input layout)', () => {
+  it('aligns the media, moves it only while open and without reduced motion, and passes the input layout on', async () => {
+    const greet = await mount<DsGreetWindow>(
+      '<ds-greet-window heading="Hi" input input-layout="separated" media-align="center" media-motion="wiggle"></ds-greet-window>',
+    );
+    const media = greet.shadowRoot!.querySelector<HTMLElement>('.media')!;
+    expect(getComputedStyle(media).alignSelf).toBe('center');
+    await commands.emulateMedia({ reducedMotion: 'no-preference' });
+    expect(getComputedStyle(media).animationName).toBe('none');
+    greet.open = true;
+    await settle(greet.parentElement!);
+    expect(getComputedStyle(media).animationName).toBe('ds-attention-wiggle');
+    expect(greet.shadowRoot!.querySelector('[layout]')!.getAttribute('layout')).toBe('separated');
+    await commands.emulateMedia({ reducedMotion: 'reduce' });
+    expect(getComputedStyle(media).animationName).toBe('none');
   });
 });
 

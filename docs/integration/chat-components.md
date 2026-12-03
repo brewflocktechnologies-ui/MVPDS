@@ -11,7 +11,11 @@ them, in light and dark, with no code change: set `data-ds-system` / `data-ds-mo
 (or use `@ds/engine/embed` inside a shadow root) and load that system's `tokens.css`.
 
 See every component in the Lit Storybook (`pnpm storybook:lit`, :6007). **Templates / Chat widget**
-is the whole widget assembled from them, with a mock agent.
+is the whole widget assembled from them, with a mock agent. Its controls are the widget's
+configuration, grouped like the chatwidget's settings (layout and trigger, launcher, chat bar and
+card, greeting, welcome card, header and features, messages, composer, footer and end chat): copy,
+features and variants. Its looks are not controls: they are the selected tenant's design system
+(the Tenant, Theme and Mode toolbar).
 
 ## Components
 
@@ -27,8 +31,8 @@ is the whole widget assembled from them, with a mock agent.
 | Atom | `ds-button`, `ds-icon-button`, `ds-input`, `ds-textarea` | `cw-button`, `cw-form-field` | Contract components (React parity): `variant` primary / secondary / subtle, `size` small / medium. |
 | Atom | `ds-typing-indicator` | `cw-typing-dots` | |
 | Molecule | `ds-avatar` | `cw-avatar` | `size`, `presence`, `presence-label`. |
-| Molecule | `ds-chat-launcher` | `cw-bubble` | `unread`, `hint`, brand gradient. |
-| Molecule | `ds-chat-composer` | `cw-composer` | `attachments`, `emoji`, `busy`, `max-length`, `insertText()`. |
+| Molecule | `ds-chat-launcher` | `cw-bubble` | `unread`, `hint`, `hint-placement`, `attention` (pulse / bounce / float / wiggle), brand gradient. |
+| Molecule | `ds-chat-composer` | `cw-composer` | `attachments`, `emoji`, `busy`, `max-length`, `send-icon` (send / arrow-up), `insertText()`. |
 | Molecule | `ds-message-bubble` | `cw-message-bubble` | `sender` own / other / system, `delivery`, `attachment` and `avatar` slots. |
 | Molecule | `ds-menu` | `cw-attach-menu`, `cw-chat-menu` | Items are slotted `ds-menu-item`s. |
 | Molecule | `ds-emoji-picker` | `cw-emoji-picker` | |
@@ -44,7 +48,7 @@ is the whole widget assembled from them, with a mock agent.
 | Organism | `ds-chat-status` | chat-body boot / queued / offline-sent / closed views | |
 | Organism | `ds-chat-form` | `cw-chat-form` + `cw-form-field` | Same schema shape (`id`, `title`, `subtitle`, `fields`). |
 | Organism | `ds-welcome-card` | `cw-welcome-card` + `cw-welcome-cta` | |
-| Organism | `ds-greet-window` | `cw-greet-window` | |
+| Organism | `ds-greet-window` | `cw-greet-window` | `media-align`, `media-motion`, `input`, `input-layout`, `placeholder`. |
 | Organism | `ds-chatbar` | `cw-chatbar` | `layout` bar / card. |
 | Organism | `ds-image-cropper` | `cw-image-cropper` | Pointer and keyboard; `ds-crop` gives a PNG data URL. |
 | Template | `ds-chat-widget-layout` | `cw-widget-layout` | Slots `trigger`, `greet`, `panel`; `corner`, `position`. |
@@ -105,9 +109,20 @@ radius props. A tenant's existing config maps onto canonical tokens once, in the
 | font sizes, paddings, gaps | `font.size.*`, `spacing.*` |
 | `animationOpeningSec`, transition timings | `motion.duration.*`, `motion.easing.*` |
 
-Not carried over: glass / backdrop blur, neon glow and per-element shadows (the contrast gate cannot
-check text on a translucent blurred surface), arbitrary custom SVG launcher icons, and hard-coded
-tenant copy. Copy is props or slots on each component, with English defaults.
+Behaviour keys stay props (copy and features are the product's per-widget configuration):
+
+| chatwidget config | Design system |
+|---|---|
+| `bubble.idleAnim.type`, greet `iconAnimation` | `attention` on `ds-chat-launcher`, `media-motion` on `ds-greet-window`: plays three times (under five seconds, WCAG 2.2.2), pauses on hover and focus, never under reduced motion |
+| `bubble.tooltip.text`, `.position` | `hint`, `hint-placement` (logical: start / end / top / bottom) |
+| greet `iconAlign`, `inputBox.layout` (`integrated` / `separated`) | `media-align`, `input-layout` (`joined` / `separated`) |
+| `sendIconType` (`send` / `arrow`) | `send-icon` (`send` / `arrow-up`) |
+| `welcome.buttonSubtext` | `reply-time` on `ds-welcome-card` |
+| voice / video call, close chat, pre- and post-chat | `actions` slot of `ds-chat-header`, `ds-menu` items, `ds-chat-form` schemas (the story has a post-chat rating) |
+
+Not carried over: glass / backdrop blur, neon glow, inner shadow, outline rings and per-element
+shadows (the contrast gate cannot check text on a translucent blurred surface), free gradient CSS,
+hover scale factors, pixel offsets, arbitrary custom SVG launcher icons, and hard-coded tenant copy. Copy is props or slots on each component, with English defaults.
 
 ## The platform's embed panel
 

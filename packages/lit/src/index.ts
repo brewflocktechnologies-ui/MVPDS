@@ -19,6 +19,7 @@ export { DsTypingIndicator } from './atoms/typing-indicator/ds-typing-indicator.
 export { DsSelect, type SelectOption } from './atoms/select/ds-select.ts';
 export { DsIcon } from './atoms/icon/ds-icon.ts';
 export { iconNames, isIconName, type IconName } from './base/icon-glyphs.ts';
+export { attentionMotions, type AttentionMotion } from './base/attention.ts';
 export { DsBadge, type BadgeTone } from './atoms/badge/ds-badge.ts';
 export { DsStatusDot, type Presence } from './atoms/status-dot/ds-status-dot.ts';
 export { DsSpinner, type SpinnerSize } from './atoms/spinner/ds-spinner.ts';
@@ -29,7 +30,7 @@ export { DsMenuItem, type MenuSelectDetail } from './atoms/menu-item/ds-menu-ite
 export { DsAvatar, initialsOf, type AvatarSize } from './molecules/avatar/ds-avatar.ts';
 export { DsChatLauncher, type OpenChangeDetail } from './molecules/chat-launcher/ds-chat-launcher.ts';
 export { DsMessageBubble, type MessageDelivery, type MessageSender } from './molecules/message-bubble/ds-message-bubble.ts';
-export { DsChatComposer, type SendDetail } from './molecules/chat-composer/ds-chat-composer.ts';
+export { DsChatComposer, type ComposerSendIcon, type SendDetail } from './molecules/chat-composer/ds-chat-composer.ts';
 export { DsQuickReplies, type QuickReplyDetail } from './molecules/quick-replies/ds-quick-replies.ts';
 export { DsMenu, type MenuCloseDetail, type MenuCloseReason } from './molecules/menu/ds-menu.ts';
 export { DsEmojiPicker, defaultEmojis, type EmojiDetail } from './molecules/emoji-picker/ds-emoji-picker.ts';
@@ -54,7 +55,7 @@ export {
   type FormSubmitDetail,
 } from './organisms/chat-form/ds-chat-form.ts';
 export { DsWelcomeCard } from './organisms/welcome-card/ds-welcome-card.ts';
-export { DsGreetWindow } from './organisms/greet-window/ds-greet-window.ts';
+export { DsGreetWindow, type GreetMediaAlign } from './organisms/greet-window/ds-greet-window.ts';
 export { DsChatbar, type ChatbarLayout } from './organisms/chatbar/ds-chatbar.ts';
 export { DsImageCropper, type CropAspect, type CropDetail, type CropShape } from './organisms/image-cropper/ds-image-cropper.ts';
 

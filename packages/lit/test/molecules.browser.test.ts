@@ -1,7 +1,7 @@
 // Molecules: ds-avatar, ds-chat-launcher, ds-chat-composer, ds-quick-replies, ds-message-bubble, ds-menu, ds-emoji-picker,
 // ds-confirm-dialog, ds-chat-footer, ds-consent-banner, ds-greet-input, ds-welcome-hero.
 import { describe, expect, it, vi } from 'vitest';
-import { page, userEvent } from '@vitest/browser/context';
+import { commands, page, userEvent } from '@vitest/browser/context';
 import '../src/define';
 import {
   initialsOf,
@@ -179,6 +179,22 @@ describe('ds-chat-launcher (unread and hint)', () => {
   });
 });
 
+describe('ds-chat-launcher (attention and hint placement)', () => {
+  it('plays its attention motion only while closed and without reduced motion, and places the hint', async () => {
+    const launcher = await mount<DsChatLauncher>('<ds-chat-launcher attention="bounce" hint="Chat with us" hint-placement="top"></ds-chat-launcher>');
+    const motion = launcher.shadowRoot!.querySelector<HTMLElement>('[data-attention]')!;
+    expect(getComputedStyle(motion).animationName).toBe('none');
+    await commands.emulateMedia({ reducedMotion: 'no-preference' });
+    expect(getComputedStyle(motion).animationName).toBe('ds-attention-bounce');
+    expect(Number.parseFloat(getComputedStyle(motion).animationIterationCount)).toBeLessThanOrEqual(3);
+    expect(launcher.shadowRoot!.querySelector('[placement]')!.getAttribute('placement')).toBe('top');
+    launcher.open = true;
+    await settle(launcher.parentElement!);
+    expect(getComputedStyle(motion).animationName).toBe('none');
+    await commands.emulateMedia({ reducedMotion: 'reduce' });
+  });
+});
+
 describe('ds-chat-composer (tools, draft, busy)', () => {
   it('attach and emoji buttons fire their events; emoji-open sets aria-expanded', async () => {
     const composer = await mount<DsChatComposer>('<ds-chat-composer attachments emoji emoji-open></ds-chat-composer>');
@@ -190,6 +206,16 @@ describe('ds-chat-composer (tools, draft, busy)', () => {
     await page.getByRole('button', { name: 'Add an emoji', expanded: true }).click();
     expect(onAttach).toHaveBeenCalledOnce();
     expect(onEmoji).toHaveBeenCalledOnce();
+  });
+
+  it('send-icon switches the send glyph to an upward arrow', async () => {
+    const composer = await mount<DsChatComposer>('<ds-chat-composer></ds-chat-composer>');
+    const glyph = () => composer.shadowRoot!.querySelector('.send path')!.getAttribute('d');
+    const plane = glyph();
+    composer.sendIcon = 'arrow-up';
+    await settle(composer.parentElement!);
+    expect(glyph()).not.toBe(plane);
+    await expect.element(page.getByRole('button', { name: 'Send' })).toBeInTheDocument();
   });
 
   it('reports the draft, inserts text, and holds sending while busy', async () => {

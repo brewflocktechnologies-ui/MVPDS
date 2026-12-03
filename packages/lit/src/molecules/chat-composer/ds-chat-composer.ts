@@ -3,11 +3,13 @@ import { property, queryAll, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
 import { DsElement, emit, focusDelegatingShadowRoot } from '../../base/ds-element.ts';
 import type { FieldValueDetail } from '../../atoms/field/ds-field-element.ts';
-import { sendIcon } from '../../base/icons.ts';
+import { arrowUpIcon, sendIcon } from '../../base/icons.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
 import { DsIcon } from '../../atoms/icon/ds-icon.ts';
 import { DsIconButton } from '../../atoms/icon-button/ds-icon-button.ts';
 import { DsTextarea } from '../../atoms/textarea/ds-textarea.ts';
+
+export type ComposerSendIcon = 'send' | 'arrow-up';
 
 /** `detail` of `ds-send` and `ds-draft-change`. */
 export interface SendDetail {
@@ -70,6 +72,8 @@ export class DsChatComposer extends ScopedElementsMixin(DsElement) {
   /** Accessible name of the message field. */
   @property() accessor label = 'Message';
   @property({ attribute: 'send-label' }) accessor sendLabel = 'Send';
+  /** The send button's glyph: a paper plane (`send`, mirrored in right-to-left text) or an upward arrow. */
+  @property({ attribute: 'send-icon' }) accessor sendIcon: ComposerSendIcon = 'send';
   @property() accessor placeholder = '';
   @property({ type: Boolean, reflect: true }) accessor disabled = false;
   /** An upload or send is in progress: typing stays possible, sending waits. */
@@ -148,7 +152,7 @@ export class DsChatComposer extends ScopedElementsMixin(DsElement) {
         .label=${this.sendLabel}
         ?disabled=${this.disabled || this.busy || !this.text.trim()}
         @click=${this.#send}
-      >${sendIcon}</${button}>
+      >${this.sendIcon === 'arrow-up' ? arrowUpIcon : sendIcon}</${button}>
     </div>`;
   }
 
