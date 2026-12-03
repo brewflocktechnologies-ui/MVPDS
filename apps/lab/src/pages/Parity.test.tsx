@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { DesignSystemProvider } from '@ds/engine/react';
@@ -6,16 +6,20 @@ import { builtInSystems } from '@ds/tokens/catalog';
 import { App } from '../App';
 import { buttonSpecimens, cardSpecimen, inputSpecimens, parityTestId } from '../parity/specimen';
 
-// jsdom has no ElementInternals, so the Lit tags stay undefined here: this checks
-// what React renders for each runtime. Upgrade and styling are covered by e2e/parity.spec.ts.
-function renderParity() {
-  return render(
+// jsdom has no ElementInternals, so the Lit tags stay undefined here (Parity.tsx registers them; not in jsdom):
+// this checks what React renders for each runtime. Upgrade and styling are covered by e2e/parity.spec.ts.
+vi.mock('@ds/lit/define', () => ({}));
+
+/** The page is lazy (App.tsx): wait for it before querying. */
+async function renderParity() {
+  render(
     <MemoryRouter initialEntries={['/parity']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <DesignSystemProvider systems={builtInSystems} scope="document" storageKey="mvpds">
         <App />
       </DesignSystemProvider>
     </MemoryRouter>,
   );
+  await screen.findByTestId('page-parity');
 }
 
 describe('parity page', () => {
@@ -24,14 +28,14 @@ describe('parity page', () => {
     window.localStorage.clear();
   });
 
-  it('is reachable from the nav', () => {
-    renderParity();
+  it('is reachable from the nav', async () => {
+    await renderParity();
     expect(screen.getByTestId('nav-parity')).toHaveAttribute('href', '/parity');
     expect(screen.getByTestId('page-parity')).toBeInTheDocument();
   });
 
-  it('renders every button specimen in both runtimes', () => {
-    renderParity();
+  it('renders every button specimen in both runtimes', async () => {
+    await renderParity();
     for (const s of buttonSpecimens) {
       const react = screen.getByTestId(parityTestId('react', s.id));
       expect(react.tagName).toBe('BUTTON');
@@ -49,8 +53,8 @@ describe('parity page', () => {
     }
   });
 
-  it('renders every input specimen in both runtimes', () => {
-    renderParity();
+  it('renders every input specimen in both runtimes', async () => {
+    await renderParity();
     for (const s of inputSpecimens) {
       const react = screen.getByTestId(parityTestId('react', s.id)) as HTMLInputElement;
       expect(react).toHaveAccessibleName(s.label);
@@ -71,8 +75,8 @@ describe('parity page', () => {
     }
   });
 
-  it('renders the card specimen in both runtimes, with actions and footer', () => {
-    renderParity();
+  it('renders the card specimen in both runtimes, with actions and footer', async () => {
+    await renderParity();
     const react = screen.getByTestId(parityTestId('react', cardSpecimen.id));
     expect(react).toHaveTextContent(cardSpecimen.title);
     expect(react).toHaveTextContent(cardSpecimen.subtitle);
@@ -92,8 +96,8 @@ describe('parity page', () => {
     }
   });
 
-  it('switches both specimens between LTR and RTL', () => {
-    renderParity();
+  it('switches both specimens between LTR and RTL', async () => {
+    await renderParity();
     const containers = [screen.getByTestId('parity-react'), screen.getByTestId('parity-lit')];
     for (const c of containers) expect(c).toHaveAttribute('dir', 'ltr');
     expect(screen.getByTestId('dir-option-ltr')).toHaveAttribute('aria-pressed', 'true');

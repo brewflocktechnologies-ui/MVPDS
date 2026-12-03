@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { useLabSelection } from './selection';
 import { CatalogNotice, ModeSwitcher, TenantSwitcher, ThemeSwitcher } from './components/Switchers';
 import { DashboardPage } from './pages/Dashboard';
 import { SettingsPage } from './pages/Settings';
 import { TokenInspectorPage } from './pages/TokenInspector';
-import { ParityPage } from './pages/Parity';
 import './styles/shell.css';
+
+// The Parity page brings the Lit components (see Parity.tsx): its own chunk, loaded when the route is opened.
+const ParityPage = lazy(() => import('./pages/Parity').then((m) => ({ default: m.ParityPage })));
 
 const navItems = [
   {
@@ -94,7 +96,14 @@ export function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/tokens" element={<TokenInspectorPage />} />
-          <Route path="/parity" element={<ParityPage />} />
+          <Route
+            path="/parity"
+            element={
+              <Suspense fallback={null}>
+                <ParityPage />
+              </Suspense>
+            }
+          />
           <Route path="*" element={<DashboardPage />} />
         </Routes>
       </main>

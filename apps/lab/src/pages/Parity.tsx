@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Button, Card, Input } from '@ds/react';
+// Registers the @ds/lit tags. Only this page uses them, and App.tsx loads it lazily, so other pages never download Lit.
+import '@ds/lit/define';
 import {
   buttonSpecimens,
   cardSpecimen,
@@ -15,7 +17,7 @@ import {
 /**
  * AT-13 runtime parity: the contract specimen rendered by `@ds/react` and by
  * `@ds/lit` side by side, under the lab's current design system and mode. The
- * Lit tags are registered once in main.tsx; React 19 sets their properties.
+ * Lit tags are registered by the import above; React 19 sets their properties.
  */
 export function ParityPage() {
   const [dir, setDir] = useState<Direction>('ltr');
