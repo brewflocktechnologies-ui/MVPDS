@@ -1,0 +1,3 @@
+# Host pages of the embed fixture (5174).
+User-agent: *
+Allow: /

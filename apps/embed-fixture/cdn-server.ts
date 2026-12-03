@@ -6,6 +6,8 @@
  *   /fonts/   design-system web fonts (`generated/fonts`)
  *   /api/embed/token, /api/embed/session, /.well-known/embed-jwks.json
  *             the embed auth API (`@ds/embed-auth`)
+ *   /robots.txt  disallows everything: this origin serves no pages, only the
+ *             embed runtime, tokens, fonts and the API
  * with the production cache policy:
  *   /ds/<id>/<version>/*, /fonts/*   immutable (1 year; content-addressed or versioned)
  *   /ds/<id>/current.json  60 s, stale-while-revalidate (the pointer moves on publish / rollback)
@@ -37,6 +39,11 @@ import { EMBED_API_PATHS, type EmbedAuthApi } from '@ds/embed-auth';
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 const POINTER = 'public, max-age=60, stale-while-revalidate=300';
+
+const robots = async () =>
+  new Response('User-agent: *\nDisallow: /\n', {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+  });
 
 function cachePolicy(path: string): string {
   if (/^\/ds\/[^/]+\/current\.json$/.test(path)) return POINTER;
@@ -111,6 +118,7 @@ export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions
     [EMBED_API_PATHS.token]: (req) => api.token(toRequest(req, origin)),
     [EMBED_API_PATHS.session]: (req) => api.session(toRequest(req, origin)),
     [EMBED_API_PATHS.jwks]: (req) => api.jwks(toRequest(req, origin)),
+    '/robots.txt': robots,
   };
 
   return createServer(async (req, res) => {
