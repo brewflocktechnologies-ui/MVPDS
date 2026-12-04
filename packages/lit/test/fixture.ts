@@ -57,6 +57,8 @@ export const altSystem: DesignSystem = (() => {
       'color.stroke.1': '#A5B4FC',
       'color.surface.raised': '#F5F3FF',
       'color.brand.background-gradient-end': '#7C3AED',
+      'color.brand.background-gradient-mid': '#9A3412',
+      'color.brand.ring': '#6D28D9',
       'color.message.own.background': '#7C2D12',
       'color.message.other.background': '#ECFEFF',
       'color.status.info.background': '#EFF6FF',
@@ -76,13 +78,22 @@ export const altSystem: DesignSystem = (() => {
       'color.stroke.1': '#4338CA',
       'color.surface.raised': '#1E1B4B',
       'color.brand.background-gradient-end': '#C4B5FD',
+      'color.brand.background-gradient-mid': '#FDBA74',
+      'color.brand.ring': '#DDD6FE',
       'color.message.own.background': '#FDBA74',
       'color.message.other.background': '#083344',
       'color.status.info.background': '#172554',
       'color.status.info.foreground': '#BFDBFE',
     },
   };
-  const tweak = (mode: ColorMode) => ({ ...base.tokens[mode], ...overrides[mode], 'radius.control': '2px', 'radius.medium': '2px' });
+  const tweak = (mode: ColorMode) => ({
+    ...base.tokens[mode],
+    ...overrides[mode],
+    'radius.control': '2px',
+    'radius.medium': '2px',
+    'gradient.brand.angle': '135',
+    'motion.scale.hover': '1.1',
+  });
   return {
     ...base,
     manifest: { ...base.manifest, id: 'alt', label: 'Alt' },

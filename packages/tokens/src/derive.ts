@@ -22,6 +22,14 @@ const constant = (value: string): DeriveRule => ({ kind: 'constant', value });
 const sourceOf = (rule: DeriveRule): CanonicalTokenName | undefined => (rule.kind === 'alias' ? rule.from : undefined);
 
 export const deriveRules: Partial<Record<CanonicalTokenName, DeriveRule>> = {
+  // Added in 1.3.0: today's fixed component values, so nothing changes until a tenant authors them.
+  'color.brand.background-gradient-mid': alias('color.brand.background'),
+  'gradient.brand.angle': constant('180'),
+  'color.brand.ring': alias('color.brand.stroke'),
+  'motion.duration.attention': constant('1500ms'),
+  'motion.duration.loop': constant('1200ms'),
+  'motion.scale.hover': constant('1.05'),
+  'motion.scale.pulse': constant('1.15'),
   // Added in 1.2.0
   'color.brand.background-gradient-end': alias('color.brand.background'),
   'color.overlay.scrim': constant('#000000'),

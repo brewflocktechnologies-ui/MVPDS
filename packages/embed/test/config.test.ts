@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertTokensShape, cdnBase, panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
+import { assertTokensShape, cdnBase, HINT_MAX_LENGTH, panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
 
 const list = (...origins: string[]) => Object.assign([...origins], { contains: (o: string) => origins.includes(o), item: (i: number) => origins[i] ?? null }) as unknown as DOMStringList;
 
@@ -15,8 +15,52 @@ describe('loader config (data-* attributes)', () => {
     [{ system: 'Acme' }],
     [{ system: 'acme', mode: 'sepia' }],
     [{ system: 'acme', dir: 'auto' }],
+    [{ system: 'acme', hint: 'Hi', hintTone: 'pink' }],
+    [{ system: 'acme', hint: 'Hi', hintTrigger: 'click' }],
+    [{ system: 'acme', hint: 'Hi', hintPlacement: 'left' }],
+    [{ system: 'acme', hint: 'Hi', hintOutline: 'yes' }],
+    [{ system: 'acme', hint: 'x'.repeat(HINT_MAX_LENGTH + 1) }],
   ])('rejects %j', (dataset) => {
     expect(() => readEmbedConfig(dataset as DOMStringMap)).toThrow();
+  });
+
+  it('reads the launcher hint from data-hint and data-hint-*, with the launcher defaults', () => {
+    expect(readEmbedConfig({ system: 'acme' }).hint).toBeUndefined();
+    expect(readEmbedConfig({ system: 'acme', hint: '   ' }).hint).toBeUndefined();
+    expect(readEmbedConfig({ system: 'acme', hint: ' Chat with us ' }).hint).toEqual({
+      text: 'Chat with us',
+      trigger: 'hover',
+      placement: 'start',
+      arrow: true,
+      tone: 'inverse',
+      shape: 'rounded',
+      size: 'sm',
+      outline: false,
+      elevation: 'medium',
+    });
+    const dataset = {
+      system: 'acme',
+      hint: 'Hi! Questions?',
+      hintTrigger: 'always',
+      hintPlacement: 'top',
+      hintArrow: 'false',
+      hintTone: 'surface',
+      hintShape: 'bubble',
+      hintSize: 'md',
+      hintOutline: '',
+      hintElevation: 'high',
+    };
+    expect(readEmbedConfig(dataset).hint).toEqual({
+      text: 'Hi! Questions?',
+      trigger: 'always',
+      placement: 'top',
+      arrow: false,
+      tone: 'surface',
+      shape: 'bubble',
+      size: 'md',
+      outline: true,
+      elevation: 'high',
+    });
   });
 });
 

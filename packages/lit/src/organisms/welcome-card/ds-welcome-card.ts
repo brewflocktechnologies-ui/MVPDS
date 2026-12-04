@@ -2,6 +2,7 @@ import { css, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
 import { DsElement, emit, slotHasContent } from '../../base/ds-element.ts';
+import { brandGradient } from '../../base/brand-gradient.ts';
 import { closeIcon } from '../../base/icons.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
 import { DsButton } from '../../atoms/button/ds-button.ts';
@@ -62,11 +63,8 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         flex-direction: column;
         padding-block-start: var(--ds-spacing-xl);
         padding-inline: var(--ds-spacing-xxl);
-        background-image: linear-gradient(
-          to bottom,
-          var(--ds-color-brand-background),
-          var(--ds-color-brand-background-gradient-end)
-        );
+        /* Always top to bottom: the bands above and below are solid, so any other angle would show seams. */
+        background-image: ${brandGradient(css`to bottom`)};
       }
       .bottom {
         padding-block-end: var(--ds-spacing-xxl);

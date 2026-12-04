@@ -27,26 +27,26 @@ Baseline unit test counts (`pnpm test --force`):
 
 | Package | Tests | Covers |
 |---|---|---|
-| `@ds/tokens` | 45 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`, `removeSystem`), tenant over Default, WCAG for Default × mode |
+| `@ds/tokens` | 46 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`, `removeSystem`), tenant over Default, WCAG for Default × mode |
 | `@ds/platform-client` | 107 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
 | `@ds/token-compiler` | 159 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry) |
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
-| `@ds/lit` | 117 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
-| `@ds/embed` | 90 | protocol, config, origin, session, server helpers; then **size-limit** |
+| `@ds/lit` | 133 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
+| `@ds/embed` | 96 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
-| `@ds/conformance` | 60 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules |
+| `@ds/conformance` | 67 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules, the component contract (incl. the Lit-only chat launcher API), `var()` fallbacks equal to derive rules |
 | `dashboard` | 238 | Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
-| **Total** | **957** | |
+| **Total** | **1078** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
 | Bundle | Budget | Baseline |
 |---|---|---|
-| `loader.js` | ≤ 15 kB | 1.27 kB |
-| Launcher chunk (incl. Lit) | ≤ 35 kB | 20.24 kB |
-| Panel | informational | 54.45 kB |
+| `loader.js` | ≤ 15 kB | 1.66 kB |
+| Launcher chunk (incl. Lit) | ≤ 35 kB | 25.59 kB |
+| Panel | informational | 58.13 kB |
 
 ## Phase 2: Packaging (independent of each other; may run in parallel after Phase 1)
 

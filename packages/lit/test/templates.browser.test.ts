@@ -32,6 +32,22 @@ describe('ds-chat-widget-layout', () => {
     expect(launcher.left - box.left).toBeCloseTo(parseFloat(systemTokens('default', 'light')['spacing.l']), 0);
   });
 
+  it('corner="top-end" puts the trigger at the top and the panel below it', async () => {
+    const container = await mount<HTMLDivElement>(stage(widget('corner="top-end"')));
+    const box = container.getBoundingClientRect();
+    const launcher = container.querySelector('ds-chat-launcher')!.getBoundingClientRect();
+    const inset = parseFloat(systemTokens('default', 'light')['spacing.l']);
+    expect(launcher.top - box.top).toBeCloseTo(inset, 0);
+    expect(box.right - launcher.right).toBeCloseTo(inset, 0);
+    const panel = container.querySelector<DsChatPanel>('ds-chat-panel')!;
+    panel.open = true;
+    await settle(panel);
+    expect(panel.getBoundingClientRect().top).toBeGreaterThanOrEqual(launcher.bottom);
+    const start = await mount<HTMLDivElement>(stage(widget('corner="top-start"')));
+    const startLauncher = start.querySelector('ds-chat-launcher')!.getBoundingClientRect();
+    expect(startLauncher.left - start.getBoundingClientRect().left).toBeCloseTo(inset, 0);
+  });
+
   it('stacks an open panel above the trigger; closed ones neither move the trigger nor take clicks', async () => {
     const container = await mount<HTMLDivElement>(stage(widget()));
     const layout = container.querySelector<DsChatWidgetLayout>('ds-chat-widget-layout')!;

@@ -14,6 +14,8 @@
  *   panel; Escape (in the page or the panel) closes it and focus returns to
  *   the launcher.
  * - No inline styles: the panel's size is a `data-size` class styled here.
+ * - The launcher's hint (`data-hint`, `data-hint-*`) shows until the visitor's
+ *   first message, which the panel reports.
  */
 import { css, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
@@ -98,6 +100,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   @state() private accessor panelSrc: string | undefined = undefined;
   @state() private accessor panelReady = false;
   @state() private accessor panelSize: PanelSize = 'regular';
+  /** The visitor has sent a message: the hint is retired. */
+  @state() private accessor hintRetired = false;
 
   @query('iframe') private accessor frame!: HTMLIFrameElement | null;
   @query('.dock > .launcher') private accessor launcher!: DsChatLauncher | null;
@@ -138,7 +142,6 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   }
 
   protected override render(): TemplateResult {
-    const launcher = this.scopedTag('ds-chat-launcher');
     return html`<div class=${EMBED_ROOT_CLASS} dir=${this.options.dir ?? nothing}>
       <div class="dock">
         ${this.panelSrc
@@ -150,9 +153,29 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
               ?hidden=${!(this.open && this.panelReady)}
             ></iframe>`
           : nothing}
-        <${launcher} class="launcher" .label=${LABEL} .open=${this.open} @ds-open-change=${this.#onOpenChange}></${launcher}>
+        ${this.#renderLauncher()}
       </div>
     </div>`;
+  }
+
+  #renderLauncher(): TemplateResult {
+    const launcher = this.scopedTag('ds-chat-launcher');
+    const hint = this.hintRetired ? undefined : this.options.hint;
+    return html`<${launcher}
+      class="launcher"
+      .label=${LABEL}
+      .open=${this.open}
+      .hint=${hint?.text ?? ''}
+      .hintTrigger=${hint?.trigger ?? 'hover'}
+      .hintPlacement=${hint?.placement ?? 'start'}
+      .hintArrow=${hint?.arrow ?? true}
+      .hintTone=${hint?.tone ?? 'inverse'}
+      .hintShape=${hint?.shape ?? 'rounded'}
+      .hintSize=${hint?.size ?? 'sm'}
+      .hintOutline=${hint?.outline ?? false}
+      .hintElevation=${hint?.elevation ?? 'medium'}
+      @ds-open-change=${this.#onOpenChange}
+    ></${launcher}>`;
   }
 
   /** Later mode changes go over the protocol: changing `src` would reload the conversation. */
@@ -223,6 +246,9 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
         break;
       case 'close':
         this.#close();
+        break;
+      case 'visitor-message':
+        this.hintRetired = true;
         break;
       case 'token-request':
       case 'auth-refresh':

@@ -3,16 +3,28 @@ import { html, LitElement, nothing, type PropertyValues, type TemplateResult } f
 import { repeat } from 'lit/directives/repeat.js';
 import type {
   AttentionMotion,
+  BadgeTone,
   ChatFormSchema,
   ComposerSendIcon,
   CropDetail,
   DsChatComposer,
   GreetInputLayout,
   GreetMediaAlign,
+  IconName,
+  LauncherBadgePlacement,
+  LauncherOpenIcon,
+  LauncherHintTrigger,
+  LauncherRing,
+  LauncherShape,
+  LauncherSize,
   MessageDelivery,
   MessageSender,
   Presence,
+  TooltipElevation,
   TooltipPlacement,
+  TooltipShape,
+  TooltipSize,
+  TooltipTone,
   WidgetCorner,
 } from '../../index.ts';
 
@@ -39,10 +51,30 @@ interface WidgetConfig {
   corner: WidgetCorner;
   trigger: Trigger;
   brand: string;
+  launcherSize: LauncherSize;
+  launcherShape: LauncherShape;
+  launcherRing: LauncherRing;
+  launcherIcon: IconName | '';
+  /** Story only: an uploaded image for the launcher's icon slot (blob URLs from the file control). */
+  launcherImage?: string[];
+  launcherIconFill: boolean;
+  launcherOpenIcon: LauncherOpenIcon;
+  launcherHoverDots: boolean;
+  launcherHideOnOpen: boolean;
   launcherHint: string;
   hintPlacement: TooltipPlacement;
+  hintArrow: boolean;
+  hintTrigger: LauncherHintTrigger;
+  hintTone: TooltipTone;
+  hintShape: TooltipShape;
+  hintSize: TooltipSize;
+  hintOutline: boolean;
+  hintElevation: TooltipElevation;
   attention: AttentionMotion;
   unread: number;
+  badgePlacement: LauncherBadgePlacement;
+  badgeTone: BadgeTone;
+  badgePulse: boolean;
   chatbarText: string;
   chatcardText: string;
   chatcardCta: string;
@@ -91,10 +123,29 @@ const defaults: WidgetConfig = {
   corner: 'end',
   trigger: 'launcher',
   brand: 'Acme',
+  launcherSize: 'md',
+  launcherShape: 'circle',
+  launcherRing: 'none',
+  launcherIcon: '',
+  launcherImage: [],
+  launcherIconFill: false,
+  launcherOpenIcon: 'close',
+  launcherHoverDots: false,
+  launcherHideOnOpen: false,
   launcherHint: 'Chat with us',
   hintPlacement: 'start',
+  hintArrow: true,
+  hintTrigger: 'hover',
+  hintTone: 'inverse',
+  hintShape: 'rounded',
+  hintSize: 'sm',
+  hintOutline: false,
+  hintElevation: 'medium',
   attention: 'none',
   unread: 0,
+  badgePlacement: 'top-end',
+  badgeTone: 'danger',
+  badgePulse: false,
   chatbarText: 'Questions? Chat with us',
   chatcardText: 'We typically reply in a few minutes.',
   chatcardCta: 'Chat now',
@@ -380,6 +431,8 @@ class StoryChatWidget extends LitElement {
   #renderTrigger(): TemplateResult {
     const c = this.config;
     const onChange = (e: CustomEvent<{ open: boolean }>) => this.#toggle(e.detail.open);
+    // The hint retires after the visitor's first message, as the chat platform's bubble tooltip did.
+    const hint = this.messages.some((m) => m.sender === 'own') ? '' : c.launcherHint;
     if (c.trigger === 'chatbar') {
       return html`<ds-chatbar slot="trigger" ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}>${c.chatbarText}</ds-chatbar>`;
     }
@@ -387,8 +440,14 @@ class StoryChatWidget extends LitElement {
       return html`<ds-chatbar slot="trigger" layout="card" cta-label=${c.chatcardCta} ?open=${this.open} unread=${this.unread}
         @ds-open-change=${onChange}>${c.chatbarText}<span slot="text">${c.chatcardText}</span></ds-chatbar>`;
     }
-    return html`<ds-chat-launcher slot="trigger" label=${`Chat with ${c.brand}`} hint=${c.launcherHint} hint-placement=${c.hintPlacement}
-      attention=${c.attention} ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}></ds-chat-launcher>`;
+    return html`<ds-chat-launcher slot="trigger" label=${`Chat with ${c.brand}`} size=${c.launcherSize} shape=${c.launcherShape}
+      ring=${c.launcherRing} icon=${c.launcherIcon} open-icon=${c.launcherOpenIcon} ?hover-dots=${c.launcherHoverDots}
+      ?hide-on-open=${c.launcherHideOnOpen} hint=${hint} hint-placement=${c.hintPlacement} hint-trigger=${c.hintTrigger} .hintArrow=${c.hintArrow}
+      hint-tone=${c.hintTone} hint-shape=${c.hintShape} hint-size=${c.hintSize} ?hint-outline=${c.hintOutline} hint-elevation=${c.hintElevation}
+      attention=${c.attention} badge-placement=${c.badgePlacement} badge-tone=${c.badgeTone} ?badge-pulse=${c.badgePulse}
+      ?icon-fill=${c.launcherIconFill} ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}
+      >${c.launcherImage?.[0] ? html`<img slot="icon" alt="" src=${c.launcherImage[0]} />` : nothing}</ds-chat-launcher
+    >`;
   }
 
   #renderBody(): TemplateResult {
@@ -545,14 +604,53 @@ const onConsent = { arg: 'consent' };
 const onEndChat = { arg: 'endChat' };
 
 const argTypes: Partial<ArgTypes<WidgetConfig>> = {
-  corner: { name: 'Corner', control: 'inline-radio', options: ['end', 'start'], description: 'Bottom inline end or start (logical: follows the text direction).', table: { category: LAYOUT } },
+  corner: { name: 'Corner', control: 'inline-radio', options: ['end', 'start', 'top-end', 'top-start'], description: 'Bottom or top, inline end or start (logical: follows the text direction). At the top, the panel opens below the trigger.', table: { category: LAYOUT } },
   trigger: { name: 'Trigger', control: 'inline-radio', options: ['launcher', 'chatbar', 'chatcard'], table: { category: LAYOUT } },
   brand: { name: 'Brand name', control: 'text', description: 'Names the launcher, the panel and the header.', table: { category: LAYOUT } },
 
+  launcherSize: { name: 'Size', control: 'inline-radio', options: ['sm', 'md', 'lg'], if: onLauncher, table: { category: LAUNCHER } },
+  launcherShape: { name: 'Shape', control: 'inline-radio', options: ['circle', 'rounded', 'square'], if: onLauncher, table: { category: LAUNCHER } },
+  launcherRing: { name: 'Outline ring', control: 'inline-radio', options: ['none', 'always', 'hover'], description: 'A ring in color.brand.ring, always or only on hover.', if: onLauncher, table: { category: LAUNCHER } },
+  launcherIcon: {
+    name: 'Icon',
+    control: { type: 'select', labels: { '': 'Built-in chat bubble' } },
+    options: ['', 'message-circle', 'message-square', 'chat-lines', 'help-circle', 'sparkles', 'heart', 'phone'],
+    description: 'Registry icon while closed. For your own image or SVG, use Upload image.',
+    if: onLauncher,
+    table: { category: LAUNCHER },
+  },
+  launcherImage: {
+    name: 'Upload image',
+    control: { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.gif,.svg' },
+    description: 'Your own logo, photo or SVG in the icon slot of the launcher. Clear it to go back to the icon.',
+    if: onLauncher,
+    table: { category: LAUNCHER },
+  },
+  launcherIconFill: { name: 'Image fills the launcher', control: 'boolean', description: 'The uploaded image covers the whole button, clipped to its shape.', if: onLauncher, table: { category: LAUNCHER } },
+  launcherOpenIcon: { name: 'Icon while open', control: 'inline-radio', options: ['close', 'chevron-down'], if: onLauncher, table: { category: LAUNCHER } },
+  launcherHoverDots: { name: 'Dots on hover', control: 'boolean', description: 'Three moving dots replace the icon while the pointer is over the launcher.', if: onLauncher, table: { category: LAUNCHER } },
+  launcherHideOnOpen: { name: 'Hide while open', control: 'boolean', description: 'The close button of the panel closes the chat.', if: onLauncher, table: { category: LAUNCHER } },
   launcherHint: { name: 'Hint tooltip', control: 'text', description: 'Empty: no tooltip.', if: onLauncher, table: { category: LAUNCHER } },
   hintPlacement: { name: 'Hint placement', control: 'inline-radio', options: ['start', 'top', 'end', 'bottom'], if: onLauncher, table: { category: LAUNCHER } },
+  hintArrow: { name: 'Hint arrow', control: 'boolean', if: onLauncher, table: { category: LAUNCHER } },
+  hintTrigger: {
+    name: 'Hint shows',
+    control: 'inline-radio',
+    options: ['hover', 'always'],
+    description: 'On hover and focus, or the whole time the chat is closed (until the first message).',
+    if: onLauncher,
+    table: { category: LAUNCHER },
+  },
+  hintTone: { name: 'Hint colours', control: 'inline-radio', options: ['inverse', 'surface', 'brand'], if: onLauncher, table: { category: LAUNCHER } },
+  hintShape: { name: 'Hint shape', control: 'inline-radio', options: ['rounded', 'bubble', 'pill'], description: 'bubble: a speech bubble, its small corner toward the launcher.', if: onLauncher, table: { category: LAUNCHER } },
+  hintSize: { name: 'Hint size', control: 'inline-radio', options: ['sm', 'md'], if: onLauncher, table: { category: LAUNCHER } },
+  hintOutline: { name: 'Hint outline', control: 'boolean', if: onLauncher, table: { category: LAUNCHER } },
+  hintElevation: { name: 'Hint shadow', control: 'inline-radio', options: ['none', 'low', 'medium', 'high'], if: onLauncher, table: { category: LAUNCHER } },
   attention: { name: 'Attention motion', control: 'select', options: motions, description: 'Plays a few times while closed, then rests; never under reduced motion.', if: onLauncher, table: { category: LAUNCHER } },
   unread: { name: 'Unread count', control: { type: 'number', min: 0, max: 120 }, description: 'Badge while closed (the launcher and the bar).', table: { category: LAUNCHER } },
+  badgePlacement: { name: 'Badge corner', control: 'inline-radio', options: ['top-end', 'top-start', 'bottom-end', 'bottom-start'], if: onLauncher, table: { category: LAUNCHER } },
+  badgeTone: { name: 'Badge tone', control: 'inline-radio', options: ['danger', 'brand', 'info', 'success'], if: onLauncher, table: { category: LAUNCHER } },
+  badgePulse: { name: 'Badge pulse', control: 'boolean', description: 'Pulses three times; never under reduced motion.', if: onLauncher, table: { category: LAUNCHER } },
 
   chatbarText: { name: 'Bar text / card heading', control: 'text', if: onBar, table: { category: BAR } },
   chatcardText: { name: 'Card text', control: 'text', if: onCard, table: { category: BAR } },
@@ -625,6 +723,8 @@ export const WithChatbar: Story = { args: { trigger: 'chatbar' } };
 export const WithChatcard: Story = { args: { trigger: 'chatcard' } };
 /** The bottom inline-start corner (bottom left in left-to-right text). */
 export const StartCorner: Story = { args: { corner: 'start' } };
+/** The top inline-end corner: the panel opens below a rounded launcher with a ring. */
+export const TopCorner: Story = { args: { corner: 'top-end', launcherShape: 'rounded', launcherRing: 'always', hintPlacement: 'bottom', greet: false } };
 /** Every feature on: calls, post-chat feedback, an attention motion and a delayed greeting. */
 export const AllFeatures: Story = {
   args: { attention: 'bounce', unread: 2, greetDelay: 2, greetMediaMotion: 'wiggle', voiceCall: true, videoCall: true, postchat: true, sendIcon: 'arrow-up' },

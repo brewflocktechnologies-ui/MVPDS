@@ -11,6 +11,7 @@ describe('protocol schema', () => {
     expect(parsePanelMessage(envelope({ type: 'resize', size: 'large' }))).toEqual({ type: 'resize', size: 'large' });
     expect(parsePanelMessage(envelope({ type: 'token-request' }))).toEqual({ type: 'token-request' });
     expect(parsePanelMessage(envelope({ type: 'auth-refresh' }))).toEqual({ type: 'auth-refresh' });
+    expect(parsePanelMessage(envelope({ type: 'visitor-message' }))).toEqual({ type: 'visitor-message' });
     expect(parseLoaderMessage(envelope({ type: 'auth-unavailable' }))).toEqual({ type: 'auth-unavailable' });
   });
 

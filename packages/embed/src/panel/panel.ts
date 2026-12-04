@@ -151,6 +151,8 @@ function start(params: PanelParams): void {
 
   const send = (text: string, image?: string) => {
     if (!signedIn() || (!text.trim() && !image)) return;
+    // The first one retires the launcher's hint on the host page.
+    if (!state.messages.some((m) => m.sender === 'own')) post(params, { type: 'visitor-message' });
     push({ sender: 'own', author: visitorName() ?? 'You', text, image });
     state.replies = [];
     update();

@@ -15,7 +15,7 @@
  * and every token added after 1.0.0 must have a derive rule (see derive.ts), so
  * design systems published against an older version keep compiling.
  */
-export const canonicalVersion = '1.2.0';
+export const canonicalVersion = '1.3.0';
 
 export type CanonicalDomain =
   | 'Brand'
@@ -63,6 +63,9 @@ export const canonicalTokens = [
   t('color.brand.foreground', 'Brand', 'color', 'colorBrandForeground1', 'Brand-coloured text and icons, links'),
   t('color.brand.stroke', 'Brand', 'color', 'colorBrandStroke1', 'Brand-coloured stroke, e.g. active input indicator'),
   t('color.brand.background-gradient-end', 'Brand', 'color', 'colorBrandBackground', 'End stop of brand gradients (launcher, welcome); equals the brand fill unless authored', '1.2.0'),
+  t('color.brand.background-gradient-mid', 'Brand', 'color', 'colorBrandBackground', 'Middle stop of brand gradients; equals the brand fill unless authored', '1.3.0'),
+  t('gradient.brand.angle', 'Brand', 'number', 'colorBrandBackground', 'Direction of brand gradients in degrees (180: top to bottom)', '1.3.0'),
+  t('color.brand.ring', 'Brand', 'color', 'colorBrandStroke1', 'Outline ring around brand controls (launcher); equals the brand stroke unless authored', '1.3.0'),
 
   // Foreground
   t('color.foreground.1', 'Foreground', 'color', 'colorNeutralForeground1', 'Primary text'),
@@ -176,6 +179,10 @@ export const canonicalTokens = [
   t('motion.duration.slow', 'Motion', 'duration', 'durationSlow', 'Panels and dialogs entering or leaving', '1.2.0'),
   t('motion.easing.standard', 'Motion', 'cubicBezier', 'curveEasyEase', 'Default easing curve', '1.2.0'),
   t('motion.easing.emphasized', 'Motion', 'cubicBezier', 'curveEasyEaseMax', 'Playful, overshooting easing for launchers and pop-ins', '1.2.0'),
+  t('motion.duration.attention', 'Motion', 'duration', 'durationUltraSlow', 'One cycle of an attention motion (played three times; components cap it so the whole stays under five seconds)', '1.3.0'),
+  t('motion.duration.loop', 'Motion', 'duration', 'durationUltraSlow', 'One cycle of a looping indicator (typing and hover dots)', '1.3.0'),
+  t('motion.scale.hover', 'Motion', 'number', 'curveEasyEaseMax', 'Scale of a floating control on hover (launcher)', '1.3.0'),
+  t('motion.scale.pulse', 'Motion', 'number', 'curveEasyEaseMax', 'Peak scale of a pulse (badge, attention)', '1.3.0'),
 ] as const satisfies readonly CanonicalTokenDef[];
 
 export type CanonicalTokenName = (typeof canonicalTokens)[number]['name'];

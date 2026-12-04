@@ -34,7 +34,8 @@ export type PanelMessage =
   | { type: 'close' } // user closed the panel (button or Escape)
   | { type: 'resize'; size: PanelSize } // the size class the panel wants
   | { type: 'token-request' } // needs a session token (the host may return one it has cached)
-  | { type: 'auth-refresh' }; // the last token was rejected or is about to expire: needs a new one
+  | { type: 'auth-refresh' } // the last token was rejected or is about to expire: needs a new one
+  | { type: 'visitor-message' }; // the visitor sent their first message (the launcher's hint retires)
 
 export type Envelope<M> = M & { protocol: typeof PROTOCOL; version: typeof PROTOCOL_VERSION };
 
@@ -59,6 +60,7 @@ const panelSchema: Schema<PanelMessage> = {
   resize: { size: isPanelSize },
   'token-request': {},
   'auth-refresh': {},
+  'visitor-message': {},
 };
 
 const ENVELOPE_KEYS = ['protocol', 'version', 'type'];

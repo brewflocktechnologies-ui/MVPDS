@@ -30,7 +30,7 @@ export class DsTypingIndicator extends DsElement {
         block-size: var(--ds-spacing-s);
         border-radius: var(--ds-radius-circular);
         background-color: var(--ds-color-foreground-3);
-        animation: pulse calc(var(--ds-motion-duration-slow) * 4) ease-in-out infinite;
+        animation: pulse var(--ds-motion-duration-loop, 1200ms) ease-in-out infinite;
       }
       .dot:nth-child(2) {
         animation-delay: var(--ds-motion-duration-normal);

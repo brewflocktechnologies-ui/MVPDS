@@ -2,7 +2,7 @@ import { css, html, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
 import { DsElement } from '../../base/ds-element.ts';
 
-export type WidgetCorner = 'end' | 'start';
+export type WidgetCorner = 'end' | 'start' | 'top-end' | 'top-start';
 export type WidgetPosition = 'fixed' | 'absolute';
 
 /**
@@ -12,6 +12,8 @@ export type WidgetPosition = 'fixed' | 'absolute';
  *
  * - `corner="end"` (default) is the bottom inline-end corner: bottom right in
  *   left-to-right text, bottom left in right-to-left text. `"start"` is the other.
+ *   `"top-end"` and `"top-start"` are the top corners: the trigger is at the top,
+ *   and the greeting and the panel open below it.
  * - `position="fixed"` (default) pins it to the viewport; `"absolute"` places it in
  *   the nearest positioned ancestor (previews, Storybook).
  *
@@ -48,9 +50,16 @@ export class DsChatWidgetLayout extends DsElement {
       :host([position='absolute']) {
         position: absolute;
       }
-      :host([corner='start']) {
+      :host([corner='start']),
+      :host([corner='top-start']) {
         inset-inline-end: auto;
         inset-inline-start: var(--ds-spacing-l);
+      }
+      :host([corner='top-end']),
+      :host([corner='top-start']) {
+        inset-block-end: auto;
+        inset-block-start: var(--ds-spacing-l);
+        justify-content: flex-start;
       }
       .stack {
         display: flex;
@@ -59,8 +68,13 @@ export class DsChatWidgetLayout extends DsElement {
         gap: var(--ds-spacing-m);
         min-block-size: 0;
       }
-      :host([corner='start']) .stack {
+      :host([corner='start']) .stack,
+      :host([corner='top-start']) .stack {
         align-items: flex-start;
+      }
+      :host([corner='top-end']) .stack,
+      :host([corner='top-start']) .stack {
+        flex-direction: column-reverse;
       }
       /* Panel and greeting share one cell above the trigger, aligned to its bottom: whichever is
          open shows there, and a hidden one (still rendered, so its transition plays) pushes nothing. */
@@ -71,8 +85,13 @@ export class DsChatWidgetLayout extends DsElement {
         align-items: end;
         min-block-size: 0;
       }
-      :host([corner='start']) .above {
+      :host([corner='start']) .above,
+      :host([corner='top-start']) .above {
         justify-items: start;
+      }
+      :host([corner='top-end']) .above,
+      :host([corner='top-start']) .above {
+        align-items: start;
       }
       ::slotted([slot='panel']),
       ::slotted([slot='greet']) {

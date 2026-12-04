@@ -86,6 +86,12 @@
   padding: var(--ds-spacing-xxxl);
 }
 
+/* A launcher where a page docks it, at the inline end, so a hint at its start has room. */
+.story-launcher-stage {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .story-tooltip-stage.story-row {
   gap: calc(var(--ds-spacing-xxxl) * 3);
 }

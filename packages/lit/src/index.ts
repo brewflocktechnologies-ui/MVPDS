@@ -23,12 +23,29 @@ export { attentionMotions, type AttentionMotion } from './base/attention.ts';
 export { DsBadge, type BadgeTone } from './atoms/badge/ds-badge.ts';
 export { DsStatusDot, type Presence } from './atoms/status-dot/ds-status-dot.ts';
 export { DsSpinner, type SpinnerSize } from './atoms/spinner/ds-spinner.ts';
-export { DsTooltip, type TooltipPlacement, type TooltipTrigger } from './atoms/tooltip/ds-tooltip.ts';
+export {
+  DsTooltip,
+  type TooltipElevation,
+  type TooltipPlacement,
+  type TooltipShape,
+  type TooltipSize,
+  type TooltipTone,
+  type TooltipTrigger,
+} from './atoms/tooltip/ds-tooltip.ts';
 export { DsMenuItem, type MenuSelectDetail } from './atoms/menu-item/ds-menu-item.ts';
 
 // Molecules
 export { DsAvatar, initialsOf, type AvatarSize } from './molecules/avatar/ds-avatar.ts';
-export { DsChatLauncher, type OpenChangeDetail } from './molecules/chat-launcher/ds-chat-launcher.ts';
+export {
+  DsChatLauncher,
+  type LauncherBadgePlacement,
+  type LauncherHintTrigger,
+  type LauncherOpenIcon,
+  type LauncherRing,
+  type LauncherShape,
+  type LauncherSize,
+  type OpenChangeDetail,
+} from './molecules/chat-launcher/ds-chat-launcher.ts';
 export { DsMessageBubble, type MessageDelivery, type MessageSender } from './molecules/message-bubble/ds-message-bubble.ts';
 export { DsChatComposer, type ComposerSendIcon, type SendDetail } from './molecules/chat-composer/ds-chat-composer.ts';
 export { DsQuickReplies, type QuickReplyDetail } from './molecules/quick-replies/ds-quick-replies.ts';

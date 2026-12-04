@@ -71,6 +71,9 @@ export const contrastPairs: readonly ContrastPair[] = [
   { fg: 'color.status.info.foreground', bg: 'color.surface.card', min: 4.5 },
   { fg: 'color.status.info.foreground', bg: 'color.status.info.background', min: 4.5 },
   { fg: 'color.status.presence', bg: 'color.surface.card', min: 3 },
+  // Added in canonical 1.3.0: the gradient's middle stop and the launcher ring (a UI stroke on the page).
+  { fg: 'color.foreground.on-brand', bg: 'color.brand.background-gradient-mid', min: 4.5 },
+  { fg: 'color.brand.ring', bg: 'color.surface.canvas', min: 3 },
 ];
 
 /**

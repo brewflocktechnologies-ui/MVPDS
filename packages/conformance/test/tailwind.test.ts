@@ -158,7 +158,7 @@ describe.each(libraryCases)('classes used with library "%s"', (_id, lib) => {
   });
 
   it('the compile check sees cva variants, cn arguments and className expressions', () => {
-    const button = classStrings(libraryFile(lib, lib.components.Button.source)).flatMap(classTokens);
+    const button = classStrings(libraryFile(lib, lib.components.Button!.source)).flatMap(classTokens);
     expect(button).toEqual(expect.arrayContaining(['bg-brand', 'min-h-control-small', 'disabled:bg-transparent', 'p-0']));
     expect(button).not.toContain('secondary'); // a defaultVariants value, not a class
   });

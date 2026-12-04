@@ -78,6 +78,20 @@ describe('canonical schema', () => {
     for (const t of later) expect(deriveRules, t.name).toHaveProperty([t.name]);
   });
 
+  it('1.3.0 adds gradient mid and angle, the brand ring and motion attention, loop and scale tokens, all derivable', () => {
+    const added = canonicalTokens.filter((t) => t.since === '1.3.0').map((t) => t.name);
+    expect(added).toEqual([
+      'color.brand.background-gradient-mid',
+      'gradient.brand.angle',
+      'color.brand.ring',
+      'motion.duration.attention',
+      'motion.duration.loop',
+      'motion.scale.hover',
+      'motion.scale.pulse',
+    ]);
+    for (const name of added) expect(deriveRules, name).toHaveProperty([name]);
+  });
+
   it('1.2.0 adds message, info, presence, scrim, gradient and motion tokens, all derivable', () => {
     const added = canonicalTokens.filter((t) => t.since === '1.2.0').map((t) => t.name);
     expect(added).toEqual(

@@ -2,6 +2,7 @@
 // ds-confirm-dialog, ds-chat-footer, ds-consent-banner, ds-greet-input, ds-welcome-hero.
 import { describe, expect, it, vi } from 'vitest';
 import { commands, page, userEvent } from '@vitest/browser/context';
+import { canonicalTokens, cssVarName } from '@ds/tokens/canonical';
 import '../src/define';
 import {
   initialsOf,
@@ -174,7 +175,61 @@ describe('ds-chat-launcher (unread and hint)', () => {
       const t = systemTokens(system, 'light');
       const image = getComputedStyle(control).backgroundImage;
       expect(image).toContain(rgb(t['color.brand.background']));
+      expect(image).toContain(rgb(t['color.brand.background-gradient-mid']));
       expect(image).toContain(rgb(t['color.brand.background-gradient-end']));
+      // gradient.brand.angle: 180 (Default) is the default direction, which the computed value leaves out.
+      if (t['gradient.brand.angle'] !== '180') expect(image).toContain(`${t['gradient.brand.angle']}deg`);
+    }
+  });
+
+  it('scales by motion.scale.hover on hover (tenant check), and caps the attention cycle under five seconds', async () => {
+    await commands.emulateMedia({ reducedMotion: 'no-preference' });
+    try {
+      for (const system of ['default', 'alt']) {
+        const host = await mount<DsChatLauncher>('<ds-chat-launcher></ds-chat-launcher>', { system });
+        const control = host.shadowRoot!.querySelector('.launcher')!.shadowRoot!.querySelector<HTMLElement>('[part="control"]')!;
+        control.style.transition = 'none';
+        await userEvent.hover(control);
+        const scale = Number(systemTokens(system, 'light')['motion.scale.hover']);
+        await expect.poll(() => new DOMMatrix(getComputedStyle(control).transform).a, { timeout: 1000 }).toBeCloseTo(scale, 5);
+        await userEvent.unhover(control);
+        host.parentElement!.remove();
+      }
+      // A design system that authors a long attention cycle still plays three times within five seconds.
+      const slow = await mount<DsChatLauncher>('<ds-chat-launcher attention="pulse"></ds-chat-launcher>');
+      slow.parentElement!.style.setProperty('--ds-motion-duration-attention', '4s');
+      const motion = slow.shadowRoot!.querySelector<HTMLElement>('[data-attention]')!;
+      const cycle = Number.parseFloat(getComputedStyle(motion).animationDuration);
+      expect(cycle * Number(getComputedStyle(motion).animationIterationCount)).toBeLessThanOrEqual(5);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: 'reduce' });
+    }
+  });
+});
+
+describe('ds-chat-launcher (a version published before canonical 1.3.0)', () => {
+  it('renders the 1.3.0 tokens from their derive rules when the system lacks them', async () => {
+    await commands.emulateMedia({ reducedMotion: 'no-preference' });
+    try {
+      const host = await mount<DsChatLauncher>('<ds-chat-launcher ring attention="pulse"></ds-chat-launcher>', { system: 'alt' });
+      const container = host.parentElement!;
+      for (const def of canonicalTokens.filter((d) => d.since === '1.3.0')) container.style.removeProperty(cssVarName(def.name));
+      expect(getComputedStyle(container).getPropertyValue('--ds-gradient-brand-angle')).toBe('');
+      const t = systemTokens('alt', 'light');
+      const control = host.shadowRoot!.querySelector('.launcher')!.shadowRoot!.querySelector<HTMLElement>('[part="control"]')!;
+      // The gradient stays valid: brand → brand (the mid stop's alias) → the authored end, top to bottom.
+      const stops = getComputedStyle(control).backgroundImage.match(/rgba?\([^)]*\)/g);
+      expect(stops).toEqual([rgb(t['color.brand.background']), rgb(t['color.brand.background']), rgb(t['color.brand.background-gradient-end'])]);
+      const launcher = host.shadowRoot!.querySelector<HTMLElement>('.launcher')!;
+      expect(getComputedStyle(launcher).boxShadow).toContain(rgb(t['color.brand.stroke']));
+      const motion = host.shadowRoot!.querySelector<HTMLElement>('[data-attention]')!;
+      expect(getComputedStyle(motion).animationDuration).toBe('1.5s');
+      control.style.transition = 'none';
+      await userEvent.hover(control);
+      await expect.poll(() => new DOMMatrix(getComputedStyle(control).transform).a, { timeout: 1000 }).toBeCloseTo(1.05, 5);
+      await userEvent.unhover(control);
+    } finally {
+      await commands.emulateMedia({ reducedMotion: 'reduce' });
     }
   });
 });
@@ -192,6 +247,171 @@ describe('ds-chat-launcher (attention and hint placement)', () => {
     await settle(launcher.parentElement!);
     expect(getComputedStyle(motion).animationName).toBe('none');
     await commands.emulateMedia({ reducedMotion: 'reduce' });
+  });
+
+  it('shows the hint on hover only by default, and the whole time it is closed with hint-trigger="always"', async () => {
+    const tooltipOf = (host: DsChatLauncher) => host.shadowRoot!.querySelector<HTMLElement>('[placement]')!;
+    const hover = await mount<DsChatLauncher>('<ds-chat-launcher hint="Chat with us"></ds-chat-launcher>');
+    expect(tooltipOf(hover).hasAttribute('open')).toBe(false);
+    hover.parentElement!.remove();
+
+    const always = await mount<DsChatLauncher>('<ds-chat-launcher hint="Chat with us" hint-trigger="always"></ds-chat-launcher>');
+    const tooltip = tooltipOf(always);
+    expect(tooltip.hasAttribute('open')).toBe(true);
+    await expect.element(page.getByRole('tooltip', { name: 'Chat with us' })).toBeVisible();
+    // Moving the pointer away or pressing Escape does not dismiss a greeting.
+    await userEvent.hover(always);
+    await userEvent.unhover(always);
+    await userEvent.keyboard('{Escape}');
+    expect(tooltip.hasAttribute('open')).toBe(true);
+    // Gone while open, back once closed; clearing `hint` retires it.
+    always.open = true;
+    await settle(always.parentElement!);
+    expect(tooltip.hasAttribute('open')).toBe(false);
+    always.open = false;
+    await settle(always.parentElement!);
+    expect(tooltip.hasAttribute('open')).toBe(true);
+    always.hint = '';
+    await settle(always.parentElement!);
+    expect(always.shadowRoot!.querySelector('[placement]')).toBeNull();
+  });
+
+  it('passes its hint look (tone, shape, size, outline, elevation) to the tooltip, with the old defaults kept', async () => {
+    const plain = await mount<DsChatLauncher>('<ds-chat-launcher hint="Hi"></ds-chat-launcher>');
+    const attrs = (host: DsChatLauncher) => {
+      const t = host.shadowRoot!.querySelector('[placement]')!;
+      return ['tone', 'shape', 'size', 'elevation', 'outline'].map((name) => t.getAttribute(name));
+    };
+    expect(attrs(plain)).toEqual(['inverse', 'rounded', 'sm', 'medium', null]);
+    const styled = await mount<DsChatLauncher>(
+      '<ds-chat-launcher hint="Hi" hint-tone="surface" hint-shape="bubble" hint-size="md" hint-outline hint-elevation="low"></ds-chat-launcher>',
+    );
+    expect(attrs(styled)).toEqual(['surface', 'bubble', 'md', 'low', '']);
+  });
+});
+
+describe('ds-chat-launcher (look, glyph, badge)', () => {
+  const control = (host: DsChatLauncher) => host.shadowRoot!.querySelector('.launcher')!.shadowRoot!.querySelector<HTMLElement>('[part="control"]')!;
+
+  it('takes its size and shape from tokens, and a ring in the brand stroke colour (tenant check)', async () => {
+    const small = await mount<DsChatLauncher>('<ds-chat-launcher size="sm"></ds-chat-launcher>');
+    expect(small.getBoundingClientRect().width).toBe(parseFloat(tokens['size.control-height']) * 1.25);
+    const large = await mount<DsChatLauncher>('<ds-chat-launcher size="lg" shape="square"></ds-chat-launcher>');
+    expect(large.getBoundingClientRect().width).toBe(parseFloat(tokens['size.control-height']) * 1.75);
+    expect(getComputedStyle(control(large)).borderRadius).toBe(tokens['radius.medium']);
+    const rounded = await mount<DsChatLauncher>('<ds-chat-launcher shape="rounded"></ds-chat-launcher>');
+    expect(getComputedStyle(control(rounded)).borderRadius).toBe(tokens['radius.xlarge']);
+    for (const system of ['default', 'alt']) {
+      const host = await mount<DsChatLauncher>('<ds-chat-launcher ring></ds-chat-launcher>', { system });
+      expect(host.ring).toBe('always');
+      const shadow = getComputedStyle(host.shadowRoot!.querySelector('.launcher')!).boxShadow;
+      expect(shadow).toContain(rgb(systemTokens(system, 'light')['color.brand.ring']));
+    }
+  });
+
+  it('ring="hover" shows the ring only on hover, and the focus ring is drawn outside the ring', async () => {
+    const launcher = await mount<DsChatLauncher>('<ds-chat-launcher ring="hover"></ds-chat-launcher>');
+    const ringColour = rgb(tokens['color.brand.ring']);
+    const shadow = () => getComputedStyle(launcher.shadowRoot!.querySelector('.launcher')!).boxShadow;
+    expect(shadow()).not.toContain(ringColour);
+    await userEvent.hover(launcher);
+    expect(shadow()).toContain(ringColour);
+    await userEvent.unhover(launcher);
+    launcher.ring = 'none';
+    await settle(launcher.parentElement!);
+    expect(launcher.hasAttribute('ring')).toBe(false);
+    launcher.parentElement!.remove();
+
+    const always = await mount<DsChatLauncher>('<ds-chat-launcher ring="always"></ds-chat-launcher>');
+    await userEvent.tab();
+    const control = always.shadowRoot!.querySelector('.launcher')!.shadowRoot!.querySelector<HTMLElement>('[part="control"]')!;
+    await expect.poll(deepActiveElement).toBe(control);
+    const offset = Number.parseFloat(getComputedStyle(control).outlineOffset);
+    // The ring reaches two thick strokes outside the button; the focus outline starts beyond it.
+    expect(offset).toBeGreaterThan(Number.parseFloat(tokens['stroke.width.thick']) * 2);
+  });
+
+  it('shows a registry icon or slotted content while closed, and the open icon while open', async () => {
+    const launcher = await mount<DsChatLauncher>('<ds-chat-launcher icon="help-circle" open-icon="chevron-down"></ds-chat-launcher>');
+    const iconName = () => launcher.shadowRoot!.querySelector('.launcher')!.querySelector('[name]:not(slot)')?.getAttribute('name');
+    expect(iconName()).toBe('help-circle');
+    launcher.open = true;
+    await settle(launcher.parentElement!);
+    expect(iconName()).toBe('chevron-down');
+
+    const slotted = await mount<DsChatLauncher>('<ds-chat-launcher><svg slot="icon" data-test="mine" viewBox="0 0 24 24"></svg></ds-chat-launcher>');
+    const slot = slotted.shadowRoot!.querySelector<HTMLSlotElement>('slot[name="icon"]')!;
+    expect(slot.assignedElements()[0]?.getAttribute('data-test')).toBe('mine');
+    expect(slotted.querySelector('svg')!.getBoundingClientRect().width).toBe(parseFloat(tokens['font.size.600']));
+  });
+
+  it('with icon-fill, a slotted image covers the whole button, clipped to its shape', async () => {
+    const launcher = await mount<DsChatLauncher>(
+      '<ds-chat-launcher icon-fill shape="rounded"><img slot="icon" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" /></ds-chat-launcher>',
+    );
+    const img = launcher.querySelector('img')!.getBoundingClientRect();
+    const box = launcher.getBoundingClientRect();
+    expect(img.width).toBe(parseFloat(tokens['size.control-height']) * 1.5);
+    expect(img.width).toBe(box.width);
+    expect(img.height).toBe(box.height);
+    const style = getComputedStyle(control(launcher));
+    expect(style.overflow).toBe('hidden');
+    expect(style.borderRadius).toBe(tokens['radius.xlarge']);
+  });
+
+  it('swaps the glyph for dots on hover while closed, and hides while open with hide-on-open', async () => {
+    const launcher = await mount<DsChatLauncher>('<ds-chat-launcher hover-dots hide-on-open></ds-chat-launcher>');
+    const dots = launcher.shadowRoot!.querySelector<HTMLElement>('.dots')!;
+    expect(getComputedStyle(dots).display).toBe('none');
+    await userEvent.hover(launcher);
+    expect(getComputedStyle(dots).display).not.toBe('none');
+    expect(dots.getAttribute('aria-hidden')).toBe('true');
+    expect(getComputedStyle(dots.firstElementChild!).animationName).toBe('none'); // reduced motion
+    launcher.open = true;
+    await settle(launcher.parentElement!);
+    expect(getComputedStyle(launcher).display).toBe('none');
+  });
+
+  it('caps the count at badge-max, shows a dot with badge-dot, and rings the badge in the card colour (tenant check)', async () => {
+    const launcher = await mount<DsChatLauncher>('<ds-chat-launcher unread="12" badge-max="9"></ds-chat-launcher>');
+    const badge = part(launcher, 'badge');
+    expect(badge.shadowRoot!.querySelector('[part="badge"]')!.textContent).toBe('9+');
+    await expect.element(page.getByText('12 unread')).toBeInTheDocument();
+    const dot = await mount<DsChatLauncher>('<ds-chat-launcher unread="3" badge-dot></ds-chat-launcher>');
+    expect(part(dot, 'badge').hasAttribute('dot')).toBe(true);
+    for (const system of ['default', 'alt']) {
+      const host = await mount<DsChatLauncher>('<ds-chat-launcher unread="2"></ds-chat-launcher>', { system });
+      const visible = part(host, 'badge').shadowRoot!.querySelector('[part="badge"]')!;
+      expect(getComputedStyle(visible).boxShadow).toContain(rgb(systemTokens(system, 'light')['color.surface.card']));
+    }
+  });
+
+  it('shows badge slot content instead of the count badge while closed, and still speaks the unread label', async () => {
+    const launcher = await mount<DsChatLauncher>('<ds-chat-launcher unread="2"><span slot="badge">New</span></ds-chat-launcher>');
+    await settle(launcher);
+    expect(launcher.shadowRoot!.querySelector('[part="badge"]')).toBeNull();
+    await expect.element(page.getByText('New')).toBeVisible();
+    await expect.element(page.getByText('2 unread')).toBeInTheDocument();
+    launcher.open = true;
+    await settle(launcher.parentElement!);
+    await expect.element(page.getByText('New')).not.toBeVisible();
+  });
+
+  it('places, tones and pulses the badge, and gives the hint an arrow', async () => {
+    const launcher = await mount<DsChatLauncher>(
+      '<ds-chat-launcher unread="2" badge-placement="bottom-start" badge-tone="brand" badge-pulse hint="Hi"></ds-chat-launcher>',
+    );
+    const badge = part(launcher, 'badge');
+    expect(badge.getAttribute('tone')).toBe('brand');
+    expect(badge.hasAttribute('pulse')).toBe(true);
+    const box = launcher.getBoundingClientRect();
+    const badgeBox = badge.getBoundingClientRect();
+    expect(badgeBox.bottom).toBeGreaterThan(box.bottom);
+    expect(badgeBox.left).toBeLessThan(box.left);
+    expect(launcher.shadowRoot!.querySelector('[placement]')!.hasAttribute('arrow')).toBe(true);
+    launcher.hintArrow = false;
+    await settle(launcher.parentElement!);
+    expect(launcher.shadowRoot!.querySelector('[placement]')!.hasAttribute('arrow')).toBe(false);
   });
 });
 

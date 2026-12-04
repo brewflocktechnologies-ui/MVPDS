@@ -7,8 +7,9 @@
  */
 import { posix } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { canonicalTokenNames, cssVarName } from '@ds/tokens/canonical';
-import { contractComponentNames } from '../src/contract';
+import { deriveRules } from '@ds/tokens';
+import { canonicalTokenNames, canonicalTokens, cssVarName } from '@ds/tokens/canonical';
+import { contractComponentNames, contractNamesFor } from '../src/contract';
 import { componentLibraries, type ComponentLibrary } from '../src/libraries';
 import {
   abs,
@@ -27,6 +28,30 @@ import {
 import { inlineStyleLengths, isLayoutDeclaration, physicalDeclarations } from './source';
 
 const libraryCases = componentLibraries.map((lib) => [lib.id, lib] as const);
+
+/** Every `var(--x, fallback)` in a source, with its fallback (nested parentheses included). */
+export function varFallbacks(source: string): Array<{ name: string; fallback: string }> {
+  const found: Array<{ name: string; fallback: string }> = [];
+  for (const m of source.matchAll(/var\(\s*(--[\w-]+)\s*,/g)) {
+    let depth = 1;
+    let end = m.index + m[0].length;
+    for (; end < source.length && depth > 0; end += 1) depth += source[end] === '(' ? 1 : source[end] === ')' ? -1 : 0;
+    found.push({ name: m[1]!, fallback: source.slice(m.index + m[0].length, end - 1).trim() });
+  }
+  return found;
+}
+
+/**
+ * The fallback a token may carry: its derive rule (an alias's token as `var()`, or a constant), so a
+ * version published before the token existed renders as if it had been recompiled. Tokens from
+ * 1.0.0 are in every published version and get none.
+ */
+export function fallbackFor(varName: string): string | undefined {
+  const def = canonicalTokens.find((t) => cssVarName(t.name) === varName);
+  const rule = def && def.since !== '1.0.0' ? deriveRules[def.name] : undefined;
+  if (!rule) return undefined;
+  return rule.kind === 'alias' ? `var(${cssVarName(rule.from)})` : rule.value;
+}
 
 // ---------------------------------------------------------------------------
 // 1-3. Exactly one implementation of each component per library, none elsewhere
@@ -58,18 +83,19 @@ function filesDefining(names: string[]): string[] {
 }
 
 describe('single implementation (acceptance 1-3)', () => {
-  it('the registry has libraries, and each registers every contract component', () => {
+  it('the registry has libraries, and each registers exactly the contract components it implements', () => {
     expect(componentLibraries.length).toBeGreaterThan(0);
     for (const lib of componentLibraries) {
-      expect(Object.keys(lib.components).sort()).toEqual([...contractComponentNames].sort());
+      expect(Object.keys(lib.components).sort(), lib.id).toEqual(contractNamesFor(lib.id).sort());
     }
   });
 
   it.each(contractComponentNames)(
     'exactly one %s per registered library, and none elsewhere in packages/*/src or apps/*/src',
     (name) => {
-      const expected = componentLibraries.map((lib) => `${lib.root}/${lib.components[name].source}`).sort();
-      const exportNames = [name, ...componentLibraries.map((lib) => lib.components[name].exportName ?? name)];
+      const implementing = componentLibraries.filter((lib) => lib.components[name]);
+      const expected = implementing.map((lib) => `${lib.root}/${lib.components[name]!.source}`).sort();
+      const exportNames = [name, ...implementing.map((lib) => lib.components[name]!.exportName ?? name)];
       expect(filesDefining(exportNames)).toEqual(expected);
     },
   );
@@ -273,7 +299,7 @@ describe.each(libraryCases)('library "%s" only references canonical tokens', (_i
   const canonicalVars = new Set(canonicalTokenNames.map((n) => cssVarName(n)));
   const files = walk(libraryRoot(lib), ['.css', '.ts', '.tsx']).filter((f) => !isTest(f));
   // Style sources: every CSS file, plus registered style files of any kind (e.g. Lit `css` templates in .ts).
-  const registeredStyles = Object.values(lib.components).flatMap((e) => e.styles.map((s) => libraryFile(lib, s)));
+  const registeredStyles = Object.values(lib.components).flatMap((e) => (e ? e.styles.map((s) => libraryFile(lib, s)) : []));
   const cssFiles = [...new Set([...files.filter((f) => f.endsWith('.css')), ...registeredStyles])];
 
   it('every var(--ds-*) used in component CSS/TS exists in canonical.ts', () => {
@@ -288,6 +314,18 @@ describe.each(libraryCases)('library "%s" only references canonical tokens', (_i
     }
     expect(total).toBeGreaterThan(0);
     expect(unknown).toEqual([]);
+  });
+
+  it('a var(--ds-*) fallback only backs a token added after 1.0.0, and equals its derive rule', () => {
+    const wrong: string[] = [];
+    for (const file of files) {
+      const source = stripComments(read(file), kindOf(file));
+      for (const { name, fallback } of varFallbacks(source)) {
+        const expected = fallbackFor(name);
+        if (fallback !== expected) wrong.push(`${rel(file)}: var(${name}, ${fallback}) should fall back to ${expected ?? 'nothing'}`);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 
   it('component CSS consumes no non-canonical custom properties', () => {
@@ -326,6 +364,7 @@ describe.each(libraryCases)('library "%s" only references canonical tokens', (_i
 
   it('every component stylesheet is imported by its component', () => {
     for (const [name, entry] of Object.entries(lib.components)) {
+      if (!entry) continue;
       const source = read(libraryFile(lib, entry.source));
       expect(source, `${name}: ${entry.source} is missing`).not.toBe('');
       for (const style of entry.styles.filter((s) => s.endsWith('.css'))) {
@@ -360,5 +399,17 @@ describe('app styles', () => {
       .flatMap((root) => walk(root, ['.tsx', '.jsx']))
       .filter((f) => !isTest(f));
     expect(files.flatMap((f) => inlineStyleLengths(f).map((hit) => `${rel(f)}:${hit}`))).toEqual([]);
+  });
+});
+
+describe('var() fallbacks', () => {
+  it('reads a fallback with nested parentheses, and knows each 1.3.0 token rule', () => {
+    expect(varFallbacks('a: var(--ds-x, var(--ds-y)); b: calc(var(--ds-z, 180) * 1deg); c: var(--ds-w);')).toEqual([
+      { name: '--ds-x', fallback: 'var(--ds-y)' },
+      { name: '--ds-z', fallback: '180' },
+    ]);
+    expect(fallbackFor('--ds-color-brand-ring')).toBe('var(--ds-color-brand-stroke)');
+    expect(fallbackFor('--ds-motion-duration-loop')).toBe('1200ms');
+    expect(fallbackFor('--ds-color-brand-background')).toBeUndefined();
   });
 });

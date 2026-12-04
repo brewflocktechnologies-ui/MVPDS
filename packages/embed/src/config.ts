@@ -30,7 +30,29 @@ export interface EmbedConfig {
   mode: ColorModePreference;
   /** Text direction of the widget. Default: inherit the page's. */
   dir?: Direction;
+  /** The launcher's hint (`data-hint` and `data-hint-*`); absent without `data-hint`. */
+  hint?: EmbedHint;
 }
+
+/**
+ * The launcher hint, from the loader's `data-hint-*` attributes: the same names and values as the
+ * `hint-*` attributes of `ds-chat-launcher`. Its look comes from the design system's tokens. It retires
+ * after the visitor's first message.
+ */
+export interface EmbedHint {
+  text: string;
+  trigger: 'hover' | 'always';
+  placement: 'start' | 'end' | 'top' | 'bottom';
+  arrow: boolean;
+  tone: 'inverse' | 'surface' | 'brand';
+  shape: 'rounded' | 'bubble' | 'pill';
+  size: 'sm' | 'md';
+  outline: boolean;
+  elevation: 'none' | 'low' | 'medium' | 'high';
+}
+
+/** Longest hint, in characters: a short greeting, not a message. */
+export const HINT_MAX_LENGTH = 120;
 
 /** What the panel gets in its URL. */
 export interface PanelParams {
@@ -52,13 +74,48 @@ function readDirection(value: string | null | undefined): Direction | undefined 
   return value;
 }
 
-/** Reads `data-system`, `data-mode` and `data-dir` from the loader's script element. */
+/** One of `values` (the first is the default when the attribute is absent or empty). */
+function readChoice<T extends string>(dataset: DOMStringMap, key: string, attribute: string, values: readonly T[]): T {
+  const value = dataset[key];
+  if (value === undefined || value === '') return values[0]!;
+  if (!(values as readonly string[]).includes(value)) throw new Error(`[ds-chat] invalid ${attribute} "${value}" (${values.join(', ')})`);
+  return value as T;
+}
+
+/** A boolean attribute: absent gives `fallback`; present (or `true`) is on; `false` is off. */
+function readFlag(dataset: DOMStringMap, key: string, attribute: string, fallback: boolean): boolean {
+  const value = dataset[key];
+  if (value === undefined) return fallback;
+  if (value === '' || value === 'true') return true;
+  if (value === 'false') return false;
+  throw new Error(`[ds-chat] invalid ${attribute} "${value}" (true or false)`);
+}
+
+function readHint(dataset: DOMStringMap): EmbedHint | undefined {
+  const text = (dataset.hint ?? '').trim();
+  if (!text) return undefined;
+  if (text.length > HINT_MAX_LENGTH) throw new Error(`[ds-chat] data-hint is longer than ${HINT_MAX_LENGTH} characters`);
+  return {
+    text,
+    trigger: readChoice(dataset, 'hintTrigger', 'data-hint-trigger', ['hover', 'always']),
+    placement: readChoice(dataset, 'hintPlacement', 'data-hint-placement', ['start', 'end', 'top', 'bottom']),
+    arrow: readFlag(dataset, 'hintArrow', 'data-hint-arrow', true),
+    tone: readChoice(dataset, 'hintTone', 'data-hint-tone', ['inverse', 'surface', 'brand']),
+    shape: readChoice(dataset, 'hintShape', 'data-hint-shape', ['rounded', 'bubble', 'pill']),
+    size: readChoice(dataset, 'hintSize', 'data-hint-size', ['sm', 'md']),
+    outline: readFlag(dataset, 'hintOutline', 'data-hint-outline', false),
+    elevation: readChoice(dataset, 'hintElevation', 'data-hint-elevation', ['medium', 'none', 'low', 'high']),
+  };
+}
+
+/** Reads `data-system`, `data-mode`, `data-dir` and the hint (`data-hint`, `data-hint-*`) from the loader's script element. */
 export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
   const system = dataset.system ?? '';
   assertValidSystemId(system);
   const mode = (dataset.mode || 'system') as ColorModePreference;
   if (!colorModePreferences.includes(mode)) throw new Error(`[ds-chat] invalid data-mode "${mode}"`);
-  return { system, mode, dir: readDirection(dataset.dir) };
+  const hint = readHint(dataset);
+  return { system, mode, dir: readDirection(dataset.dir), ...(hint ? { hint } : {}) };
 }
 
 /** The CDN base: two levels above the loader (`<base>/embed/v1/loader.js`). https only, except localhost. */

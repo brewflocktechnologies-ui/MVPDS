@@ -76,6 +76,10 @@ export const colorRoles: Partial<Record<CanonicalTokenName, ColorRole>> = {
   'color.message.own.foreground': role('neutral', 100, 100),
   'color.message.other.background': role('neutral', 98, 12),
   'color.message.other.foreground': role('neutral', 10, 90),
+
+  // Canonical 1.3.0: as above, the role of the token each one aliases.
+  'color.brand.background-gradient-mid': role('brand', 40, 40),
+  'color.brand.ring': role('brand', 40, 80),
 };
 
 /** Status hues when a seed names none (Material 3 error, and success/warning custom colours). */

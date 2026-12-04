@@ -25,13 +25,13 @@ features and variants. Its looks are not controls: they are the selected tenant'
 | Atom | `ds-badge` | `cw-badge` | `count`, `max`, `tone`, `dot`, `pulse`, spoken `label`. |
 | Atom | `ds-status-dot` | `cw-status-dot` | `status` online / away / busy / offline. |
 | Atom | `ds-spinner` | chat-body spinner | Status region. |
-| Atom | `ds-tooltip` | `cw-tooltip` | Wraps its anchor; hover / focus or `trigger="manual"`. |
+| Atom | `ds-tooltip` | `cw-tooltip` | Wraps its anchor; hover / focus or `trigger="manual"`; `arrow`. |
 | Atom | `ds-menu-item` | `cw-menu-item` | `role="menuitem"` on the host. |
 | Atom | `ds-select` | `cw-form-field` (select) | Form-associated field. |
 | Atom | `ds-button`, `ds-icon-button`, `ds-input`, `ds-textarea` | `cw-button`, `cw-form-field` | Contract components (React parity): `variant` primary / secondary / subtle, `size` small / medium. |
 | Atom | `ds-typing-indicator` | `cw-typing-dots` | |
 | Molecule | `ds-avatar` | `cw-avatar` | `size`, `presence`, `presence-label`. |
-| Molecule | `ds-chat-launcher` | `cw-bubble` | `unread`, `hint`, `hint-placement`, `attention` (pulse / bounce / float / wiggle), brand gradient. |
+| Molecule | `ds-chat-launcher` | `cw-bubble` | `size` (sm / md / lg), `shape` (circle / rounded / square), `ring` (none / always / hover), `icon` (registry) or an `icon` slot (with `icon-fill` the image covers the button), `open-icon` (close / chevron-down), `hover-dots`, `hide-on-open`, `unread` with `badge-placement`, `badge-tone`, `badge-pulse`, `badge-max`, `badge-dot` or a `badge` slot, `hint` with `hint-placement`, `hint-arrow`, `hint-trigger`, `hint-tone`, `hint-shape`, `hint-size`, `hint-outline` and `hint-elevation`, `attention` (pulse / bounce / float / wiggle), brand gradient. |
 | Molecule | `ds-chat-composer` | `cw-composer` | `attachments`, `emoji`, `busy`, `max-length`, `send-icon` (send / arrow-up), `insertText()`. |
 | Molecule | `ds-message-bubble` | `cw-message-bubble` | `sender` own / other / system, `delivery`, `attachment` and `avatar` slots. |
 | Molecule | `ds-menu` | `cw-attach-menu`, `cw-chat-menu` | Items are slotted `ds-menu-item`s. |
@@ -95,6 +95,10 @@ radius props. A tenant's existing config maps onto canonical tokens once, in the
 | `accentColor`, `bubble.bgColor`, `sendButtonBgActive`, `confirmBg` | `color.brand.background` (+ `-hover`, `-pressed`) |
 | `headerTextColor` on the accent, `sendButtonColorActive` | `color.foreground.on-brand` |
 | a second gradient colour (`bubble.gradient`, welcome `bgGradient`) | `color.brand.background-gradient-end` |
+| a middle gradient stop, `bubble.gradientAngle` | `color.brand.background-gradient-mid`, `gradient.brand.angle` (degrees; the welcome card stays top to bottom) |
+| `bubble.outlineRing.color` | `color.brand.ring` |
+| `bubble.hoverScale`, badge pulse scale | `motion.scale.hover`, `motion.scale.pulse` |
+| `bubble.idleAnim.duration`, dot timing | `motion.duration.attention` (capped so three plays stay under five seconds), `motion.duration.loop` |
 | `visitorBubbleBg`, `visitorBubbleColor` | `color.message.own.background`, `color.message.own.foreground` |
 | `agentBubbleBg`, `agentBubbleColor` | `color.message.other.background`, `color.message.other.foreground` |
 | `--cw-ink`, `modalMessageColor`, `inputTextColor` | `color.foreground.1` |
@@ -109,20 +113,40 @@ radius props. A tenant's existing config maps onto canonical tokens once, in the
 | font sizes, paddings, gaps | `font.size.*`, `spacing.*` |
 | `animationOpeningSec`, transition timings | `motion.duration.*`, `motion.easing.*` |
 
+The canonical 1.3.0 tokens (middle stop, angle, ring, attention and loop durations, hover and pulse scales) carry their derive rule as a `var()` fallback in the components, so a tenant version published before 1.3.0 renders with the token defaults until `pnpm studio:recompile` refreshes it.
+
 Behaviour keys stay props (copy and features are the product's per-widget configuration):
 
 | chatwidget config | Design system |
 |---|---|
 | `bubble.idleAnim.type`, greet `iconAnimation` | `attention` on `ds-chat-launcher`, `media-motion` on `ds-greet-window`: plays three times (under five seconds, WCAG 2.2.2), pauses on hover and focus, never under reduced motion |
-| `bubble.tooltip.text`, `.position` | `hint`, `hint-placement` (logical: start / end / top / bottom) |
+| `bubble.tooltip.enabled`, `.text`, `.position`, `.arrowEnabled` | `hint`, `hint-placement` (logical: start / end / top / bottom), `hint-arrow`, `hint-trigger` (`always`: on screen while closed, as the old tooltip; `hover`, the default: on hover and focus). The old tooltip went away after the visitor's first message: the host clears `hint` then (the Templates/Chat widget story does; the embed does it itself) |
+| `bubble.tooltip.backgroundColor`, `.textColor` | `hint-tone`: `inverse` (default; `color.foreground.1` fill, `color.surface.card` text), `surface` (the card colours, the old light bubble) or `brand` (`color.brand.background`, `color.foreground.on-brand`); exact colours come from the design system |
+| `bubble.tooltip.borderRadius` (one value or per corner) | `hint-shape`: `rounded` (`radius.medium`), `bubble` (`radius.xlarge`, with `radius.small` at the corner nearest the launcher, as the old default) or `pill` (`radius.circular`) |
+| `bubble.tooltip.borderWidth`, `.borderColor` | `hint-outline` (`stroke.width.thin` in `color.stroke.1`, the control border; the arrow then takes the stroke colour) |
+| `bubble.tooltip.fontSize`, `.padding` | `hint-size`: `sm` (`font.size.200`, `spacing.xs` × `spacing.s`) or `md` (`font.size.300`, `spacing.s` × `spacing.l`, the old 14 px and 8 × 16 px) |
+| `bubble.tooltip.boxShadow` | `hint-elevation`: `none`, `low` (`shadow.4`), `medium` (default, `shadow.8`) or `high` (`shadow.16`) |
+| `bubble.tooltip.*` in the embed (remote config) | the loader's `data-hint` and `data-hint-*` attributes (same names and values); the panel reports the first visitor message (`visitor-message`) and the widget retires the hint |
+| `bubble.width` / `.height` | `size` (`sm` / `md` / `lg`: `size.control-height` × 1.25 / 1.5 / 1.75) |
+| `bubble.borderRadius` | `shape` (`circle` / `rounded` / `square`: `radius.circular` / `.xlarge` / `.medium`) |
+| `bubble.outlineRing.enabled` | `ring` (`always`, or `hover`; colour `color.brand.ring`, width `stroke.width.thick`, with a gap in the card colour; the focus outline is drawn outside it) |
+| `bubble.iconType` + `lucideIcon` | `icon` (a registry name; empty: the built-in chat bubble) |
+| `bubble.iconType` `image` / `customSvg` | the `icon` slot (`<img slot="icon">` or `<svg slot="icon">`): sized like the registry icon, or covering the whole button, clipped to `shape`, with `icon-fill`. The embed's launcher takes no custom image yet. |
+| the chevron while open | `open-icon` (`close` / `chevron-down`) |
+| `bubble.dots` (on hover) | `hover-dots` (still under reduced motion) |
+| `bubble.hideOnOpen` | `hide-on-open` (call `focus()` on the launcher after the panel closes) |
+| `bubble.badge.position`, `.animation`, `.backgroundColor`, `.borderWidth` | `badge-placement` (top / bottom, start / end), `badge-pulse` (three times), `badge-tone`, `badge-max`, `badge-dot`, a `badge` slot for custom content; a card-coloured ring always separates it from the fill |
+| `bubble.position` (four corners) | `corner` on `ds-chat-widget-layout` (`end`, `start`, `top-end`, `top-start`) |
 | greet `iconAlign`, `inputBox.layout` (`integrated` / `separated`) | `media-align`, `input-layout` (`joined` / `separated`) |
 | `sendIconType` (`send` / `arrow`) | `send-icon` (`send` / `arrow-up`) |
 | `welcome.buttonSubtext` | `reply-time` on `ds-welcome-card` |
 | voice / video call, close chat, pre- and post-chat | `actions` slot of `ds-chat-header`, `ds-menu` items, `ds-chat-form` schemas (the story has a post-chat rating) |
 
-Not carried over: glass / backdrop blur, neon glow, inner shadow, outline rings and per-element
-shadows (the contrast gate cannot check text on a translucent blurred surface), free gradient CSS,
-hover scale factors, pixel offsets, arbitrary custom SVG launcher icons, and hard-coded tenant copy. Copy is props or slots on each component, with English defaults.
+Not carried over: glass / backdrop blur, neon glow, inner shadow, background overlays and blend
+modes, per-element shadow and border values (the contrast gate cannot check text on a translucent
+blurred surface; borders and shadows are the tenant's tokens), free gradient CSS (type, angle, more
+than two stops), hover scale factors, pixel sizes and offsets, custom SVG strings in config (use the
+`icon` slot), and hard-coded tenant copy. Copy is props or slots on each component, with English defaults.
 
 ## The platform's embed panel
 

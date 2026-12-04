@@ -340,6 +340,13 @@ describe('ds-badge', () => {
     await expectTokenDriven('<ds-badge count="3"></ds-badge>', 'badge', 'color', 'color.status.danger.foreground');
     await expectTokenDriven('<ds-badge count="3"></ds-badge>', 'badge', 'background-color', 'color.status.danger.background');
   });
+
+  it('pulses at most three times (no automatic motion longer than five seconds)', async () => {
+    const badge = await mount<DsBadge>('<ds-badge count="3" pulse></ds-badge>');
+    await commands.emulateMedia({ reducedMotion: 'no-preference' });
+    expect(getComputedStyle(part(badge, 'badge')).animationIterationCount).toBe('3');
+    await commands.emulateMedia({ reducedMotion: 'reduce' });
+  });
 });
 
 describe('ds-status-dot', () => {
@@ -389,6 +396,53 @@ describe('ds-tooltip', () => {
     const markup = '<ds-tooltip text="Hi" trigger="manual" open><span>x</span></ds-tooltip>';
     await expectTokenDriven(markup, 'tooltip', 'background-color', 'color.foreground.1');
     await expectTokenDriven(markup, 'tooltip', 'color', 'color.surface.card');
+  });
+
+  it('draws an arrow outside the bubble, toward the wrapped element', async () => {
+    const tooltip = await mount<DsTooltip>('<ds-tooltip text="Hi" trigger="manual" open arrow placement="top"><span>x</span></ds-tooltip>');
+    const bubble = part(tooltip, 'tooltip');
+    const arrow = getComputedStyle(bubble, '::after');
+    expect(arrow.content).not.toBe('none');
+    expect(arrow.backgroundColor).toBe(rgb(systemTokens('default', 'light')['color.foreground.1']));
+    expect(arrow.top).toBe(`${bubble.getBoundingClientRect().height}px`);
+    tooltip.arrow = false;
+    await settle(tooltip.parentElement!);
+    expect(getComputedStyle(bubble, '::after').content).toBe('none');
+  });
+
+  it('takes its tone, outline, shape, size and elevation from tokens (tenant check)', async () => {
+    const at = (attrs: string) => `<ds-tooltip text="Hi" trigger="manual" open arrow placement="start" ${attrs}><span>x</span></ds-tooltip>`;
+    await expectTokenDriven(at('tone="surface"'), 'tooltip', 'background-color', 'color.surface.card');
+    await expectTokenDriven(at('tone="surface"'), 'tooltip', 'color', 'color.foreground.1');
+    await expectTokenDriven(at('tone="brand"'), 'tooltip', 'background-color', 'color.brand.background');
+    await expectTokenDriven(at('tone="brand"'), 'tooltip', 'color', 'color.foreground.on-brand');
+    await expectTokenDriven(at('tone="surface" outline'), 'tooltip', 'border-top-color', 'color.stroke.1');
+    const t = systemTokens('default', 'light');
+    const outlined = await mount<DsTooltip>(at('tone="surface" outline'));
+    const bubble = part(outlined, 'tooltip');
+    expect(getComputedStyle(bubble).borderTopWidth).toBe(t['stroke.width.thin']);
+    // The arrow takes the stroke colour, so a light bubble keeps a visible pointer.
+    expect(getComputedStyle(bubble, '::after').backgroundColor).toBe(rgb(t['color.stroke.1']));
+
+    // A speech bubble: large corners, a small one nearest the launcher (at the block end, toward the inline end for `start`).
+    const speech = part(await mount<DsTooltip>(at('shape="bubble"')), 'tooltip');
+    expect(getComputedStyle(speech).borderStartStartRadius).toBe(t['radius.xlarge']);
+    expect(getComputedStyle(speech).borderEndEndRadius).toBe(t['radius.small']);
+    const end = part(await mount<DsTooltip>(at('shape="bubble"').replace('placement="start"', 'placement="end"')), 'tooltip');
+    expect(getComputedStyle(end).borderEndStartRadius).toBe(t['radius.small']);
+    expect(getComputedStyle(end).borderEndEndRadius).toBe(t['radius.xlarge']);
+    expect(getComputedStyle(part(await mount<DsTooltip>(at('shape="pill"')), 'tooltip')).borderTopLeftRadius).toBe(t['radius.circular']);
+
+    const medium = part(await mount<DsTooltip>(at('size="md"')), 'tooltip');
+    expect(getComputedStyle(medium).fontSize).toBe(t['font.size.300']);
+    expect(getComputedStyle(medium).paddingInlineStart).toBe(t['spacing.l']);
+    expect(getComputedStyle(medium).paddingBlockStart).toBe(t['spacing.s']);
+
+    const shadow = async (elevation: string) => getComputedStyle(part(await mount<DsTooltip>(at(`elevation="${elevation}"`)), 'tooltip')).boxShadow;
+    expect(await shadow('none')).toBe('none');
+    const shadows = await Promise.all(['low', 'medium', 'high'].map(shadow));
+    expect(new Set(shadows).size).toBe(3);
+    expect(shadows).not.toContain('none');
   });
 
   it('places start and end by text direction', async () => {

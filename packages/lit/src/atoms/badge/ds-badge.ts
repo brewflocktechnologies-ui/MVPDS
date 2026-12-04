@@ -1,5 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { property } from 'lit/decorators.js';
+import { attentionCycle } from '../../base/attention.ts';
 import { DsElement } from '../../base/ds-element.ts';
 
 export type BadgeTone = 'brand' | 'danger' | 'info' | 'success';
@@ -74,7 +75,8 @@ export class DsBadge extends DsElement {
         background-color: var(--ds-color-status-success-foreground);
       }
       .pulse {
-        animation: pulse calc(var(--ds-motion-duration-slow) * 5) var(--ds-motion-easing-standard) infinite;
+        /* Three times, then still: no automatic motion longer than five seconds (WCAG 2.2.2). */
+        animation: pulse ${attentionCycle} var(--ds-motion-easing-standard) 3;
       }
       @keyframes pulse {
         0%,
@@ -82,7 +84,7 @@ export class DsBadge extends DsElement {
           transform: scale(1);
         }
         50% {
-          transform: scale(1.15);
+          transform: scale(var(--ds-motion-scale-pulse, 1.15));
         }
       }
       @media (prefers-reduced-motion: reduce) {

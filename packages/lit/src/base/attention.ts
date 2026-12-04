@@ -1,6 +1,13 @@
 import { css } from 'lit';
 
 /**
+ * One cycle of an attention motion that plays three times: `motion.duration.attention`,
+ * capped so the whole motion stays under five seconds (WCAG 2.2.2), whatever a design
+ * system authors.
+ */
+export const attentionCycle = css`min(var(--ds-motion-duration-attention, 1500ms), 1600ms)`;
+
+/**
  * A short motion that draws the eye to an element (a launcher, a greeting's
  * icon): `pulse` grows and shrinks, `bounce` hops, `float` drifts up and back,
  * `wiggle` rocks. `none` is still.
@@ -19,7 +26,7 @@ export const attentionMotions: readonly AttentionMotion[] = ['none', 'pulse', 'b
 export const attentionStyles = css`
   [data-attention] {
     display: inline-flex;
-    animation-duration: calc(var(--ds-motion-duration-slow) * 5);
+    animation-duration: ${attentionCycle};
     animation-timing-function: var(--ds-motion-easing-standard);
     animation-iteration-count: 3;
   }
@@ -45,7 +52,7 @@ export const attentionStyles = css`
       transform: scale(1);
     }
     50% {
-      transform: scale(1.08);
+      transform: scale(var(--ds-motion-scale-pulse, 1.15));
     }
   }
   @keyframes ds-attention-bounce {
