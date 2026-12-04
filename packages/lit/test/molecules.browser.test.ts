@@ -648,6 +648,16 @@ describe('ds-greet-input', () => {
     await expect.element(field).toHaveValue('');
   });
 
+  it('reports the draft on every edit (ds-draft-change), as the composer does', async () => {
+    const greet = await mount<DsGreetInput>('<ds-greet-input></ds-greet-input>');
+    const drafts: string[] = [];
+    greet.addEventListener('ds-draft-change', (e) => drafts.push((e as CustomEvent).detail.text));
+    const field = page.getByRole('textbox', { name: 'Message' });
+    await field.fill('Hi');
+    await userEvent.type(field, '!');
+    expect(drafts.at(-1)).toBe('Hi!');
+  });
+
   it('separated puts the button outside the pill; the pill border follows the tokens (tenant check)', async () => {
     const greet = await mount<DsGreetInput>('<ds-greet-input layout="separated"></ds-greet-input>');
     expect(part(greet, 'field').querySelector('.send')).toBeNull();

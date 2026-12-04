@@ -32,13 +32,13 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/token-compiler` | 159 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry) |
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
-| `@ds/lit` | 133 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
+| `@ds/lit` | 136 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
 | `@ds/embed` | 96 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 67 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules, the component contract (incl. the Lit-only chat launcher API), `var()` fallbacks equal to derive rules |
 | `dashboard` | 238 | Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
-| **Total** | **1078** | |
+| **Total** | **1081** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 

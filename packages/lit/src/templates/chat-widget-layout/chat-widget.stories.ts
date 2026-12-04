@@ -8,8 +8,12 @@ import type {
   ComposerSendIcon,
   CropDetail,
   DsChatComposer,
+  GreetDismissPlacement,
   GreetInputLayout,
+  GreetInputPlacement,
   GreetMediaAlign,
+  GreetMediaSize,
+  GreetTextAlign,
   IconName,
   LauncherBadgePlacement,
   LauncherOpenIcon,
@@ -27,6 +31,7 @@ import type {
   TooltipTone,
   WidgetCorner,
 } from '../../index.ts';
+import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
 
 /**
  * The whole chat widget, assembled from the design system's components the way a chat
@@ -41,13 +46,14 @@ import type {
  * The controls are the widget's configuration: copy, features and variants, grouped
  * like a chat product's settings. Colours, sizes, radii, fonts and motion are not
  * controls here: they are the tenant's design system. Switch Tenant, Theme and Mode
- * in the toolbar and everything follows it.
+ * in the toolbar and everything follows it. The one exception is a story-only preview
+ * of the brand gradient tokens (Launcher group), which the launcher and welcome card share.
  */
 
 type Trigger = 'launcher' | 'chatbar' | 'chatcard';
 
-/** The widget's configuration: every control of the story. */
-interface WidgetConfig {
+/** The widget's configuration: every control of the story (`BrandGradientArgs`: story-only token preview). */
+interface WidgetConfig extends BrandGradientArgs {
   corner: WidgetCorner;
   trigger: Trigger;
   brand: string;
@@ -82,10 +88,18 @@ interface WidgetConfig {
   greetDelay: number;
   greetHeading: string;
   greetText: string;
+  greetIcon: IconName;
+  /** Story only: an uploaded image for the greeting's media slot (blob URLs from the file control). */
+  greetImage?: string[];
+  greetMediaSize: GreetMediaSize;
   greetMediaAlign: GreetMediaAlign;
   greetMediaMotion: AttentionMotion;
+  greetTextAlign: GreetTextAlign;
+  greetDismissPlacement: GreetDismissPlacement;
   greetInput: boolean;
   greetInputLayout: GreetInputLayout;
+  greetInputPlacement: GreetInputPlacement;
+  greetInputDelay: number;
   greetPlaceholder: string;
   welcome: boolean;
   welcomeHeading: string;
@@ -153,10 +167,17 @@ const defaults: WidgetConfig = {
   greetDelay: 0,
   greetHeading: 'Need help with your plan?',
   greetText: 'We are online and happy to help.',
+  greetIcon: 'sparkles',
+  greetImage: [],
+  greetMediaSize: 'md',
   greetMediaAlign: 'start',
   greetMediaMotion: 'none',
+  greetTextAlign: 'start',
+  greetDismissPlacement: 'inside',
   greetInput: true,
   greetInputLayout: 'joined',
+  greetInputPlacement: 'inside',
+  greetInputDelay: 0,
   greetPlaceholder: 'Write your message…',
   welcome: true,
   welcomeHeading: 'Hi there 👋',
@@ -304,10 +325,13 @@ class StoryChatWidget extends LitElement {
     this.sounds = true;
     this.showReplies = false;
     this.feedback = false;
+    this.#greetDraft = '';
   }
 
   #next = 1;
   #greetTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Text typed in the greeting but not sent: the composer starts with it, as the chat platform's draft did. */
+  #greetDraft = '';
   /** Bumped by every restart, so replies still pending from the previous conversation are dropped. */
   #conversation = 0;
 
@@ -540,7 +564,7 @@ class StoryChatWidget extends LitElement {
         ? html`<ds-quick-replies slot="composer" class="story-replies" .replies=${replies}
             @ds-quick-reply=${(e: CustomEvent<{ value: string }>) => this.#send(e.detail.value)}></ds-quick-replies>`
         : nothing}
-      <ds-chat-composer slot="composer" placeholder=${c.placeholder} ?attachments=${c.attachments} ?emoji=${c.emoji}
+      <ds-chat-composer slot="composer" .value=${this.#greetDraft} placeholder=${c.placeholder} ?attachments=${c.attachments} ?emoji=${c.emoji}
         send-icon=${c.sendIcon} .maxLength=${c.maxLength > 0 ? c.maxLength : undefined} ?emoji-open=${this.emojiOpen}
         @ds-send=${(e: CustomEvent<{ text: string }>) => this.#send(e.detail.text)}
         @ds-attach=${() => ((this.emojiOpen = false), (this.menu = this.menu === 'attach' ? '' : 'attach'))}
@@ -549,18 +573,22 @@ class StoryChatWidget extends LitElement {
 
   protected override render(): TemplateResult {
     const c = this.config;
-    return html`<div class="story-widget-stage">
+    return html`<div class="story-widget-stage ${BRAND_GRADIENT_CLASS}">
       <ds-chat-widget-layout position="absolute" corner=${c.corner}>
         ${c.greet
           ? html`<ds-greet-window slot="greet" ?open=${this.greetOpen && !this.open} heading=${c.greetHeading} text=${c.greetText}
-              ?input=${c.greetInput} input-layout=${c.greetInputLayout} placeholder=${c.greetPlaceholder}
-              media-align=${c.greetMediaAlign} media-motion=${c.greetMediaMotion}
+              ?input=${c.greetInput} input-layout=${c.greetInputLayout} input-placement=${c.greetInputPlacement}
+              input-delay=${c.greetInputDelay} placeholder=${c.greetPlaceholder} icon=${c.greetIcon} media-size=${c.greetMediaSize}
+              media-align=${c.greetMediaAlign} media-motion=${c.greetMediaMotion} text-align=${c.greetTextAlign}
+              dismiss-placement=${c.greetDismissPlacement}
               @ds-open=${() => this.#toggle(true)} @ds-dismiss=${() => (this.greetOpen = false)}
+              @ds-draft-change=${(e: CustomEvent<{ text: string }>) => (this.#greetDraft = e.detail.text)}
               @ds-greet-submit=${(e: CustomEvent<{ text: string }>) => {
+                this.#greetDraft = '';
                 this.#toggle(true);
                 this.view = 'chat';
                 void this.#send(e.detail.text);
-              }}></ds-greet-window>`
+              }}>${c.greetImage?.[0] ? html`<img slot="media" alt="" src=${c.greetImage[0]} />` : nothing}</ds-greet-window>`
           : nothing}
         <ds-chat-panel slot="panel" label=${`Chat with ${c.brand}`} ?open=${this.open} ?expanded=${this.expanded}>
           ${this.#renderHeader()} ${this.#renderBody()} ${this.#renderOverlay()} ${this.#renderComposer()}
@@ -651,6 +679,7 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   badgePlacement: { name: 'Badge corner', control: 'inline-radio', options: ['top-end', 'top-start', 'bottom-end', 'bottom-start'], if: onLauncher, table: { category: LAUNCHER } },
   badgeTone: { name: 'Badge tone', control: 'inline-radio', options: ['danger', 'brand', 'info', 'success'], if: onLauncher, table: { category: LAUNCHER } },
   badgePulse: { name: 'Badge pulse', control: 'boolean', description: 'Pulses three times; never under reduced motion.', if: onLauncher, table: { category: LAUNCHER } },
+  ...brandGradientArgTypes({ if: onLauncher, table: { category: LAUNCHER } }),
 
   chatbarText: { name: 'Bar text / card heading', control: 'text', if: onBar, table: { category: BAR } },
   chatcardText: { name: 'Card text', control: 'text', if: onCard, table: { category: BAR } },
@@ -660,10 +689,50 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   greetDelay: { name: 'Delay (s)', control: { type: 'range', min: 0, max: 10, step: 0.5 }, if: onGreet, table: { category: GREET } },
   greetHeading: { name: 'Heading', control: 'text', if: onGreet, table: { category: GREET } },
   greetText: { name: 'Text', control: 'text', if: onGreet, table: { category: GREET } },
+  greetIcon: {
+    name: 'Icon',
+    control: 'select',
+    options: ['sparkles', 'message-circle', 'message-square', 'chat-lines', 'help-circle', 'heart', 'phone'],
+    description: 'Registry icon above the heading. For your own image or SVG, use Upload image.',
+    if: onGreet,
+    table: { category: GREET },
+  },
+  greetImage: {
+    name: 'Upload image',
+    control: { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.gif,.svg' },
+    description: 'Your own picture in the media slot of the greeting, in place of the icon. Clear it to go back to the icon.',
+    if: onGreet,
+    table: { category: GREET },
+  },
+  greetMediaSize: { name: 'Media size', control: 'inline-radio', options: ['sm', 'md', 'lg'], if: onGreet, table: { category: GREET } },
   greetMediaAlign: { name: 'Media alignment', control: 'inline-radio', options: ['start', 'center', 'end'], if: onGreet, table: { category: GREET } },
   greetMediaMotion: { name: 'Media motion', control: 'select', options: motions, if: onGreet, table: { category: GREET } },
+  greetTextAlign: { name: 'Text alignment', control: 'inline-radio', options: ['start', 'center', 'end'], if: onGreet, table: { category: GREET } },
+  greetDismissPlacement: {
+    name: 'Close button',
+    control: 'inline-radio',
+    options: ['inside', 'outside'],
+    description: 'In the corner of the card, or a small round button above it.',
+    if: onGreet,
+    table: { category: GREET },
+  },
   greetInput: { name: 'Reply field', control: 'boolean', description: 'Lets the visitor type a first message in the greeting.', if: onGreet, table: { category: GREET } },
   greetInputLayout: { name: 'Reply field layout', control: 'inline-radio', options: ['joined', 'separated'], if: onGreetInput, table: { category: GREET } },
+  greetInputPlacement: {
+    name: 'Reply field placement',
+    control: 'inline-radio',
+    options: ['inside', 'below'],
+    description: 'In the card, or as its own pill below it.',
+    if: onGreetInput,
+    table: { category: GREET },
+  },
+  greetInputDelay: {
+    name: 'Reply field delay (s)',
+    control: { type: 'range', min: 0, max: 10, step: 0.5 },
+    description: 'Seconds after the greeting opens before the field appears. Text typed there and not sent starts the composer.',
+    if: onGreetInput,
+    table: { category: GREET },
+  },
   greetPlaceholder: { name: 'Reply placeholder', control: 'text', if: onGreetInput, table: { category: GREET } },
 
   welcome: { name: 'Show welcome card', control: 'boolean', description: 'Off: opening goes straight to the pre-chat form or the conversation.', table: { category: WELCOME } },
@@ -709,7 +778,10 @@ const meta = {
   tags: ['!autodocs'],
   args: defaults,
   argTypes,
-  render: (args) => html`<ds-story-chat-widget .config=${{ ...args }}></ds-story-chat-widget>`,
+  render: (args) => {
+    previewBrandGradient(args);
+    return html`<ds-story-chat-widget .config=${{ ...args }}></ds-story-chat-widget>`;
+  },
 } satisfies Meta<WidgetConfig>;
 
 export default meta;

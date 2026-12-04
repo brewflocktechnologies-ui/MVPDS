@@ -274,6 +274,59 @@ describe('ds-greet-window (media and input layout)', () => {
   });
 });
 
+describe('ds-greet-window (chat platform options)', () => {
+  it('takes an icon, media size and text alignment; shows the field below the card after its delay; puts the close button above (tenant check)', async () => {
+    const greet = await mount<DsGreetWindow>(
+      '<ds-greet-window heading="Hi" text="Ask us." icon="heart" media-size="lg" text-align="center" input input-placement="below" input-delay="0.3" dismiss-placement="outside"></ds-greet-window>',
+    );
+    const root = greet.shadowRoot!;
+    expect(root.querySelector('.media > :not(slot)[name]')!.getAttribute('name')).toBe('heart');
+    const tokens = systemTokens('default', 'light');
+    expect(parseFloat(getComputedStyle(root.querySelector('.media')!).fontSize)).toBeCloseTo(parseFloat(tokens['font.size.700']) * 1.5);
+    expect(getComputedStyle(root.querySelector('.body')!).textAlign).toBe('center');
+
+    // The field appears input-delay seconds after the greeting opens, below the card, and the delay restarts on reopen.
+    expect(root.querySelector('[layout]')).toBeNull();
+    greet.open = true;
+    await settle(greet.parentElement!);
+    expect(root.querySelector('[layout]')).toBeNull();
+    await expect.poll(() => root.querySelector('.reply [layout]'), { timeout: 2000 }).not.toBeNull();
+    expect(part(greet, 'window').querySelector('[layout]')).toBeNull();
+    greet.open = false;
+    await settle(greet.parentElement!);
+    greet.open = true;
+    await settle(greet.parentElement!);
+    expect(root.querySelector('[layout]')).toBeNull();
+    await expect.poll(() => root.querySelector('.reply [layout]'), { timeout: 2000 }).not.toBeNull();
+
+    // Unsent text is reported on every edit, so the app can carry it into the composer.
+    const drafts: string[] = [];
+    greet.addEventListener('ds-draft-change', (e) => drafts.push((e as CustomEvent).detail.text));
+    await page.getByRole('textbox', { name: 'Message' }).fill('Hel');
+    expect(drafts.at(-1)).toBe('Hel');
+
+    const close = root.querySelector('.close')!;
+    const control = close.shadowRoot!.querySelector('[part~="control"]')!;
+    expect(close.getBoundingClientRect().bottom).toBeLessThanOrEqual(part(greet, 'window').getBoundingClientRect().top);
+    // The pointer may rest where the button now is: move it off, so the colour is not the hover one.
+    await userEvent.hover(page.getByRole('textbox', { name: 'Message' }));
+    await expect.poll(() => getComputedStyle(control).backgroundColor).toBe(rgb(tokens['color.foreground.1']));
+    expect(getComputedStyle(control).color).toBe(rgb(tokens['color.surface.card']));
+  });
+
+  it('defaults keep the earlier greeting: sparkles, start-aligned, the field in the card at once, the close button in the corner', async () => {
+    const greet = await mount<DsGreetWindow>('<ds-greet-window open heading="Hi" input></ds-greet-window>');
+    await settle(greet.parentElement!);
+    const root = greet.shadowRoot!;
+    expect(root.querySelector('.media > :not(slot)[name]')!.getAttribute('name')).toBe('sparkles');
+    expect(getComputedStyle(root.querySelector('.body')!).textAlign).toBe('start');
+    expect(part(greet, 'window').querySelector('[layout]')).not.toBeNull();
+    expect(root.querySelector('.reply')).toBeNull();
+    const window = part(greet, 'window').getBoundingClientRect();
+    expect(root.querySelector('.close')!.getBoundingClientRect().top).toBeGreaterThanOrEqual(window.top);
+  });
+});
+
 describe('ds-chatbar', () => {
   it('the bar is a toggle with aria-expanded, an unread badge and the brand fill (tenant check)', async () => {
     const bar = await mount<DsChatbar>('<ds-chatbar unread="2">Questions? Chat with us</ds-chatbar>');

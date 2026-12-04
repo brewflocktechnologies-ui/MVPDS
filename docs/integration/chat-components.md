@@ -39,7 +39,7 @@ features and variants. Its looks are not controls: they are the selected tenant'
 | Molecule | `ds-confirm-dialog` | `cw-confirm-dialog` | Native modal dialog. |
 | Molecule | `ds-chat-footer` | `cw-chat-footer` | Content is slotted (no default brand). |
 | Molecule | `ds-consent-banner` | chat-body consent note | |
-| Molecule | `ds-greet-input` | `cw-greet-input` | |
+| Molecule | `ds-greet-input` | `cw-greet-input` | `layout`; `ds-draft-change` on every edit. |
 | Molecule | `ds-welcome-hero` | `cw-welcome-hero` | |
 | Molecule | `ds-quick-replies` | (new in the embed) | |
 | Organism | `ds-chat-header` | `cw-chat-header` | `presence`, `expandable`; call / video / end buttons go in the `actions` slot. |
@@ -48,7 +48,7 @@ features and variants. Its looks are not controls: they are the selected tenant'
 | Organism | `ds-chat-status` | chat-body boot / queued / offline-sent / closed views | |
 | Organism | `ds-chat-form` | `cw-chat-form` + `cw-form-field` | Same schema shape (`id`, `title`, `subtitle`, `fields`). |
 | Organism | `ds-welcome-card` | `cw-welcome-card` + `cw-welcome-cta` | |
-| Organism | `ds-greet-window` | `cw-greet-window` | `media-align`, `media-motion`, `input`, `input-layout`, `placeholder`. |
+| Organism | `ds-greet-window` | `cw-greet-window` | `icon`, `media-size`, `media-align`, `media-motion`, `text-align`, `dismiss-placement`, `input`, `input-layout`, `input-placement`, `input-delay`, `placeholder`. |
 | Organism | `ds-chatbar` | `cw-chatbar` | `layout` bar / card. |
 | Organism | `ds-image-cropper` | `cw-image-cropper` | Pointer and keyboard; `ds-crop` gives a PNG data URL. |
 | Template | `ds-chat-widget-layout` | `cw-widget-layout` | Slots `trigger`, `greet`, `panel`; `corner`, `position`. |
@@ -81,6 +81,7 @@ All events are `CustomEvent`s that bubble and cross shadow roots (`composed`).
 | `cw:dismiss-consent` | `ds-dismiss` (consent banner) | — |
 | `cw:greet-dismiss` | `ds-dismiss` (greet window) | — |
 | `cw:greet-submit` | `ds-greet-submit` (greet input) | `{ text }` |
+| `cw:greet-input` | `ds-draft-change` (greet input, as the composer) | `{ text }` |
 | `cw:image-cropped`, `cw:send-cropped-image` | `ds-crop` (image cropper) | `{ dataUrl, shape, width, height }` |
 | `cw:close` (cropper) | `ds-cancel` (image cropper) | — |
 
@@ -138,6 +139,10 @@ Behaviour keys stay props (copy and features are the product's per-widget config
 | `bubble.badge.position`, `.animation`, `.backgroundColor`, `.borderWidth` | `badge-placement` (top / bottom, start / end), `badge-pulse` (three times), `badge-tone`, `badge-max`, `badge-dot`, a `badge` slot for custom content; a card-coloured ring always separates it from the fill |
 | `bubble.position` (four corners) | `corner` on `ds-chat-widget-layout` (`end`, `start`, `top-end`, `top-start`) |
 | greet `iconAlign`, `inputBox.layout` (`integrated` / `separated`) | `media-align`, `input-layout` (`joined` / `separated`) |
+| greet `lucideIcon`, `imageUrl`, `iconSize` / `imageHeight` / `imageWidth` | `icon` (registry name), the `media` slot, `media-size` (`sm` / `md` / `lg`) |
+| greet `textAlign` | `text-align` (`start` / `center` / `end`) |
+| greet input box below the card, `inputBox.openingTimeAfterInitialLoadSec` | `input-placement` (`inside` / `below`), `input-delay` (seconds after the greeting opens) |
+| greet floating close button | `dismiss-placement="outside"`: a small round button above the card, in the inverse colours |
 | `sendIconType` (`send` / `arrow`) | `send-icon` (`send` / `arrow-up`) |
 | `welcome.buttonSubtext` | `reply-time` on `ds-welcome-card` |
 | voice / video call, close chat, pre- and post-chat | `actions` slot of `ds-chat-header`, `ds-menu` items, `ds-chat-form` schemas (the story has a post-chat rating) |

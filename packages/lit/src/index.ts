@@ -72,7 +72,14 @@ export {
   type FormSubmitDetail,
 } from './organisms/chat-form/ds-chat-form.ts';
 export { DsWelcomeCard } from './organisms/welcome-card/ds-welcome-card.ts';
-export { DsGreetWindow, type GreetMediaAlign } from './organisms/greet-window/ds-greet-window.ts';
+export {
+  DsGreetWindow,
+  type GreetDismissPlacement,
+  type GreetInputPlacement,
+  type GreetMediaAlign,
+  type GreetMediaSize,
+  type GreetTextAlign,
+} from './organisms/greet-window/ds-greet-window.ts';
 export { DsChatbar, type ChatbarLayout } from './organisms/chatbar/ds-chatbar.ts';
 export { DsImageCropper, type CropAspect, type CropDetail, type CropShape } from './organisms/image-cropper/ds-image-cropper.ts';
 

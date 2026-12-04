@@ -1,8 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html, nothing } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
-import { adoptStyles, embedDeclarations } from '@ds/engine/embed';
-import type { CanonicalTokenMap } from '@ds/tokens';
 import { iconNames } from '../../index.ts';
 import type {
   AttentionMotion,
@@ -21,8 +19,10 @@ import type {
   TooltipTone,
 } from '../../index.ts';
 import { props } from '../../../.storybook/props.ts';
+import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
 
-interface Args {
+/** `BrandGradientArgs`: story only, preview values for the brand gradient tokens a design system sets. */
+interface Args extends BrandGradientArgs {
   open: boolean;
   label: string;
   size: LauncherSize;
@@ -49,33 +49,10 @@ interface Args {
   hintOutline: boolean;
   hintElevation: TooltipElevation;
   attention: AttentionMotion;
-  /** Story only: preview values for the brand gradient tokens a design system sets (empty: the system's own). */
-  gradientMid?: string;
-  gradientEnd?: string;
-  gradientAngle?: number;
 }
 
 /** Story-only gradient token preview, in the Gradient (design system tokens) group. */
 const GRADIENT = 'Gradient (design system tokens)';
-
-/**
- * Shows the brand gradient with the Gradient controls' values. A real launcher takes them from the design system
- * (set in the Studio), never from a prop: the story writes them as token values on its stage, through the engine's
- * validated `adoptStyles`, and leaves the system's own value for any control left empty.
- */
-function previewGradient({ gradientMid, gradientEnd, gradientAngle }: Args): void {
-  const tokens: Partial<CanonicalTokenMap> = {};
-  if (gradientMid) tokens['color.brand.background-gradient-mid'] = gradientMid;
-  if (gradientEnd) tokens['color.brand.background-gradient-end'] = gradientEnd;
-  if (typeof gradientAngle === 'number') tokens['gradient.brand.angle'] = String(gradientAngle);
-  let declarations = '';
-  try {
-    declarations = embedDeclarations(tokens).map(([name, value]) => `${name}: ${value};`).join(' ');
-  } catch {
-    // A value a CSS declaration cannot hold safely: show the system's own gradient.
-  }
-  adoptStyles(document, 'story-brand-gradient', `.story-brand-gradient { ${declarations} }`);
-}
 
 const meta = {
   title: 'Molecules/Chat launcher',
@@ -105,30 +82,13 @@ const meta = {
     hintShape: { control: 'inline-radio', options: ['rounded', 'bubble', 'pill'] },
     hintSize: { control: 'inline-radio', options: ['sm', 'md'] },
     hintElevation: { control: 'inline-radio', options: ['none', 'low', 'medium', 'high'] },
-    gradientMid: {
-      name: 'Middle colour',
-      control: 'color',
-      description: 'Story only: previews `color.brand.background-gradient-mid`. Empty: the design system value.',
-      table: { category: GRADIENT },
-    },
-    gradientEnd: {
-      name: 'End colour',
-      control: 'color',
-      description: 'Story only: previews `color.brand.background-gradient-end`. Empty: the design system value.',
-      table: { category: GRADIENT },
-    },
-    gradientAngle: {
-      name: 'Angle',
-      control: { type: 'range', min: 0, max: 360, step: 15 },
-      description: 'Story only: previews `gradient.brand.angle` in degrees (180: top to bottom). Empty: the design system value.',
-      table: { category: GRADIENT },
-    },
+    ...brandGradientArgTypes({ table: { category: GRADIENT } }),
   },
   parameters: { actions: { handles: ['ds-open-change'] } },
   decorators: [withActions],
   render: (args) => {
-    previewGradient(args);
-    return html`<div class="story-tooltip-stage story-launcher-stage story-brand-gradient">
+    previewBrandGradient(args);
+    return html`<div class="story-tooltip-stage story-launcher-stage ${BRAND_GRADIENT_CLASS}">
     <ds-chat-launcher ${props(args)}>${args.image?.[0] ? html`<img slot="icon" alt="" src=${args.image[0]} />` : nothing}</ds-chat-launcher>
   </div>`;
   },

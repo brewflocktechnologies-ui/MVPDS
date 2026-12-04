@@ -15,10 +15,13 @@ export type GreetInputLayout = 'joined' | 'separated';
  * A one-line "start the conversation" field for a greeting card
  * (`<ds-greet-input placeholder="Write your message…">`). Enter or the send
  * button fires `ds-greet-submit` with the trimmed text and clears the field.
+ * Every edit fires `ds-draft-change` (as `ds-chat-composer` does), so an app can
+ * carry text typed but not sent into the conversation's composer.
  *
  * `layout="joined"` puts the send button inside the pill; `"separated"` beside it.
  *
  * @fires ds-greet-submit - With `detail.text`.
+ * @fires ds-draft-change - On every edit; `detail.text` is the draft.
  * @csspart field - The pill around the input.
  *
  * @tagname ds-greet-input
@@ -99,6 +102,11 @@ export class DsGreetInput extends ScopedElementsMixin(DsElement) {
     this.text = '';
   }
 
+  #onInput(event: Event): void {
+    this.text = (event.target as HTMLInputElement).value;
+    emit<SendDetail>(this, 'ds-draft-change', { text: this.text });
+  }
+
   #onKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
@@ -118,7 +126,7 @@ export class DsGreetInput extends ScopedElementsMixin(DsElement) {
           aria-label=${this.label}
           placeholder=${this.placeholder}
           .value=${live(this.text)}
-          @input=${(e: Event) => (this.text = (e.target as HTMLInputElement).value)}
+          @input=${this.#onInput}
           @keydown=${this.#onKeydown}
         />
         ${joined ? send : ''}
