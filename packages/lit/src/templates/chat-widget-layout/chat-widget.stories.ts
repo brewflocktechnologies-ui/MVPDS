@@ -1,6 +1,7 @@
 import type { ArgTypes, Meta, StoryObj } from '@storybook/web-components-vite';
 import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
+import { useArgs } from 'storybook/preview-api';
 import type {
   AttentionMotion,
   BadgeTone,
@@ -15,6 +16,11 @@ import type {
   GreetMediaSize,
   GreetTextAlign,
   IconName,
+  ChatbarAlign,
+  ChatbarFill,
+  ChatbarShape,
+  ChatbarSize,
+  ChatbarTone,
   LauncherBadgePlacement,
   LauncherOpenIcon,
   LauncherHintTrigger,
@@ -84,7 +90,22 @@ interface WidgetConfig extends BrandGradientArgs {
   chatbarText: string;
   chatcardText: string;
   chatcardCta: string;
+  chatbarIcon: IconName | '';
+  /** Story only: an uploaded image for the bar's or card's icon slot (blob URLs from the file control). */
+  chatbarImage?: string[];
+  chatbarSize: ChatbarSize;
+  chatbarShape: ChatbarShape;
+  chatcardTone: ChatbarTone;
+  chatcardAlign: ChatbarAlign;
+  chatbarFill: ChatbarFill;
+  chatbarFlat: boolean;
+  chatbarHideOnOpen: boolean;
+  chatbarTruncate: boolean;
+  chatbarHoverZoom: boolean;
+  /** The greeting, with the launcher or the chat bar; never with the chat card (see `greets`). */
   greet: boolean;
+  /** Story only: no value. The read-only row that replaces Show greeting while the trigger is the chat card. */
+  greetOnChatcard?: never;
   greetDelay: number;
   greetHeading: string;
   greetText: string;
@@ -163,7 +184,20 @@ const defaults: WidgetConfig = {
   chatbarText: 'Questions? Chat with us',
   chatcardText: 'We typically reply in a few minutes.',
   chatcardCta: 'Chat now',
+  chatbarIcon: '',
+  chatbarImage: [],
+  chatbarSize: 'md',
+  chatbarShape: 'tab',
+  chatcardTone: 'surface',
+  chatcardAlign: 'start',
+  chatbarFill: 'solid',
+  chatbarFlat: false,
+  chatbarHideOnOpen: false,
+  chatbarTruncate: false,
+  chatbarHoverZoom: false,
   greet: true,
+  // Listed here (without a value) so its read-only row sits at the top of the Greeting group, where Show greeting is.
+  greetOnChatcard: undefined,
   greetDelay: 0,
   greetHeading: 'Need help with your plan?',
   greetText: 'We are online and happy to help.',
@@ -222,6 +256,9 @@ interface Message {
 }
 
 type View = 'welcome' | 'prechat' | 'chat' | 'postchat' | 'closed';
+
+/** The chat card is the first view and already takes the greeting's place, so the greeting never shows with it. */
+const greets = (c: WidgetConfig): boolean => c.greet && c.trigger !== 'chatcard';
 
 const prechatSchema: ChatFormSchema = {
   id: 'prechat',
@@ -350,7 +387,7 @@ class StoryChatWidget extends LitElement {
     if (!changed.has('config')) return;
     const previous = changed.get('config') as WidgetConfig | undefined;
     const cur = this.config;
-    if (!previous || previous.greet !== cur.greet || previous.greetDelay !== cur.greetDelay) this.#scheduleGreeting();
+    if (!previous || greets(previous) !== greets(cur) || previous.greetDelay !== cur.greetDelay) this.#scheduleGreeting();
     if (!previous || previous.unread !== cur.unread) this.unread = this.open ? 0 : cur.unread;
     if (!previous || previous.welcome !== cur.welcome || previous.prechat !== cur.prechat) this.#restart();
     if (!cur.expandable) this.expanded = false;
@@ -359,7 +396,7 @@ class StoryChatWidget extends LitElement {
   #scheduleGreeting(): void {
     clearTimeout(this.#greetTimer);
     this.greetOpen = false;
-    if (!this.config.greet) return;
+    if (!greets(this.config)) return;
     this.#greetTimer = setTimeout(() => (this.greetOpen = true), this.config.greetDelay * 1000);
   }
 
@@ -457,12 +494,16 @@ class StoryChatWidget extends LitElement {
     const onChange = (e: CustomEvent<{ open: boolean }>) => this.#toggle(e.detail.open);
     // The hint retires after the visitor's first message, as the chat platform's bubble tooltip did.
     const hint = this.messages.some((m) => m.sender === 'own') ? '' : c.launcherHint;
-    if (c.trigger === 'chatbar') {
-      return html`<ds-chatbar slot="trigger" ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}>${c.chatbarText}</ds-chatbar>`;
-    }
-    if (c.trigger === 'chatcard') {
-      return html`<ds-chatbar slot="trigger" layout="card" cta-label=${c.chatcardCta} ?open=${this.open} unread=${this.unread}
-        @ds-open-change=${onChange}>${c.chatbarText}<span slot="text">${c.chatcardText}</span></ds-chatbar>`;
+    if (c.trigger === 'chatbar' || c.trigger === 'chatcard') {
+      const card = c.trigger === 'chatcard';
+      return html`<ds-chatbar slot="trigger" layout=${card ? 'card' : 'bar'} cta-label=${c.chatcardCta} icon=${c.chatbarIcon}
+        size=${c.chatbarSize} shape=${c.chatbarShape} tone=${c.chatcardTone} align=${c.chatcardAlign} fill=${c.chatbarFill}
+        ?flat=${c.chatbarFlat} ?hide-on-open=${c.chatbarHideOnOpen} ?truncate=${c.chatbarTruncate} ?hover-zoom=${c.chatbarHoverZoom}
+        badge-placement=${c.badgePlacement} badge-tone=${c.badgeTone} ?badge-pulse=${c.badgePulse} ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}
+        >${c.chatbarText}${card ? html`<span slot="text">${c.chatcardText}</span>` : nothing}${c.chatbarImage?.[0]
+          ? html`<img slot="icon" alt="" src=${c.chatbarImage[0]} />`
+          : nothing}</ds-chatbar
+      >`;
     }
     return html`<ds-chat-launcher slot="trigger" label=${`Chat with ${c.brand}`} size=${c.launcherSize} shape=${c.launcherShape}
       ring=${c.launcherRing} icon=${c.launcherIcon} open-icon=${c.launcherOpenIcon} ?hover-dots=${c.launcherHoverDots}
@@ -575,7 +616,7 @@ class StoryChatWidget extends LitElement {
     const c = this.config;
     return html`<div class="story-widget-stage ${BRAND_GRADIENT_CLASS}">
       <ds-chat-widget-layout position="absolute" corner=${c.corner}>
-        ${c.greet
+        ${greets(c)
           ? html`<ds-greet-window slot="greet" ?open=${this.greetOpen && !this.open} heading=${c.greetHeading} text=${c.greetText}
               ?input=${c.greetInput} input-layout=${c.greetInputLayout} input-placement=${c.greetInputPlacement}
               input-delay=${c.greetInputDelay} placeholder=${c.greetPlaceholder} icon=${c.greetIcon} media-size=${c.greetMediaSize}
@@ -676,16 +717,55 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   hintElevation: { name: 'Hint shadow', control: 'inline-radio', options: ['none', 'low', 'medium', 'high'], if: onLauncher, table: { category: LAUNCHER } },
   attention: { name: 'Attention motion', control: 'select', options: motions, description: 'Plays a few times while closed, then rests; never under reduced motion.', if: onLauncher, table: { category: LAUNCHER } },
   unread: { name: 'Unread count', control: { type: 'number', min: 0, max: 120 }, description: 'Badge while closed (the launcher and the bar).', table: { category: LAUNCHER } },
-  badgePlacement: { name: 'Badge corner', control: 'inline-radio', options: ['top-end', 'top-start', 'bottom-end', 'bottom-start'], if: onLauncher, table: { category: LAUNCHER } },
-  badgeTone: { name: 'Badge tone', control: 'inline-radio', options: ['danger', 'brand', 'info', 'success'], if: onLauncher, table: { category: LAUNCHER } },
-  badgePulse: { name: 'Badge pulse', control: 'boolean', description: 'Pulses three times; never under reduced motion.', if: onLauncher, table: { category: LAUNCHER } },
-  ...brandGradientArgTypes({ if: onLauncher, table: { category: LAUNCHER } }),
+  // The unread badge options apply to every trigger: the launcher, the bar and the card.
+  badgePlacement: { name: 'Badge corner', control: 'inline-radio', options: ['top-end', 'top-start', 'bottom-end', 'bottom-start'], table: { category: LAUNCHER } },
+  badgeTone: { name: 'Badge tone', control: 'inline-radio', options: ['danger', 'brand', 'info', 'success'], table: { category: LAUNCHER } },
+  badgePulse: { name: 'Badge pulse', control: 'boolean', description: 'Pulses three times; never under reduced motion.', table: { category: LAUNCHER } },
+  // Not tied to the launcher: the bar and the brand card use the same gradient (with Fill: gradient).
+  ...brandGradientArgTypes({ table: { category: LAUNCHER } }),
 
   chatbarText: { name: 'Bar text / card heading', control: 'text', if: onBar, table: { category: BAR } },
   chatcardText: { name: 'Card text', control: 'text', if: onCard, table: { category: BAR } },
   chatcardCta: { name: 'Card call to action', control: 'text', if: onCard, table: { category: BAR } },
+  chatbarIcon: {
+    name: 'Icon',
+    control: { type: 'select', labels: { '': 'Default (bar: message-circle, card: none)' } },
+    options: ['', 'message-circle', 'message-square', 'chat-lines', 'help-circle', 'sparkles', 'heart', 'phone'],
+    description: 'The bar glyph, or an icon above the card heading. For your own image or SVG, use Upload image.',
+    if: onBar,
+    table: { category: BAR },
+  },
+  chatbarImage: {
+    name: 'Upload image',
+    control: { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.gif,.svg' },
+    description: 'Your own logo or SVG in the icon slot. Clear it to go back to the icon.',
+    if: onBar,
+    table: { category: BAR },
+  },
+  chatbarSize: { name: 'Size', control: 'inline-radio', options: ['sm', 'md', 'lg'], if: onBar, table: { category: BAR } },
+  chatbarShape: { name: 'Bar shape', control: 'inline-radio', options: ['tab', 'pill'], description: 'tab: docked, top corners rounded, a chevron. pill: fully rounded, the icon at the end.', if: { arg: 'trigger', eq: 'chatbar' }, table: { category: BAR } },
+  chatcardTone: { name: 'Card colours', control: 'inline-radio', options: ['surface', 'brand'], if: onCard, table: { category: BAR } },
+  chatcardAlign: { name: 'Card alignment', control: 'inline-radio', options: ['start', 'center'], if: onCard, table: { category: BAR } },
+  chatbarFill: { name: 'Fill', control: 'inline-radio', options: ['solid', 'gradient'], description: 'The brand gradient behind the bar, or the card with brand colours (Launcher group: gradient colours).', if: onBar, table: { category: BAR } },
+  chatbarFlat: { name: 'No shadow', control: 'boolean', if: onBar, table: { category: BAR } },
+  chatbarHideOnOpen: { name: 'Hide while open', control: 'boolean', description: 'The close button of the panel closes the chat.', if: onBar, table: { category: BAR } },
+  chatbarTruncate: { name: 'One line with ellipsis', control: 'boolean', description: 'The bar text stays on one line and ends in … when the bar is too narrow.', if: { arg: 'trigger', eq: 'chatbar' }, table: { category: BAR } },
+  chatbarHoverZoom: { name: 'Zoom on hover', control: 'boolean', description: 'Grows slightly on hover (motion.scale.hover); never under reduced motion.', if: onBar, table: { category: BAR } },
 
-  greet: { name: 'Show greeting', control: 'boolean', table: { category: GREET } },
+  greet: {
+    name: 'Show greeting',
+    control: 'boolean',
+    description: 'With the launcher or the chat bar. Not available with the chat card.',
+    if: { arg: 'trigger', neq: 'chatcard' },
+    table: { category: GREET },
+  },
+  greetOnChatcard: {
+    name: 'Show greeting',
+    control: false,
+    description: '⚠️ Not available with the chat card: the card is the first view and takes the greeting’s place. Choose the launcher or the chat bar to show a greeting.',
+    if: { arg: 'trigger', eq: 'chatcard' },
+    table: { category: GREET },
+  },
   greetDelay: { name: 'Delay (s)', control: { type: 'range', min: 0, max: 10, step: 0.5 }, if: onGreet, table: { category: GREET } },
   greetHeading: { name: 'Heading', control: 'text', if: onGreet, table: { category: GREET } },
   greetText: { name: 'Text', control: 'text', if: onGreet, table: { category: GREET } },
@@ -778,7 +858,11 @@ const meta = {
   tags: ['!autodocs'],
   args: defaults,
   argTypes,
-  render: (args) => {
+  render: (args, { allArgs }) => {
+    const [, updateArgs] = useArgs<WidgetConfig>();
+    // The chat card never has a greeting: its switch turns off, so the greeting's own controls hide with it.
+    // (`args` leaves out a hidden control's value, so the check reads `allArgs`.)
+    if (allArgs.trigger === 'chatcard' && allArgs.greet) updateArgs({ greet: false });
     previewBrandGradient(args);
     return html`<ds-story-chat-widget .config=${{ ...args }}></ds-story-chat-widget>`;
   },
@@ -792,7 +876,7 @@ export const Widget: Story = {};
 /** The same widget with a bar instead of a round launcher. */
 export const WithChatbar: Story = { args: { trigger: 'chatbar' } };
 /** A card with a heading, a line of text and a call to action. */
-export const WithChatcard: Story = { args: { trigger: 'chatcard' } };
+export const WithChatcard: Story = { args: { trigger: 'chatcard', greet: false } };
 /** The bottom inline-start corner (bottom left in left-to-right text). */
 export const StartCorner: Story = { args: { corner: 'start' } };
 /** The top inline-end corner: the panel opens below a rounded launcher with a ring. */

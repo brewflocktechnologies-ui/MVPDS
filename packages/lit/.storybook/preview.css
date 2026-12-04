@@ -92,6 +92,11 @@
   justify-content: flex-end;
 }
 
+/* A bar narrower than its text, to show `truncate`. */
+.story-narrow-bar {
+  inline-size: calc(var(--ds-spacing-xxxl) * 5);
+}
+
 .story-tooltip-stage.story-row {
   gap: calc(var(--ds-spacing-xxxl) * 3);
 }

@@ -49,7 +49,7 @@ features and variants. Its looks are not controls: they are the selected tenant'
 | Organism | `ds-chat-form` | `cw-chat-form` + `cw-form-field` | Same schema shape (`id`, `title`, `subtitle`, `fields`). |
 | Organism | `ds-welcome-card` | `cw-welcome-card` + `cw-welcome-cta` | |
 | Organism | `ds-greet-window` | `cw-greet-window` | `icon`, `media-size`, `media-align`, `media-motion`, `text-align`, `dismiss-placement`, `input`, `input-layout`, `input-placement`, `input-delay`, `placeholder`. |
-| Organism | `ds-chatbar` | `cw-chatbar` | `layout` bar / card. |
+| Organism | `ds-chatbar` | `cw-chatbar` | `layout` bar / card, `icon` (+ `icon` slot), `size`, `shape` (bar), `tone` and `align` (card), `fill`, `flat`, `hide-on-open`, `truncate`, `hover-zoom`, `badge-placement` / `-tone` / `-max` / `-dot` / `-pulse`. |
 | Organism | `ds-image-cropper` | `cw-image-cropper` | Pointer and keyboard; `ds-crop` gives a PNG data URL. |
 | Template | `ds-chat-widget-layout` | `cw-widget-layout` | Slots `trigger`, `greet`, `panel`; `corner`, `position`. |
 
@@ -132,6 +132,19 @@ Behaviour keys stay props (copy and features are the product's per-widget config
 | `bubble.borderRadius` | `shape` (`circle` / `rounded` / `square`: `radius.circular` / `.xlarge` / `.medium`) |
 | `bubble.outlineRing.enabled` | `ring` (`always`, or `hover`; colour `color.brand.ring`, width `stroke.width.thick`, with a gap in the card colour; the focus outline is drawn outside it) |
 | `bubble.iconType` + `lucideIcon` | `icon` (a registry name; empty: the built-in chat bubble) |
+| `chatbar.lucideIcon` | `icon` on `ds-chatbar` (the bar's glyph, empty: `message-circle`; above the card's heading when set) |
+| `chatbar.iconType` image / custom SVG, `iconImageUrl`, `iconFit`, `iconOpacity`, `iconBlend`, `iconWidth` / `iconHeight` | the `icon` slot of `ds-chatbar` (an `<img>` or `<svg>`, sized to the icon at each `size`) |
+| `chatbar.width` / `.height` / `.textSize` | `size` on `ds-chatbar` (`sm` / `md` / `lg`: text, icon and card width from `font.size.*` and `spacing.xxxl` multiples) |
+| `chatbar.borderRadius` (bar), text then icon | `shape="pill"` on the bar (`radius.circular`, text first, the icon at the end, no chevron); `tab`, the default, is docked with its top corners rounded |
+| `chatbar.bgColor` card fill, `buttonBg` / `buttonTextColor`, centred card | `tone="brand"` (`color.brand.background`, `color.foreground.on-brand`; the button in `color.surface.card` with `color.brand.foreground`) and `align="center"` on the card |
+| `chatbar.gradientEnabled`, `.gradientStops`, `.gradientAngle` | `fill="gradient"`: the brand gradient tokens behind the bar, or the card with `tone="brand"` (`linear` only) |
+| `chatbar.shadow: false` | `flat` |
+| `chatbar.hideOnOpen` | `hide-on-open` (the panel then owns closing) |
+| `chatbar.badge` (position, colours, animation) | the launcher's badge options on `ds-chatbar`: `badge-placement` (four logical corners), `badge-tone` (status tokens), `badge-max`, `badge-dot`, `badge-pulse` |
+| bar text on one line with `…` (newlines become spaces) | `truncate` (bar only; the accessible name stays whole) |
+| hover `scale(1.02)` | `hover-zoom` (`motion.scale.hover`; none under reduced motion) |
+| card collapses to the bar (`activeTriggerOverride = 'chatbar'`, `checkCardToBarCollapse`) | built into `ds-chatbar`: the card is the first view; once the chat it opened closes (by the trigger or the app setting `open` back to false), `layout` becomes `bar` and stays so. The old widget waited for the visitor's first message; this collapses on the first close |
+| greeting with any trigger (`greetWindow.enabled`) | the app decides, from the trigger: one **Show greeting** switch for the launcher and the chat bar; never with the chat card, which is the first view and takes the greeting's place (the Templates/Chat widget story shows the switch as unavailable, with a warning, while the trigger is the chat card) |
 | `bubble.iconType` `image` / `customSvg` | the `icon` slot (`<img slot="icon">` or `<svg slot="icon">`): sized like the registry icon, or covering the whole button, clipped to `shape`, with `icon-fill`. The embed's launcher takes no custom image yet. |
 | the chevron while open | `open-icon` (`close` / `chevron-down`) |
 | `bubble.dots` (on hover) | `hover-dots` (still under reduced motion) |

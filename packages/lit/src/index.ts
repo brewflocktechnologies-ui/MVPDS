@@ -80,7 +80,15 @@ export {
   type GreetMediaSize,
   type GreetTextAlign,
 } from './organisms/greet-window/ds-greet-window.ts';
-export { DsChatbar, type ChatbarLayout } from './organisms/chatbar/ds-chatbar.ts';
+export {
+  DsChatbar,
+  type ChatbarAlign,
+  type ChatbarFill,
+  type ChatbarLayout,
+  type ChatbarShape,
+  type ChatbarSize,
+  type ChatbarTone,
+} from './organisms/chatbar/ds-chatbar.ts';
 export { DsImageCropper, type CropAspect, type CropDetail, type CropShape } from './organisms/image-cropper/ds-image-cropper.ts';
 
 // Templates

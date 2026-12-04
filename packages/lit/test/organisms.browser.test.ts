@@ -343,6 +343,122 @@ describe('ds-chatbar', () => {
     await mount('<ds-chatbar layout="card">Questions about your order?<span slot="text">We reply in minutes.</span></ds-chatbar>');
     await expect.element(page.getByRole('button', { name: 'Questions about your order? We reply in minutes.' })).toBeVisible();
   });
+
+  it('defaults keep the earlier look: a docked tab with message-circle and a chevron, a surface card with no icon, solid, with shadows', async () => {
+    const bar = await mount<DsChatbar>('<ds-chatbar>Chat</ds-chatbar>');
+    const root = bar.shadowRoot!;
+    expect(root.querySelector('.glyph slot > [name]')!.getAttribute('name')).toBe('message-circle');
+    expect(root.querySelector('.chevron')).not.toBeNull();
+    const control = part(bar, 'control');
+    expect(getComputedStyle(control).borderEndStartRadius).toBe('0px');
+    expect(getComputedStyle(control).boxShadow).not.toBe('none');
+    expect(getComputedStyle(root.querySelector('.label')!).whiteSpace).not.toBe('nowrap');
+
+    const card = await mount<DsChatbar>('<ds-chatbar layout="card">Questions?</ds-chatbar>');
+    expect(card.shadowRoot!.querySelector<HTMLElement>('.glyph')!.hidden).toBe(true);
+    expect(getComputedStyle(part(card, 'control')).color).toBe(rgb(tokens['color.foreground.1']));
+    expect(getComputedStyle(part(card, 'control')).textAlign).toBe('start');
+  });
+
+  it('takes the chat platform options: icon, pill shape, brand centred card, size, gradient, no shadow, hide while open (tenant check)', async () => {
+    const bar = await mount<DsChatbar>('<ds-chatbar shape="pill" icon="heart" fill="gradient" flat hide-on-open>Chat with us</ds-chatbar>');
+    const root = bar.shadowRoot!;
+    const control = part(bar, 'control');
+    expect(root.querySelector('.glyph slot > [name]')!.getAttribute('name')).toBe('heart');
+    expect(root.querySelector('.chevron')).toBeNull();
+    // Text first, the icon at the end.
+    expect(root.querySelector('.glyph')!.getBoundingClientRect().left).toBeGreaterThan(root.querySelector('.label')!.getBoundingClientRect().right - 1);
+    expect(getComputedStyle(control).borderEndStartRadius).toBe(tokens['radius.circular']);
+    expect(getComputedStyle(control).boxShadow).toBe('none');
+    await userEvent.unhover(page.getByRole('button'));
+    await expect.poll(() => getComputedStyle(control).backgroundImage).toContain('linear-gradient');
+    await page.getByRole('button', { name: 'Chat with us' }).click();
+    expect(getComputedStyle(bar).display).toBe('none');
+
+    const card = await mount<DsChatbar>(
+      '<ds-chatbar layout="card" tone="brand" align="center" size="lg" icon="message-square">Questions?<span slot="text">We reply.</span></ds-chatbar>',
+    );
+    const cardRoot = card.shadowRoot!;
+    const cardControl = part(card, 'control');
+    expect(cardRoot.querySelector<HTMLElement>('.glyph')!.hidden).toBe(false);
+    expect(cardRoot.querySelector('.glyph slot > [name]')!.getAttribute('name')).toBe('message-square');
+    expect(getComputedStyle(cardControl).color).toBe(rgb(tokens['color.foreground.on-brand']));
+    expect(getComputedStyle(cardControl).textAlign).toBe('center');
+    expect(getComputedStyle(cardRoot.querySelector('.cta')!).backgroundColor).toBe(rgb(tokens['color.surface.card']));
+    expect(getComputedStyle(cardRoot.querySelector('.cta')!).color).toBe(rgb(tokens['color.brand.foreground']));
+    expect(getComputedStyle(cardRoot.querySelector('.label')!).fontSize).toBe(tokens['font.size.500']);
+
+    // An image in the icon slot shows the card's icon area without a registry icon.
+    const custom = await mount<DsChatbar>('<ds-chatbar layout="card">Hi<img slot="icon" alt="" /></ds-chatbar>');
+    await settle(custom);
+    expect(custom.shadowRoot!.querySelector<HTMLElement>('.glyph')!.hidden).toBe(false);
+  });
+
+  it('the card is the first view: once the chat it opened closes, it stays a bar (and keeps focus)', async () => {
+    const card = await mount<DsChatbar>('<ds-chatbar layout="card">Questions?<span slot="text">We reply.</span></ds-chatbar>');
+    const button = page.getByRole('button', { name: 'Questions? We reply.' });
+    await button.click();
+    expect(card.layout).toBe('card');
+    // Closed by the app (the panel's close button), not by the trigger itself.
+    card.open = false;
+    await settle(card.parentElement!);
+    expect(card.layout).toBe('bar');
+    expect(card.getAttribute('layout')).toBe('bar');
+    expect(card.shadowRoot!.querySelector('.chevron')).not.toBeNull();
+
+    // Closed from the trigger: the button keeps focus through the change.
+    const other = await mount<DsChatbar>('<ds-chatbar layout="card">Need help?</ds-chatbar>');
+    const toggle = page.getByRole('button', { name: 'Need help?' });
+    await toggle.click();
+    await toggle.click();
+    await settle(other.parentElement!);
+    expect(other.layout).toBe('bar');
+    expect(deepActiveElement()).toBe(part(other, 'control'));
+
+    // A bar that closes stays a bar; a card that was never opened stays a card.
+    const bar = await mount<DsChatbar>('<ds-chatbar open>Chat</ds-chatbar>');
+    bar.open = false;
+    await settle(bar.parentElement!);
+    expect(bar.layout).toBe('bar');
+    const untouched = await mount<DsChatbar>('<ds-chatbar layout="card">Hi</ds-chatbar>');
+    untouched.open = false;
+    await settle(untouched.parentElement!);
+    expect(untouched.layout).toBe('card');
+  });
+
+  it('takes the launcher badge options, keeps a narrow bar on one line with an ellipsis, and zooms on hover except under reduced motion', async () => {
+    const full = 'Questions about pricing, plans or your account? Chat with us';
+    const bar = await mount<DsChatbar>(
+      `<ds-chatbar truncate hover-zoom unread="120" badge-max="9" badge-tone="brand" badge-placement="bottom-start" badge-pulse>${full}</ds-chatbar>`,
+    );
+    const root = bar.shadowRoot!;
+    const control = part(bar, 'control');
+    const badge = root.querySelector('.badge')!;
+    expect(badge.getAttribute('tone')).toBe('brand');
+    expect(badge.getAttribute('max')).toBe('9');
+    expect(badge.hasAttribute('pulse')).toBe(true);
+    await expect.element(page.getByText('9+')).toBeVisible();
+    await expect.element(page.getByText('120 unread')).toBeInTheDocument();
+    const box = control.getBoundingClientRect();
+    const spot = badge.getBoundingClientRect();
+    expect(spot.left).toBeLessThan(box.left);
+    expect(spot.bottom).toBeGreaterThan(box.bottom);
+
+    // One line, cut with an ellipsis; the button's name stays whole.
+    bar.style.inlineSize = '160px';
+    const label = root.querySelector<HTMLElement>('.label')!;
+    expect(getComputedStyle(label).textOverflow).toBe('ellipsis');
+    expect(getComputedStyle(label).whiteSpace).toBe('nowrap');
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+    await expect.element(page.getByRole('button', { name: full })).toBeVisible();
+
+    await commands.emulateMedia({ reducedMotion: 'no-preference' });
+    await userEvent.hover(page.getByRole('button', { name: full }));
+    await expect.poll(() => new DOMMatrix(getComputedStyle(control).transform).a).toBeGreaterThan(1);
+    await commands.emulateMedia({ reducedMotion: 'reduce' });
+    expect(getComputedStyle(control).transform).toBe('none');
+    await commands.emulateMedia({ reducedMotion: 'no-preference' });
+  });
 });
 
 describe('ds-image-cropper', () => {
