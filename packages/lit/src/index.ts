@@ -55,7 +55,13 @@ export { DsConfirmDialog } from './molecules/confirm-dialog/ds-confirm-dialog.ts
 export { DsChatFooter } from './molecules/chat-footer/ds-chat-footer.ts';
 export { DsConsentBanner } from './molecules/consent-banner/ds-consent-banner.ts';
 export { DsGreetInput, type GreetInputLayout } from './molecules/greet-input/ds-greet-input.ts';
-export { DsWelcomeHero, type HeroAvatar, type WelcomeHeroTone } from './molecules/welcome-hero/ds-welcome-hero.ts';
+export {
+  DsWelcomeHero,
+  type HeroAvatar,
+  type WelcomeHeroAlign,
+  type WelcomeHeroHeadingSize,
+  type WelcomeHeroTone,
+} from './molecules/welcome-hero/ds-welcome-hero.ts';
 
 // Organisms
 export { DsChatHeader, type ExpandDetail } from './organisms/chat-header/ds-chat-header.ts';
@@ -71,7 +77,7 @@ export {
   type FieldChangeDetail,
   type FormSubmitDetail,
 } from './organisms/chat-form/ds-chat-form.ts';
-export { DsWelcomeCard } from './organisms/welcome-card/ds-welcome-card.ts';
+export { DsWelcomeCard, type WelcomeCardFill, type WelcomeCardLayout } from './organisms/welcome-card/ds-welcome-card.ts';
 export {
   DsGreetWindow,
   type GreetDismissPlacement,

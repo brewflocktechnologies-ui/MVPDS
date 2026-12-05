@@ -35,6 +35,10 @@ import type {
   TooltipShape,
   TooltipSize,
   TooltipTone,
+  WelcomeCardFill,
+  WelcomeCardLayout,
+  WelcomeHeroAlign,
+  WelcomeHeroHeadingSize,
   WidgetCorner,
 } from '../../index.ts';
 import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
@@ -129,6 +133,15 @@ interface WidgetConfig extends BrandGradientArgs {
   welcomeStartLabel: string;
   welcomeReplyTime: string;
   welcomeTeam: boolean;
+  welcomeTeamPhotos?: string[];
+  welcomeLayout: WelcomeCardLayout;
+  welcomeFill: WelcomeCardFill;
+  welcomeAlign: WelcomeHeroAlign;
+  welcomeIcon: IconName | '';
+  welcomeLogo?: string[];
+  welcomeHeadingSize: WelcomeHeroHeadingSize;
+  welcomeClamp: boolean;
+  welcomeStartIcon: IconName;
   agentName: string;
   presence: Presence;
   expandable: boolean;
@@ -220,6 +233,15 @@ const defaults: WidgetConfig = {
   welcomeStartLabel: 'Send us a message',
   welcomeReplyTime: 'Typically replies in 5 minutes',
   welcomeTeam: true,
+  welcomeTeamPhotos: [],
+  welcomeLayout: 'card',
+  welcomeFill: 'bands',
+  welcomeAlign: 'start',
+  welcomeIcon: '',
+  welcomeLogo: [],
+  welcomeHeadingSize: 'md',
+  welcomeClamp: false,
+  welcomeStartIcon: 'send',
   agentName: 'Sarah',
   presence: 'online',
   expandable: true,
@@ -521,7 +543,12 @@ class StoryChatWidget extends LitElement {
       case 'welcome':
         return html`<ds-welcome-card heading=${c.welcomeHeading} description=${c.welcomeDescription} start-heading=${c.welcomeStartHeading}
           start-label=${c.welcomeStartLabel} reply-time=${c.welcomeReplyTime} avatars-label="Our support team"
-          .avatars=${c.welcomeTeam ? team : []} @ds-start=${() => this.#proceed()} @ds-close=${() => this.#toggle(false)}></ds-welcome-card>`;
+          layout=${c.welcomeLayout} fill=${c.welcomeFill} align=${c.welcomeAlign} icon=${c.welcomeIcon} heading-size=${c.welcomeHeadingSize}
+          ?clamp=${c.welcomeClamp} start-icon=${c.welcomeStartIcon}
+          .avatars=${c.welcomeTeam ? team.map((member, i) => ({ ...member, src: c.welcomeTeamPhotos?.[i] })) : []}
+          @ds-start=${() => this.#proceed()} @ds-close=${() => this.#toggle(false)}
+          >${c.welcomeLogo?.[0] ? html`<img slot="logo" alt=${`${c.brand} logo`} src=${c.welcomeLogo[0]} />` : nothing}</ds-welcome-card
+        >`;
       case 'prechat':
         return html`<ds-chat-form .schema=${prechatSchema}
           @ds-form-submit=${(e: CustomEvent<{ values: Record<string, string> }>) => this.#start(e.detail.values)}></ds-chat-form>`;
@@ -818,10 +845,66 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   welcome: { name: 'Show welcome card', control: 'boolean', description: 'Off: opening goes straight to the pre-chat form or the conversation.', table: { category: WELCOME } },
   welcomeHeading: { name: 'Heading', control: 'text', if: onWelcome, table: { category: WELCOME } },
   welcomeDescription: { name: 'Description', control: 'text', if: onWelcome, table: { category: WELCOME } },
-  welcomeStartHeading: { name: 'Start heading', control: 'text', if: onWelcome, table: { category: WELCOME } },
+  welcomeLayout: {
+    name: 'Layout',
+    control: 'inline-radio',
+    options: ['card', 'plain', 'boxed'],
+    description:
+      'card: a start card with a heading, the reply time and a button. plain: one large start button on the brand fill. boxed: the logo on the brand fill, then one card with the text and a large start button.',
+    if: onWelcome,
+    table: { category: WELCOME },
+  },
+  welcomeFill: {
+    name: 'Fill',
+    control: 'inline-radio',
+    options: ['bands', 'gradient'],
+    description:
+      'bands: text on solid brand fills, the gradient only behind the start action. gradient: one brand gradient behind the whole card (Launcher group: gradient colours and angle); axe cannot check text contrast on it.',
+    if: onWelcome,
+    table: { category: WELCOME },
+  },
+  welcomeAlign: { name: 'Alignment', control: 'inline-radio', options: ['start', 'center'], description: 'The logo, text and avatars.', if: onWelcome, table: { category: WELCOME } },
+  welcomeIcon: {
+    name: 'Icon',
+    control: { type: 'select', labels: { '': 'None' } },
+    options: ['', 'message-circle', 'message-square', 'chat-lines', 'help-circle', 'sparkles', 'heart'],
+    description: 'Shown in the logo’s place while there is no logo.',
+    if: onWelcome,
+    table: { category: WELCOME },
+  },
+  welcomeLogo: {
+    name: 'Upload logo',
+    control: { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.gif,.svg' },
+    description: 'Your logo in the logo slot, in place of the icon.',
+    if: onWelcome,
+    table: { category: WELCOME },
+  },
+  welcomeHeadingSize: { name: 'Heading size', control: 'inline-radio', options: ['sm', 'md', 'lg'], if: onWelcome, table: { category: WELCOME } },
+  welcomeClamp: {
+    name: 'Limit lines',
+    control: 'boolean',
+    description: 'Heading at most three lines and description at most two, ending in …',
+    if: onWelcome,
+    table: { category: WELCOME },
+  },
+  welcomeStartHeading: { name: 'Start heading', control: 'text', description: 'Card layout only.', if: onWelcome, table: { category: WELCOME } },
   welcomeStartLabel: { name: 'Start button', control: 'text', if: onWelcome, table: { category: WELCOME } },
-  welcomeReplyTime: { name: 'Reply time', control: 'text', description: 'The line under the start button.', if: onWelcome, table: { category: WELCOME } },
+  welcomeStartIcon: {
+    name: 'Start button icon',
+    control: 'select',
+    options: ['send', 'chat-lines', 'message-circle', 'message-square', 'sparkles'],
+    if: onWelcome,
+    table: { category: WELCOME },
+  },
+  welcomeReplyTime: { name: 'Reply time', control: 'text', description: 'Under the start heading (card), or the start button’s second line (plain, boxed).', if: onWelcome, table: { category: WELCOME } },
   welcomeTeam: { name: 'Team avatars', control: 'boolean', if: onWelcome, table: { category: WELCOME } },
+  welcomeTeamPhotos: {
+    name: 'Team photos',
+    control: { type: 'file', accept: '.png,.jpg,.jpeg,.webp,.gif,.svg' },
+    description: 'Pictures for the avatars, in order; an avatar without one shows initials.',
+    if: { arg: 'welcomeTeam' },
+    table: { category: WELCOME },
+  },
 
   agentName: { name: 'Agent name', control: 'text', table: { category: HEADER } },
   presence: { name: 'Agent presence', control: 'inline-radio', options: ['online', 'away', 'busy', 'offline'], table: { category: HEADER } },

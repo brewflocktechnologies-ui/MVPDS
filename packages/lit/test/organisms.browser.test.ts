@@ -237,6 +237,64 @@ describe('ds-welcome-card', () => {
     card.focus();
     await expect.poll(deepActiveElement).toBe(page.getByRole('button', { name: 'Send us a message' }).element());
   });
+
+  it('plain: one large start button with the reply time inside, no start heading; focus() reaches it', async () => {
+    const card = await mount<DsWelcomeCard>(
+      '<ds-welcome-card layout="plain" heading="Hi" reply-time="Typically replies in 5 minutes" start-icon="chat-lines"></ds-welcome-card>',
+    );
+    const onStart = vi.fn();
+    card.addEventListener('ds-start', onStart);
+    expect(page.getByRole('heading', { name: 'Start a conversation' }).query()).toBeNull();
+    const start = page.getByRole('button', { name: 'Send us a message Typically replies in 5 minutes' });
+    await start.click();
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(start.element().querySelector('[name="chat-lines"]')).not.toBeNull();
+    card.focus();
+    await expect.poll(deepActiveElement).toBe(start.element());
+    // Text on a solid card-coloured button, never on the gradient.
+    expect(getComputedStyle(start.element()).backgroundColor).toBe(rgb(tokens['color.surface.card']));
+  });
+
+  it('boxed: the logo icon on the brand fill, the text and a brand start button on one card', async () => {
+    const card = await mount<DsWelcomeCard>(
+      '<ds-welcome-card layout="boxed" heading="Hi there" description="Ask us anything." icon="message-circle" align="center"></ds-welcome-card>',
+    );
+    const root = card.shadowRoot!;
+    const [logoHero, textHero] = [root.querySelector('.top > *')!, root.querySelector('.box > *')!];
+    expect(logoHero.shadowRoot!.querySelector('.logo-icon')).not.toBeNull();
+    expect(logoHero.shadowRoot!.querySelector('.heading')).toBeNull();
+    expect(textHero.shadowRoot!.querySelector('.heading')!.textContent).toBe('Hi there');
+    expect(textHero.shadowRoot!.querySelector('.logo-icon')).toBeNull();
+    expect(textHero.getAttribute('align')).toBe('center');
+    expect(getComputedStyle(root.querySelector('.box')!).backgroundColor).toBe(rgb(tokens['color.surface.card']));
+    const start = page.getByRole('button', { name: 'Send us a message' });
+    expect(getComputedStyle(start.element()).backgroundColor).toBe(rgb(tokens['color.brand.background']));
+    expect(getComputedStyle(start.element()).color).toBe(rgb(tokens['color.foreground.on-brand']));
+  });
+
+  it('fill="gradient": one brand gradient behind the whole card, the bands clear (tenant check)', async () => {
+    for (const system of ['default', 'alt']) {
+      const host = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi" fill="gradient"></ds-welcome-card>', { system });
+      const t = systemTokens(system, 'light');
+      const image = getComputedStyle(part(host, 'card')).backgroundImage;
+      expect(image).toContain('linear-gradient');
+      expect(image).toContain(rgb(t['color.brand.background']));
+      expect(image).toContain(rgb(t['color.brand.background-gradient-end']));
+      for (const band of ['middle', 'bottom']) {
+        const style = getComputedStyle(host.shadowRoot!.querySelector(`.${band}`)!);
+        expect(style.backgroundImage).toBe('none');
+        expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      }
+    }
+  });
+
+  it('card: an empty start heading leaves no empty heading; start-icon reaches the button', async () => {
+    const card = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi" start-heading="" start-icon="sparkles"></ds-welcome-card>');
+    const section = card.shadowRoot!.querySelector('.start')!;
+    expect(section.querySelector('h3')).toBeNull();
+    expect(section.hasAttribute('aria-labelledby')).toBe(false);
+    expect(section.querySelector('[name="sparkles"]')).not.toBeNull();
+  });
 });
 
 describe('ds-greet-window', () => {

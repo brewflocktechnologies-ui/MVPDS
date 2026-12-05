@@ -96,7 +96,7 @@ radius props. A tenant's existing config maps onto canonical tokens once, in the
 | `accentColor`, `bubble.bgColor`, `sendButtonBgActive`, `confirmBg` | `color.brand.background` (+ `-hover`, `-pressed`) |
 | `headerTextColor` on the accent, `sendButtonColorActive` | `color.foreground.on-brand` |
 | a second gradient colour (`bubble.gradient`, welcome `bgGradient`) | `color.brand.background-gradient-end` |
-| a middle gradient stop, `bubble.gradientAngle` | `color.brand.background-gradient-mid`, `gradient.brand.angle` (degrees; the welcome card stays top to bottom) |
+| a middle gradient stop, `bubble.gradientAngle` | `color.brand.background-gradient-mid`, `gradient.brand.angle` (degrees; the welcome card's default bands stay top to bottom, `fill="gradient"` follows the angle) |
 | `bubble.outlineRing.color` | `color.brand.ring` |
 | `bubble.hoverScale`, badge pulse scale | `motion.scale.hover`, `motion.scale.pulse` |
 | `bubble.idleAnim.duration`, dot timing | `motion.duration.attention` (capped so three plays stay under five seconds), `motion.duration.loop` |
@@ -157,7 +157,15 @@ Behaviour keys stay props (copy and features are the product's per-widget config
 | greet input box below the card, `inputBox.openingTimeAfterInitialLoadSec` | `input-placement` (`inside` / `below`), `input-delay` (seconds after the greeting opens) |
 | greet floating close button | `dismiss-placement="outside"`: a small round button above the card, in the inverse colours |
 | `sendIconType` (`send` / `arrow`) | `send-icon` (`send` / `arrow-up`) |
-| `welcome.buttonSubtext` | `reply-time` on `ds-welcome-card` |
+| `welcome.buttonSubtext` | `reply-time` on `ds-welcome-card` (under the start heading, or the start button's second line in `plain` and `boxed`) |
+| `welcome.cardLayout` `normal` / `glassy` | `layout="plain"` (one large start button on the brand fill) / `layout="boxed"` (the logo on the brand fill, then one solid card with the text and the start button); `card`, the default, has a start card with `start-heading`. The glass (translucent fill, blur) is not carried over |
+| `welcome.cardAlign`, `textAlign`, `logoAlign`, `avatarAlign` | `align` (`start` / `center`) on `ds-welcome-card` and `ds-welcome-hero`: logo, text and avatars together |
+| `welcome.logoUrl`, the fallback `MessageCircle` logo | the `logo` slot; `icon` (a registry name) shows while the slot is empty |
+| welcome `bgGradient` (the whole card on the gradient) | `fill="gradient"`: one brand gradient behind the whole card (`color.brand.background` → `-gradient-mid` → `-gradient-end` at `gradient.brand.angle`). Opt-in: by default (`bands`) text stays on solid fills and the gradient shows only behind the start action |
+| `welcome.titleFontSize`, `descriptionFontSize` | `heading-size` (`sm` / `md` / `lg`: `font.size.500` / `.600` / `.700`) |
+| title cut at three lines, description at two | `clamp` (opt-in: cut text is lost at high zoom) |
+| welcome button icon (`ChatLines`) | `start-icon` (default `send`) |
+| `welcome.avatars` image URLs | `avatars` items with `src` |
 | voice / video call, close chat, pre- and post-chat | `actions` slot of `ds-chat-header`, `ds-menu` items, `ds-chat-form` schemas (the story has a post-chat rating) |
 
 Not carried over: glass / backdrop blur, neon glow, inner shadow, background overlays and blend

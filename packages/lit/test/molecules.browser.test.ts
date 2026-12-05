@@ -674,4 +674,28 @@ describe('ds-welcome-hero', () => {
     await expect.element(page.getByRole('img', { name: 'Our team' })).toBeVisible();
     await expectTokenDriven('<ds-welcome-hero heading="Hi"></ds-welcome-hero>', 'hero', 'color', 'color.foreground.on-brand');
   });
+
+  it('centres, shows the icon until a logo is slotted, sizes the heading and limits lines', async () => {
+    const hero = await mount<DsWelcomeHero>(
+      '<ds-welcome-hero heading="Hi" description="We reply in minutes." align="center" icon="message-circle" clamp></ds-welcome-hero>',
+    );
+    const root = hero.shadowRoot!;
+    expect(getComputedStyle(part(hero, 'hero')).alignItems).toBe('center');
+    expect(getComputedStyle(part(hero, 'hero')).textAlign).toBe('center');
+    expect(root.querySelector('.logo-icon')).not.toBeNull();
+    hero.append(Object.assign(document.createElement('img'), { slot: 'logo', alt: 'Acme' }));
+    await settle(hero.parentElement!);
+    expect(root.querySelector('.logo-icon')).toBeNull();
+    const heading = root.querySelector<HTMLElement>('.heading')!;
+    expect(getComputedStyle(heading).webkitLineClamp).toBe('3');
+    expect(getComputedStyle(root.querySelector('.description')!).webkitLineClamp).toBe('2');
+    const size = () => parseFloat(getComputedStyle(heading).fontSize);
+    const md = size();
+    hero.headingSize = 'lg';
+    await settle(hero.parentElement!);
+    expect(size()).toBeGreaterThan(md);
+    hero.headingSize = 'sm';
+    await settle(hero.parentElement!);
+    expect(size()).toBeLessThan(md);
+  });
 });
