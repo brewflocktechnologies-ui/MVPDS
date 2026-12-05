@@ -13,7 +13,7 @@
  * `DS_CATALOG_REQUIRED=1` and the platform cannot be reached.
  */
 import type { Plugin, ViteDevServer } from 'vite';
-import { emptyCatalog, fetchCatalog, type FetchCatalogOptions, type PlatformCatalog } from './catalog.ts';
+import { emptyCatalog, fetchCatalog, type PlatformCatalog } from './catalog.ts';
 import { findConfigFile, readConfigFile, resolvePlatformConfig, PlatformConfigError, type PlatformFileConfig } from './config.ts';
 
 export const VIRTUAL_MODULE_ID = 'virtual:ds-platform-catalog';
@@ -29,7 +29,7 @@ export interface PlatformCatalogPluginOptions {
   /** A config file path, `false` to ignore any file, or undefined to look for `design-platform.config.json` above the app. */
   configFile?: string | false;
   /** Replaces `fetch` (tests). */
-  fetch?: FetchCatalogOptions['fetch'];
+  fetch?: typeof fetch;
   log?: (message: string) => void;
   /**
    * How long a loaded catalogue is reused (ms, default 1500), so the page's HTML hook and its module import
@@ -132,7 +132,8 @@ export function platformCatalog(options: PlatformCatalogPluginOptions = {}): Pla
     },
     async load(id) {
       if (id !== RESOLVED_ID) return undefined;
-      const catalog = command === 'build' ? await (buildCatalog ??= load()) : await load();
+      if (command === 'build') buildCatalog ??= load();
+      const catalog = await (command === 'build' ? buildCatalog : load());
       return `export default ${JSON.stringify(catalog)};`;
     },
   };

@@ -380,6 +380,7 @@ export class DsChatbar extends ScopedElementsMixin(DsElement) {
     const icon = this.scopedTag('ds-icon');
     const badge = this.scopedTag('ds-badge');
     const card = this.layout === 'card';
+    const chevron = this.shape === 'pill' ? nothing : html`<${icon} name="chevron-down" class="chevron"></${icon}>`;
     const unread =
       this.unread > 0 && !this.open
         ? html`<${badge}
@@ -407,7 +408,7 @@ export class DsChatbar extends ScopedElementsMixin(DsElement) {
             <span class="cta" aria-hidden="true">${this.ctaLabel}<${icon} name="send"></${icon}></span>`
         : html`${this.#renderGlyph(this.icon || 'message-circle', false)}
             <span class="label"><slot></slot></span>
-            ${this.shape === 'pill' ? nothing : html`<${icon} name="chevron-down" class="chevron"></${icon}>`}`}
+            ${chevron}`}
       ${unread}
     </button>`;
   }

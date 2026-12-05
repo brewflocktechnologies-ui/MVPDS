@@ -161,6 +161,20 @@ function applyPins(pins: unknown, authored: Record<ColorMode, Values>, errors: I
 const valuesOf = (layer: GeneratedMode): Values => Object.fromEntries(Object.entries(layer).map(([n, g]) => [n, g!.value]));
 const other = (mode: ColorMode): ColorMode => (mode === 'dark' ? 'light' : 'dark');
 
+/** Generates `mode`'s missing colours from the other mode, warning when that mixes authored and generated colours. */
+function fillFromOtherMode(mode: ColorMode, authored: Record<ColorMode, Values>, layers: Record<ColorMode, GeneratedMode>, warnings: Issue[]): void {
+  let from: Values;
+  if (mode === 'light') from = authored.dark;
+  else from = { ...valuesOf(layers.light), ...authored.light };
+  const fromOther = generateModeFrom(mode, from);
+  const filled = Object.keys(fromOther).filter((n) => !(n in authored[mode]) && isModeDependent(n));
+  const authoredColours = Object.keys(authored[mode]).some(isModeDependent);
+  if (filled.length && authoredColours) {
+    warnings.push({ token: mode, mode, reason: `${filled.length} token(s) ${mode} does not author were generated from ${other(mode)} (mixed mode)` });
+  }
+  Object.assign(layers[mode], fromOther);
+}
+
 /** Generated layers per mode (never for authored tokens) and their provenance. */
 function generate(
   input: CompileInput,
@@ -179,16 +193,7 @@ function generate(
   const crossMode = { dark: input.generate?.darkFromLight ?? !isSeed, light: input.generate?.lightFromDark ?? !isSeed };
   // Light first from dark's AUTHORED values, then dark from light's authored and generated values.
   for (const mode of ['light', 'dark'] as const) {
-    if (crossMode[mode]) {
-      const from = mode === 'light' ? authored.dark : { ...valuesOf(layers.light), ...authored.light };
-      const fromOther = generateModeFrom(mode, from);
-      const filled = Object.keys(fromOther).filter((n) => !(n in authored[mode]) && isModeDependent(n));
-      const authoredColours = Object.keys(authored[mode]).some(isModeDependent);
-      if (filled.length && authoredColours) {
-        warnings.push({ token: mode, mode, reason: `${filled.length} token(s) ${mode} does not author were generated from ${other(mode)} (mixed mode)` });
-      }
-      Object.assign(layers[mode], fromOther);
-    }
+    if (crossMode[mode]) fillFromOtherMode(mode, authored, layers, warnings);
     const fill = authored[mode]['color.brand.background'];
     const onBrand = authored[mode]['color.foreground.on-brand'] ?? layers[mode]['color.foreground.on-brand']?.value ?? base?.[mode]['color.foreground.on-brand'];
     if (fill && onBrand) Object.assign(layers[mode], generateBrandStates(fill, onBrand));
@@ -280,7 +285,9 @@ async function compile(input: CompileInput, { presets }: CompileOptions, privile
   if (!metaValid || missing.length) return { report };
 
   // Tenant systems may only claim exceptions for unmodified values of the preset they extend.
-  const trust: VendorTrust | undefined = privileges ? privileges.trust : preset ? { kind: 'extends', preset: preset.manifest.id } : undefined;
+  let trust: VendorTrust | undefined;
+  if (privileges) trust = privileges.trust;
+  else if (preset) trust = { kind: 'extends', preset: preset.manifest.id };
   const generators = modeRecord((m) =>
     Object.fromEntries(Object.entries(generated[m]).map(([n, g]) => [n, g!.provenance])) as Partial<Record<CanonicalTokenName, GeneratorProvenance>>,
   );

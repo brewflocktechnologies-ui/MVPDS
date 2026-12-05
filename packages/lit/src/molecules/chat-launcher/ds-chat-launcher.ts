@@ -22,6 +22,10 @@ export type LauncherShape = 'circle' | 'rounded' | 'square';
 export type LauncherOpenIcon = 'close' | 'chevron-down';
 /** `always` (or the bare `ring` attribute), only on `hover`, or `none`. */
 export type LauncherRing = 'none' | 'always' | 'hover';
+function ringFromAttribute(value: string | null): LauncherRing {
+  if (value === null) return 'none';
+  return value === '' ? 'always' : (value as LauncherRing);
+}
 export type LauncherBadgePlacement = 'top-end' | 'top-start' | 'bottom-end' | 'bottom-start';
 /** `hover`: on hover and focus. `always`: on screen the whole time the launcher is closed. */
 export type LauncherHintTrigger = 'hover' | 'always';
@@ -271,7 +275,7 @@ export class DsChatLauncher extends ScopedElementsMixin(DsElement) {
   @property({
     reflect: true,
     converter: {
-      fromAttribute: (value: string | null): LauncherRing => (value === null ? 'none' : value === '' ? 'always' : (value as LauncherRing)),
+      fromAttribute: ringFromAttribute,
       toAttribute: (value: LauncherRing): string | null => (value === 'none' ? null : value),
     },
   })
@@ -336,14 +340,16 @@ export class DsChatLauncher extends ScopedElementsMixin(DsElement) {
     const badge = this.scopedTag('ds-badge');
     const spoken = this.unreadLabel.replace('{count}', String(this.unread));
     const tooltip = this.scopedTag('ds-tooltip');
+    const hintAlways = this.hintTrigger === 'always';
+    const hintText = this.open ? '' : this.hint;
     // The wrappers stay while open (only the tooltip text and the motion change), so toggling never re-creates the focused button.
     return html`<span data-attention=${this.open ? 'none' : this.attention}
         >${this.hint
           ? html`<${tooltip}
-              text=${this.open ? '' : this.hint}
+              text=${hintText}
               placement=${this.hintPlacement}
-              trigger=${this.hintTrigger === 'always' ? 'manual' : 'hover'}
-              ?open=${this.hintTrigger === 'always' && !this.open}
+              trigger=${hintAlways ? 'manual' : 'hover'}
+              ?open=${hintAlways && !this.open}
               ?arrow=${this.hintArrow}
               tone=${this.hintTone}
               shape=${this.hintShape}

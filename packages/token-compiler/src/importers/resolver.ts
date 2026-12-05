@@ -46,7 +46,7 @@ function readEntry(doc: ResolverDocument, entry: unknown, index: number): Entry 
   }
   if (entry.type === 'set' && Array.isArray(entry.sources)) return { kind: 'set', sources: entry.sources };
   if (entry.type === 'modifier' && isObject(entry.contexts)) {
-    return { kind: 'modifier', name: String(entry.name ?? `#${index}`), modifier: entry as unknown as ResolverModifier };
+    return { kind: 'modifier', name: typeof entry.name === 'string' || typeof entry.name === 'number' ? String(entry.name) : `#${index}`, modifier: entry as unknown as ResolverModifier };
   }
   throw new Error(`resolutionOrder[${index}] is neither a $ref nor an inline set or modifier`);
 }

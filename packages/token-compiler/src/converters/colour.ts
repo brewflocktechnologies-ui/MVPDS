@@ -37,7 +37,9 @@ export function hueSaturation(h: string): { hue: number; saturation: number } {
   const d = max - min;
   if (d === 0) return { hue: 0, saturation: 0 };
   const saturation = d / max;
-  const raw = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  let raw: number;
+  if (max === r) raw = ((g - b) / d) % 6;
+  else raw = max === g ? (b - r) / d + 2 : (r - g) / d + 4;
   return { hue: (raw * 60 + 360) % 360, saturation };
 }
 

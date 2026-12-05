@@ -109,10 +109,10 @@ function convert(text: string, type: string, backdrop: string | undefined, note:
   return text;
 }
 
-export function importShadcnCss(css: string): ImportResult {
-  const result = emptyImport();
-  const sheet = parseStylesheet(css);
-  const declared: Partial<Record<ColorMode, Map<string, Declaration>>> = {};
+type DeclaredByMode = Partial<Record<ColorMode, Map<string, Declaration>>>;
+
+function collectDeclarations(sheet: ReturnType<typeof parseStylesheet>, result: ImportResult): DeclaredByMode {
+  const declared: DeclaredByMode = {};
   for (const rule of sheet.rules) {
     const mode = own(modeSelectors, rule.selector);
     if (!mode) {
@@ -122,6 +122,46 @@ export function importShadcnCss(css: string): ImportResult {
     const decls = (declared[mode] ??= new Map());
     for (const d of rule.declarations) decls.set(d.name, d);
   }
+  return declared;
+}
+
+/** One mode's declarations imported into canonical tokens; records the shadcn names it used. */
+function importMode(mode: ColorMode, decls: Map<string, Declaration>, declared: DeclaredByMode, result: ImportResult, used: Set<string>): ImportedMode {
+  const lookup: Lookup = (name) => {
+    const declaration = decls.get(name) ?? declared.light?.get(name);
+    if (declaration) return declaration.value;
+    const shadcnName = canonicalByVar.get(name);
+    return shadcnName ? lookup(shadcnName) : undefined;
+  };
+  const resolve = varResolver(lookup);
+  // Resolved once per mode; an unusable backdrop just leaves translucent colours for the sanitizer to report.
+  let backdrop: string | undefined;
+  try {
+    backdrop = lookup(shadcnBackdrop) ? resolve(shadcnBackdrop) : undefined;
+  } catch {
+    backdrop = undefined;
+  }
+  // As in the cascade, `.dark` only overrides: every `:root` variable also applies in dark.
+  const names = new Set([...(declared.light?.keys() ?? []), ...decls.keys()]);
+  const imported: ImportedMode = {};
+  for (const name of names) {
+    const canonical = own(shadcnToCanonical, name);
+    if (!canonical) continue;
+    used.add(name);
+    const note = (reason: string) => result.warnings.push({ token: name, mode, reason });
+    try {
+      imported[canonical] = { value: convert(resolve(name), canonicalTypes.get(canonical)!, backdrop, note), source: name };
+    } catch (err) {
+      result.errors.push({ token: name, mode, reason: errorMessage(err) });
+    }
+  }
+  return imported;
+}
+
+export function importShadcnCss(css: string): ImportResult {
+  const result = emptyImport();
+  const sheet = parseStylesheet(css);
+  const declared = collectDeclarations(sheet, result);
   result.warnings.push(...sheet.skipped.map((s) => ({ token: 'stylesheet', reason: `skipped ${s}` })));
 
   const seen: string[] = [];
@@ -129,36 +169,8 @@ export function importShadcnCss(css: string): ImportResult {
   for (const mode of ['light', 'dark'] as const) {
     const decls = declared[mode];
     if (!decls) continue;
-    const lookup: Lookup = (name) => {
-      const declaration = decls.get(name) ?? declared.light?.get(name);
-      if (declaration) return declaration.value;
-      const shadcnName = canonicalByVar.get(name);
-      return shadcnName ? lookup(shadcnName) : undefined;
-    };
-    const resolve = varResolver(lookup);
-    // Resolved once per mode; an unusable backdrop just leaves translucent colours for the sanitizer to report.
-    let backdrop: string | undefined;
-    try {
-      backdrop = lookup(shadcnBackdrop) ? resolve(shadcnBackdrop) : undefined;
-    } catch {
-      backdrop = undefined;
-    }
     seen.push(...decls.keys());
-    // As in the cascade, `.dark` only overrides: every `:root` variable also applies in dark.
-    const names = new Set([...(declared.light?.keys() ?? []), ...decls.keys()]);
-    const imported: ImportedMode = {};
-    for (const name of names) {
-      const canonical = own(shadcnToCanonical, name);
-      if (!canonical) continue;
-      used.add(name);
-      const note = (reason: string) => result.warnings.push({ token: name, mode, reason });
-      try {
-        imported[canonical] = { value: convert(resolve(name), canonicalTypes.get(canonical)!, backdrop, note), source: name };
-      } catch (err) {
-        result.errors.push({ token: name, mode, reason: errorMessage(err) });
-      }
-    }
-    result.modes[mode] = imported;
+    result.modes[mode] = importMode(mode, decls, declared, result, used);
   }
   result.unmapped = unmappedOf(seen, used);
   return result;

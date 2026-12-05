@@ -270,6 +270,7 @@ export class DsGreetWindow extends ScopedElementsMixin(DsElement) {
     const greet = this.scopedTag('ds-greet-input');
     const field =
       this.input && this.fieldShown ? html`<${greet} class="field" .placeholder=${this.placeholder} .layout=${this.inputLayout}></${greet}>` : nothing;
+    const reply = this.inputPlacement === 'below' && field !== nothing ? html`<div class="reply">${field}</div>` : nothing;
     return html`<div part="window" class="window" role="region" aria-label=${this.heading || this.text} aria-hidden=${this.open ? 'false' : 'true'}>
       <${iconButton} class="close" variant="subtle" size="small" .label=${this.dismissLabel} @click=${() => emit(this, 'ds-dismiss', null)}
         >${closeIcon}</${iconButton}
@@ -284,6 +285,6 @@ export class DsGreetWindow extends ScopedElementsMixin(DsElement) {
       </button>
       ${this.inputPlacement === 'inside' ? field : nothing}
     </div>
-    ${this.inputPlacement === 'below' && field !== nothing ? html`<div class="reply">${field}</div>` : nothing}`;
+    ${reply}`;
   }
 }

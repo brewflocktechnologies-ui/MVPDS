@@ -144,10 +144,11 @@ function colourRule(spec: ColourSpec): Rule<M3Context> {
     if (!picked) throw new Error(`${ctx.folder}: no role for ${row.name} reaches ${spec.min}:1 (${[...(spec.on ?? []), spec.text].filter(Boolean).join(', ')})`);
     const { chosen, index } = picked;
     const first = spec.pick[0]!;
+    const firstName = typeof first === 'string' ? first : 'mix';
     return {
       value: chosen.value,
       kind: index > 0 ? 'gate-adjusted' : 'zip',
-      source: chosen.source + (index > 0 ? ` (first choice ${typeof first === 'string' ? first : 'mix'} fails ${spec.min}:1)` : ''),
+      source: chosen.source + (index > 0 ? ` (first choice ${firstName} fails ${spec.min}:1)` : ''),
     };
   };
 }
@@ -273,7 +274,11 @@ export function listSchemes(read: ExportReader): SchemeSummary[] {
 export function defaultPair(schemes: SchemeSummary[], choice: { light?: string; dark?: string } = {}): { light?: string; dark?: string } {
   const pick = (mode: SchemeMode, wanted: string | undefined): string | undefined => {
     if (wanted && schemes.some((s) => s.folder === wanted)) return wanted;
-    const rank = (s: SchemeSummary) => (s.folder === mode ? 0 : s.folder.endsWith(mode === 'light' ? '-lt' : '-dt') ? 1 : 2);
+    const suffix = mode === 'light' ? '-lt' : '-dt';
+    const rank = (s: SchemeSummary) => {
+      if (s.folder === mode) return 0;
+      return s.folder.endsWith(suffix) ? 1 : 2;
+    };
     return schemes.filter((s) => s.mode === mode).sort((x, y) => rank(x) - rank(y) || x.folder.localeCompare(y.folder))[0]?.folder;
   };
   return { light: pick('light', choice.light), dark: pick('dark', choice.dark) };

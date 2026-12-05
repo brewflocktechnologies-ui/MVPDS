@@ -38,7 +38,7 @@ function Card({
   className,
   children,
   ...props
-}: CardProps) {
+}: Readonly<CardProps>) {
   const Heading = `h${headingLevel}` as const;
   const hasHeading = title != null || subtitle != null;
   const hasHeader = hasHeading || actions != null;

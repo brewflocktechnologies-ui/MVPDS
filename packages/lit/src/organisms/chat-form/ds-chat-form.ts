@@ -48,6 +48,11 @@ export interface FormSubmitDetail {
   values: ChatFormValues;
 }
 
+function autocompleteFor(field: ChatFormField): string {
+  if (field.type === 'email' || field.type === 'tel') return field.type;
+  return field.name === 'name' ? 'name' : '';
+}
+
 const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 /**
@@ -185,7 +190,7 @@ export class DsChatForm extends ScopedElementsMixin(DsElement) {
         ?disabled=${this.disabled || this.submitting} @ds-input=${onInput}></${tag}>`;
     }
     const tag = this.scopedTag('ds-input');
-    const autocomplete = field.type === 'email' ? 'email' : field.type === 'tel' ? 'tel' : field.name === 'name' ? 'name' : '';
+    const autocomplete = autocompleteFor(field);
     return html`<${tag} name=${field.name} type=${field.type === 'number' ? 'text' : field.type}
       inputmode=${field.type === 'number' ? 'numeric' : nothing} autocomplete=${autocomplete || nothing}
       .label=${common.label} .hint=${common.hint} .error=${common.error} .placeholder=${common.placeholder} .value=${value}

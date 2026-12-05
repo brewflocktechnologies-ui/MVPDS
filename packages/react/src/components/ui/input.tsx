@@ -54,7 +54,7 @@ function Input({
   'aria-describedby': describedByProp,
   'aria-invalid': ariaInvalidProp,
   ...props
-}: InputProps) {
+}: Readonly<InputProps>) {
   const generatedId = useId();
   const inputId = id ?? `ds-input-${generatedId}`;
   const hintId = `${inputId}-hint`;

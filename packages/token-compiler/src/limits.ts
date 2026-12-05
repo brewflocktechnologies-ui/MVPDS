@@ -20,6 +20,12 @@ export const inputLimits = {
 
 const issue = (reason: string): Issue => ({ token: 'source', reason });
 
+/** Characters a scalar counts for toward the byte limit. */
+function scalarSize(node: unknown): number {
+  if (typeof node === 'string') return node.length;
+  return typeof node === 'number' || typeof node === 'boolean' ? 8 : 0;
+}
+
 /** Checks JSON-like documents against the size, token-count and depth limits. */
 export function checkDocuments(documents: unknown[]): Issue | undefined {
   let bytes = 0;
@@ -28,8 +34,7 @@ export function checkDocuments(documents: unknown[]): Issue | undefined {
   const stack: { node: unknown; depth: number }[] = documents.map((node) => ({ node, depth: 0 }));
   while (stack.length) {
     const { node, depth } = stack.pop()!;
-    if (typeof node === 'string') bytes += node.length;
-    else if (typeof node === 'number' || typeof node === 'boolean') bytes += 8;
+    bytes += scalarSize(node);
     if (bytes > inputLimits.bytes) return issue(`source is larger than ${inputLimits.bytes} characters`);
     if (typeof node !== 'object' || node === null) continue;
     if (depth > inputLimits.depth) return issue(`nesting is deeper than ${inputLimits.depth} levels`);

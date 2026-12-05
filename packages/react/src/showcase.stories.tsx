@@ -27,7 +27,8 @@ const tenants: TenantSpecimen[] = [
 ];
 const systems = tenants.map((t) => t.system);
 
-function Specimen({ theme, mode }: { theme: TenantSpecimen; mode?: ColorMode }) {
+function Specimen({ theme, mode }: Readonly<{ theme: TenantSpecimen; mode?: ColorMode }>) {
+  const modeLabel = mode === 'light' ? 'Light' : 'Dark';
   return (
     <section
       aria-label={mode ? `${theme.name} ${mode}` : theme.name}
@@ -42,7 +43,7 @@ function Specimen({ theme, mode }: { theme: TenantSpecimen; mode?: ColorMode }) 
       <header>
         <h2>
           {theme.name}
-          {mode ? ` · ${mode === 'light' ? 'Light' : 'Dark'}` : ''}
+          {mode ? ` · ${modeLabel}` : ''}
         </h2>
         <p style={{ margin: 0, color: 'var(--ds-color-foreground-3)', fontSize: 'var(--ds-font-size-200)' }}>
           {theme.description}
@@ -82,7 +83,7 @@ const grid = {
  * The same three component implementations rendered under each tenant at once.
  * Each column is its own local provider; only the canonical `--ds-*` values differ.
  */
-function TenantsSideBySide({ mode }: { mode: ColorModePreference }) {
+function TenantsSideBySide({ mode }: Readonly<{ mode: ColorModePreference }>) {
   return (
     <div style={grid}>
       {tenants.map((tenant) => (

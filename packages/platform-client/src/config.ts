@@ -70,7 +70,7 @@ function platformOrigin(raw: unknown): string {
 
 export function resolvePlatformConfig(env: Env, file: PlatformFileConfig = {}): PlatformConfig {
   const scope = env.DS_SCOPE ?? file.scope ?? 'all';
-  if (scope !== 'all' && scope !== 'tenant') throw new PlatformConfigError(`scope must be "all" or "tenant", not "${String(scope)}"`);
+  if (scope !== 'all' && scope !== 'tenant') throw new PlatformConfigError(`scope must be "all" or "tenant", not ${JSON.stringify(scope)}`);
 
   let tenant: string | undefined;
   if (scope === 'tenant') {

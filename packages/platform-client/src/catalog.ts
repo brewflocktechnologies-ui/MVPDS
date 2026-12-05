@@ -64,7 +64,7 @@ export interface FetchCatalogOptions {
 const MAX_LIST_BYTES = 1024 * 1024;
 const MAX_FILE_BYTES = 512 * 1024;
 const CONCURRENCY = 6;
-const KINDS: readonly string[] = ['preset', 'fixture', 'tenant', 'other'];
+const KINDS: ReadonlySet<string> = new Set(['preset', 'fixture', 'tenant', 'other']);
 
 export function emptyCatalog(
   status: CatalogStatus,
@@ -85,7 +85,8 @@ async function readText(url: string, init: RequestInit, timeoutMs: number, maxBy
     response = await send(url, { ...init, signal: AbortSignal.timeout(timeoutMs), cache: 'no-store' });
   } catch (error) {
     const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
-    throw new LoadError(timedOut ? `timed out after ${timeoutMs} ms` : `could not connect (${error instanceof Error ? error.message : String(error)})`);
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new LoadError(timedOut ? `timed out after ${timeoutMs} ms` : `could not connect (${reason})`);
   }
   if (!response.ok) throw new LoadError(`HTTP ${response.status}`);
   return readBounded(response, maxBytes);
@@ -149,7 +150,7 @@ function readList(text: string): ListEntry[] {
   if (!isRecord(body) || !Array.isArray(body.systems)) throw new LoadError('the catalogue has no "systems" list');
   const entries: ListEntry[] = [];
   for (const raw of body.systems) {
-    if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.version !== 'string' || typeof raw.kind !== 'string' || !KINDS.includes(raw.kind)) continue;
+    if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.version !== 'string' || typeof raw.kind !== 'string' || !KINDS.has(raw.kind)) continue;
     try {
       assertValidSystemId(raw.id);
       assertValidVersion(raw.version);
@@ -233,7 +234,8 @@ async function loadSystem(entry: ListEntry, config: PlatformConfig, send: typeof
   if (problem) throw new LoadError(problem);
 
   // A tenant's default system is labelled with the tenant's name; a variant keeps its own "<Tenant> - <Variant>" label.
-  const label = entry.tenant ? (entry.label.startsWith(`${entry.tenant.name} - `) ? entry.label : entry.tenant.name) : entry.label;
+  let label = entry.label;
+  if (entry.tenant && !entry.label.startsWith(`${entry.tenant.name} - `)) label = entry.tenant.name;
   return {
     system: { id: entry.id, label, version: entry.version, kind: entry.kind, ...(entry.tenant ? { tenant: entry.tenant } : {}), ...(entry.default !== undefined ? { default: entry.default } : {}), system: { manifest, tokens: tokens as DesignSystem['tokens'] } },
     css: cssText.trim(),
@@ -266,9 +268,10 @@ export async function fetchCatalog(config: PlatformConfig, { fetch: send = fetch
       }),
     );
     const ok = loaded.filter((l): l is NonNullable<typeof l> => l !== undefined).sort((a, b) => a.system.id.localeCompare(b.system.id));
+    warnings.sort((a, b) => Number(a > b) - Number(a < b));
     return {
       status: 'ok',
-      warnings: warnings.sort((a, b) => Number(a > b) - Number(a < b)),
+      warnings,
       platformUrl: config.platformUrl,
       scope: config.scope,
       systems: ok.map((l) => l.system),

@@ -34,7 +34,7 @@ const forbidden: [RegExp, (match: string) => string][] = [
   [/\p{Cc}/u, () => 'control characters are not allowed'],
   [/\p{Cf}/u, () => 'invisible formatting characters (bidi overrides, zero-width) are not allowed'],
   [/\p{Cs}/u, () => 'lone surrogate characters are not allowed'],
-  [/\\/, () => 'escapes (\\) are not allowed'],
+  [/\\/, () => String.raw`escapes (\) are not allowed`],
   [/\/\*|\*\//, () => 'comments are not allowed'],
   [/url\s*\(/i, () => 'url() is not allowed'],
   [/@import/i, () => '@import is not allowed'],
@@ -71,7 +71,9 @@ const PLAIN_DECIMAL = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 /** Numeric tokens must be finite plain decimals; other tokens pass. */
 function isPlainNumber(t: CssToken): boolean {
   if (t.type !== 'number' && t.type !== 'percentage' && t.type !== 'dimension') return true;
-  const digits = t.type === 'number' ? t.raw : t.type === 'percentage' ? t.raw.slice(0, -1) : t.raw.slice(0, t.raw.length - t.unit.length);
+  let digits = t.raw;
+  if (t.type === 'percentage') digits = t.raw.slice(0, -1);
+  else if (t.type === 'dimension') digits = t.raw.slice(0, t.raw.length - t.unit.length);
   return PLAIN_DECIMAL.test(digits) && Number.isFinite(t.value);
 }
 
@@ -142,6 +144,31 @@ interface ParsedColor {
 
 const ANGLE_UNITS = new Set(['deg', 'rad', 'grad', 'turn']);
 
+/** True for the tokens a colour function may contain: numbers, percentages, angles, commas, `/` and `none`. */
+function isColorArgument(a: CssToken): boolean {
+  switch (a.type) {
+    case 'number':
+    case 'percentage':
+    case ',':
+      return true;
+    case 'delim':
+      return a.raw === '/';
+    case 'ident':
+      return a.value.toLowerCase() === 'none';
+    case 'dimension':
+      return ANGLE_UNITS.has(a.unit);
+    default:
+      return false;
+  }
+}
+
+/** The source spelling of a plain-number alpha in an rgb()/rgba() call, if it has one. */
+function plainAlpha(fn: string, args: CssToken[]): string | undefined {
+  const last = args.at(-1);
+  const alphaGiven = args.length > 1 && ['/', ','].includes(args.at(-2)!.raw) && last?.type === 'number';
+  return fn.startsWith('rgb') && alphaGiven ? last.raw : undefined;
+}
+
 /** Reads one colour starting at `parts[i]` (significant tokens). */
 function readColor(parts: CssToken[], i: number): { color: ParsedColor; end: number } | { reason: string } {
   const t = parts[i];
@@ -158,22 +185,12 @@ function readColor(parts: CssToken[], i: number): { color: ParsedColor; end: num
   const close = parts.findIndex((p, j) => j > i && p.type === ')');
   if (close === -1) return { reason: `${t.value}() is not closed` };
   const args = parts.slice(i + 1, close);
-  for (const a of args) {
-    const allowed =
-      a.type === 'number' ||
-      a.type === 'percentage' ||
-      a.type === ',' ||
-      (a.type === 'delim' && a.raw === '/') ||
-      (a.type === 'ident' && a.value.toLowerCase() === 'none') ||
-      (a.type === 'dimension' && ANGLE_UNITS.has(a.unit));
-    if (!allowed) return { reason: `unexpected "${a.raw}" in ${t.value}()` };
-  }
+  const unexpected = args.find((a) => !isColorArgument(a));
+  if (unexpected) return { reason: `unexpected "${unexpected.raw}" in ${t.value}()` };
   const text = `${t.value}(${args.map((a) => a.raw).join(' ').replaceAll(' ,', ',')})`;
   const rgba = parseColor(text);
   if (!rgba) return { reason: `"${serialize(parts.slice(i, close + 1))}" is not a valid colour` };
-  const last = args[args.length - 1];
-  const alphaGiven = args.length > 1 && ['/', ','].includes(args[args.length - 2].raw) && last.type === 'number';
-  const alphaRaw = t.value.startsWith('rgb') && alphaGiven ? last.raw : undefined;
+  const alphaRaw = plainAlpha(t.value, args);
   return { color: { rgba, ...(alphaRaw ? { alphaRaw } : {}) }, end: close + 1 };
 }
 

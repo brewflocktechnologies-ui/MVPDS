@@ -9,6 +9,12 @@ import { DsIcon } from '../../atoms/icon/ds-icon.ts';
 export type MessageSender = 'own' | 'other' | 'system';
 export type MessageDelivery = '' | 'sending' | 'sent' | 'delivered' | 'read';
 
+function deliveryGlyph(delivery: MessageDelivery): string {
+  if (delivery === 'sent') return 'check';
+  if (delivery === 'sending') return '';
+  return 'double-check';
+}
+
 const deliveryWords: Record<Exclude<MessageDelivery, ''>, string> = {
   sending: 'Sending',
   sent: 'Sent',
@@ -145,27 +151,31 @@ export class DsMessageBubble extends ScopedElementsMixin(DsElement) {
     if (this.sender !== 'own' || !this.delivery) return nothing;
     const icon = this.scopedTag('ds-icon');
     const word = this.deliveryLabel || deliveryWords[this.delivery];
-    const glyph = this.delivery === 'sent' ? 'check' : this.delivery === 'sending' ? '' : 'double-check';
-    return html`${glyph
-        ? html`<${icon} class=${classMap({ tick: true, read: this.delivery === 'read' })} name=${glyph}></${icon}>`
-        : nothing}<span class="visually-hidden">${word}</span>`;
+    const glyph = deliveryGlyph(this.delivery);
+    const tick = glyph
+      ? html`<${icon} class=${classMap({ tick: true, read: this.delivery === 'read' })} name=${glyph}></${icon}>`
+      : nothing;
+    return html`${tick}<span class="visually-hidden">${word}</span>`;
   }
 
   protected override render(): TemplateResult {
     const own = this.sender === 'own';
     const system = this.sender === 'system';
     const showMeta = !system && (this.time || (own && this.delivery));
+    const author = this.author && !system ? html`<span class=${own ? 'visually-hidden' : 'author'}>${this.author}</span>` : nothing;
+    const time = this.time ? html`<span class="time">${this.time}</span>` : nothing;
+    const meta = showMeta ? html`<span class="meta">${time}${this.#renderDelivery()}</span>` : nothing;
     return html`<div class=${classMap({ row: true, own, system })}>
       <span class="avatar" ?hidden=${own || system || !this.hasAvatar}
         ><slot name="avatar" @slotchange=${(e: Event) => (this.hasAvatar = slotHasContent(e.target as HTMLSlotElement))}></slot
       ></span>
       <div class="bubble" part="bubble">
-        ${this.author && !system ? html`<span class=${own ? 'visually-hidden' : 'author'}>${this.author}</span>` : nothing}
+        ${author}
         <div class="attachment" ?hidden=${!this.hasAttachment}>
           <slot name="attachment" @slotchange=${(e: Event) => (this.hasAttachment = slotHasContent(e.target as HTMLSlotElement))}></slot>
         </div>
         <div class="text"><slot></slot></div>
-        ${showMeta ? html`<span class="meta">${this.time ? html`<span class="time">${this.time}</span>` : nothing}${this.#renderDelivery()}</span>` : nothing}
+        ${meta}
       </div>
     </div>`;
   }

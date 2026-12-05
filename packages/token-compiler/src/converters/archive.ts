@@ -59,7 +59,9 @@ export function readZip(buf: Uint8Array, limits: ArchiveLimits = archiveLimits):
       try {
         return inflateRawSync(data, { maxOutputLength: limits.entryBytes }).toString('utf8');
       } catch (err) {
-        throw new Error(`${name}: ${err instanceof RangeError || (err as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE' ? `larger than ${limits.entryBytes} bytes once unpacked` : 'cannot be unpacked'}`);
+        const tooLarge = err instanceof RangeError || (err as { code?: string }).code === 'ERR_BUFFER_TOO_LARGE';
+        const reason = tooLarge ? `larger than ${limits.entryBytes} bytes once unpacked` : 'cannot be unpacked';
+        throw new Error(`${name}: ${reason}`);
       }
     }
     throw new Error(`${name}: unsupported zip compression method ${entry.method}`);

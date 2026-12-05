@@ -23,6 +23,21 @@ export interface CropDetail {
 
 /** The drawing buffer of the preview (CSS scales it to the dialog). */
 const VIEW = { width: 400, height: 290 } as const;
+
+function cornerRadius(shape: string, width: number): number {
+  if (shape === 'circle') return width / 2;
+  return shape === 'rounded' ? 16 : 0;
+}
+
+function circlePath(x: number, y: number, r: number, width: number): string {
+  return `M ${x} ${y + r} a ${r} ${r} 0 1 0 ${width} 0 a ${r} ${r} 0 1 0 ${-width} 0 Z`;
+}
+
+function roundedRectPath(x: number, y: number, r: number, width: number, height: number): string {
+  const w = width - 2 * r;
+  const h = height - 2 * r;
+  return `M ${x + r} ${y} h ${w} a ${r} ${r} 0 0 1 ${r} ${r} v ${h} a ${r} ${r} 0 0 1 ${-r} ${r} h ${-w} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${-h} a ${r} ${r} 0 0 1 ${r} ${-r} Z`;
+}
 /** The crop window on the preview, per aspect ratio. */
 const FRAMES: Record<CropAspect, { width: number; height: number }> = {
   '1:1': { width: 200, height: 200 },
@@ -304,6 +319,21 @@ export class DsImageCropper extends ScopedElementsMixin(DsElement) {
     this.dragging = false;
   };
 
+  readonly #onCancelEvent = (e: Event): void => {
+    e.preventDefault();
+    this.#cancel();
+  };
+
+  readonly #onShapeInput = (e: CustomEvent<FieldValueDetail>): void => {
+    e.stopPropagation();
+    this.shape = e.detail.value as CropShape;
+  };
+
+  readonly #onAspectInput = (e: CustomEvent<FieldValueDetail>): void => {
+    e.stopPropagation();
+    this.aspect = e.detail.value as CropAspect;
+  };
+
   #cancel(): void {
     this.open = false;
     emit(this, 'ds-cancel', null);
@@ -320,13 +350,11 @@ export class DsImageCropper extends ScopedElementsMixin(DsElement) {
     const { width, height } = this.frame;
     const x = (VIEW.width - width) / 2;
     const y = (VIEW.height - height) / 2;
-    const r = this.shape === 'circle' ? width / 2 : this.shape === 'rounded' ? 16 : 0;
-    const hole =
-      this.shape === 'circle'
-        ? `M ${x} ${y + r} a ${r} ${r} 0 1 0 ${width} 0 a ${r} ${r} 0 1 0 ${-width} 0 Z`
-        : `M ${x + r} ${y} h ${width - 2 * r} a ${r} ${r} 0 0 1 ${r} ${r} v ${height - 2 * r} a ${r} ${r} 0 0 1 ${-r} ${r} h ${-(width - 2 * r)} a ${r} ${r} 0 0 1 ${-r} ${-r} v ${-(height - 2 * r)} a ${r} ${r} 0 0 1 ${r} ${-r} Z`;
+    const r = cornerRadius(this.shape, width);
+    const hole = this.shape === 'circle' ? circlePath(x, y, r, width) : roundedRectPath(x, y, r, width, height);
+    const dim = `M 0 0 H ${VIEW.width} V ${VIEW.height} H 0 Z ${hole}`;
     return html`<svg class="frame" viewBox="0 0 ${VIEW.width} ${VIEW.height}" aria-hidden="true">
-      ${svg`<path class="dim" fill-rule="evenodd" d=${`M 0 0 H ${VIEW.width} V ${VIEW.height} H 0 Z ${hole}`}></path>
+      ${svg`<path class="dim" fill-rule="evenodd" d=${dim}></path>
         <path class="edge" d=${hole}></path>`}
     </svg>`;
   }
@@ -342,7 +370,7 @@ export class DsImageCropper extends ScopedElementsMixin(DsElement) {
       { value: 'circle', label: 'Circle' },
     ];
     const aspects = (['1:1', '4:3', '16:9'] as const).map((a) => ({ value: a, label: a }));
-    return html`<dialog part="dialog" aria-labelledby="title" @cancel=${(e: Event) => (e.preventDefault(), this.#cancel())}>
+    return html`<dialog part="dialog" aria-labelledby="title" @cancel=${this.#onCancelEvent}>
       <div class="top">
         <h2 id="title" class="title">${this.heading}</h2>
         <${iconButton} variant="subtle" .label=${this.cancelLabel} @click=${this.#cancel}>${closeIcon}</${iconButton}>
@@ -378,9 +406,9 @@ export class DsImageCropper extends ScopedElementsMixin(DsElement) {
           >
         </div>
         <${select} .label=${this.shapeLabel} .options=${shapes} .value=${this.shape}
-          @ds-input=${(e: CustomEvent<FieldValueDetail>) => (e.stopPropagation(), (this.shape = e.detail.value as CropShape))}></${select}>
+          @ds-input=${this.#onShapeInput}></${select}>
         <${select} .label=${this.aspectLabel} .options=${aspects} .value=${this.aspect} ?disabled=${this.shape === 'circle'}
-          @ds-input=${(e: CustomEvent<FieldValueDetail>) => (e.stopPropagation(), (this.aspect = e.detail.value as CropAspect))}></${select}>
+          @ds-input=${this.#onAspectInput}></${select}>
       </div>
       <div class="actions">
         <${button} variant="secondary" @click=${this.#cancel}>${this.cancelLabel}</${button}>

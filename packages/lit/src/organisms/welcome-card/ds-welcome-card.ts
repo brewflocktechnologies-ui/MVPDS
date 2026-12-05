@@ -312,6 +312,9 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
   protected override render(): TemplateResult {
     const iconButton = this.scopedTag('ds-icon-button');
     const boxed = this.layout === 'boxed';
+    let middle: TemplateResult;
+    if (boxed) middle = html`<div class="box">${this.#renderHero('text')}${this.#renderCta()}</div>`;
+    else middle = this.layout === 'plain' ? this.#renderCta() : this.#renderStartCard();
     return html`<div part="card" class="card">
       ${this.hideClose
         ? nothing
@@ -320,11 +323,7 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
           >`}
       <div class="top">${this.#renderHero(boxed ? 'logo' : 'all')}</div>
       <div class="middle">
-        ${boxed
-          ? html`<div class="box">${this.#renderHero('text')}${this.#renderCta()}</div>`
-          : this.layout === 'plain'
-            ? this.#renderCta()
-            : this.#renderStartCard()}
+        ${middle}
       </div>
       <div class="bottom">
         <div class="footer" ?hidden=${!this.hasFooter}>

@@ -42,94 +42,89 @@ function readName(css: string, i: number): number {
   return i;
 }
 
+/** A token and the index just past it. */
+type Step = { token: CssToken; next: number };
+
+function readWhitespace(rest: string, i: number): Step | undefined {
+  const ws = WHITESPACE.exec(rest);
+  return ws ? { token: { type: 'whitespace', raw: ws[0] }, next: i + ws[0].length } : undefined;
+}
+
+function readComment(css: string, i: number): Step | undefined {
+  if (!css.startsWith('/*', i)) return undefined;
+  const end = css.indexOf('*/', i + 2);
+  const stop = end === -1 ? css.length : end + 2;
+  return { token: { type: 'comment', raw: css.slice(i, stop) }, next: stop };
+}
+
+function readString(css: string, i: number): Step {
+  const quote = css[i];
+  let j = i + 1;
+  while (j < css.length && css[j] !== quote && css[j] !== '\n' && css[j] !== '\\') j++;
+  // Unterminated, multi-line or escaped strings are not part of the allowed subset.
+  if (css[j] !== quote) return { token: { type: 'escape', raw: css.slice(i, j + 1) }, next: j + 1 };
+  return { token: { type: 'string', value: css.slice(i + 1, j), raw: css.slice(i, j + 1) }, next: j + 1 };
+}
+
+function readNumeric(css: string, rest: string, i: number): Step | undefined {
+  const num = NUMBER.exec(rest);
+  if (!num || (css[i] === '-' && startsIdent(css, i))) return undefined;
+  const numberText = num[0];
+  const value = Number(numberText);
+  const j = i + numberText.length;
+  if (css[j] === '%') return { token: { type: 'percentage', value, raw: css.slice(i, j + 1) }, next: j + 1 };
+  if (startsIdent(css, j)) {
+    const end = readName(css, j);
+    return { token: { type: 'dimension', value, unit: css.slice(j, end).toLowerCase(), raw: css.slice(i, end) }, next: end };
+  }
+  return { token: { type: 'number', value, raw: numberText }, next: j };
+}
+
+function readIdentLike(css: string, i: number): Step | undefined {
+  if (!startsIdent(css, i)) return undefined;
+  const end = readName(css, i);
+  const name = css.slice(i, end);
+  if (css[end] !== '(') return { token: { type: 'ident', value: name, raw: name }, next: end };
+  if (name.toLowerCase() !== 'url') {
+    return { token: { type: 'function', value: name.toLowerCase(), raw: css.slice(i, end + 1) }, next: end + 1 };
+  }
+  const close = css.indexOf(')', end);
+  const stop = close === -1 ? css.length : close + 1;
+  return { token: { type: 'url', raw: css.slice(i, stop) }, next: stop };
+}
+
+function readHashOrAt(css: string, i: number): Step | undefined {
+  const c = css[i];
+  if (c === '#' && i + 1 < css.length && NAME_CHAR.test(css[i + 1])) {
+    const end = readName(css, i + 1);
+    return { token: { type: 'hash', value: css.slice(i + 1, end), raw: css.slice(i, end) }, next: end };
+  }
+  if (c === '@' && startsIdent(css, i + 1)) {
+    const end = readName(css, i + 1);
+    return { token: { type: 'at-keyword', value: css.slice(i + 1, end).toLowerCase(), raw: css.slice(i, end) }, next: end };
+  }
+  return undefined;
+}
+
+/** The token starting at `i` (always one: anything unrecognised is a one-character delimiter). */
+function readToken(css: string, i: number): Step {
+  const rest = css.slice(i);
+  const c = css[i];
+  if (c === '\\') return { token: { type: 'escape', raw: css.slice(i, i + 2) }, next: i + 2 };
+  if (c === '"' || c === "'") return readString(css, i);
+  const step = readWhitespace(rest, i) ?? readComment(css, i) ?? readNumeric(css, rest, i) ?? readIdentLike(css, i) ?? readHashOrAt(css, i);
+  if (step) return step;
+  const token: CssToken = PUNCTUATION.has(c) ? ({ type: c, raw: c } as CssToken) : { type: 'delim', raw: c };
+  return { token, next: i + 1 };
+}
+
 export function tokenize(css: string): CssToken[] {
   const tokens: CssToken[] = [];
   let i = 0;
   while (i < css.length) {
-    const rest = css.slice(i);
-    const c = css[i];
-    const ws = WHITESPACE.exec(rest);
-    if (ws) {
-      tokens.push({ type: 'whitespace', raw: ws[0] });
-      i += ws[0].length;
-      continue;
-    }
-    if (rest.startsWith('/*')) {
-      const end = css.indexOf('*/', i + 2);
-      const stop = end === -1 ? css.length : end + 2;
-      tokens.push({ type: 'comment', raw: css.slice(i, stop) });
-      i = stop;
-      continue;
-    }
-    if (c === '\\') {
-      tokens.push({ type: 'escape', raw: css.slice(i, i + 2) });
-      i += 2;
-      continue;
-    }
-    if (c === '"' || c === "'") {
-      let j = i + 1;
-      while (j < css.length && css[j] !== c && css[j] !== '\n' && css[j] !== '\\') j++;
-      if (css[j] !== c) {
-        // Unterminated, multi-line or escaped strings are not part of the allowed subset.
-        tokens.push({ type: 'escape', raw: css.slice(i, j + 1) });
-        i = j + 1;
-        continue;
-      }
-      tokens.push({ type: 'string', value: css.slice(i + 1, j), raw: css.slice(i, j + 1) });
-      i = j + 1;
-      continue;
-    }
-    const num = NUMBER.exec(rest);
-    if (num && !(c === '-' && startsIdent(css, i))) {
-      const numberText = num[0];
-      const value = Number(numberText);
-      let j = i + numberText.length;
-      if (css[j] === '%') {
-        tokens.push({ type: 'percentage', value, raw: css.slice(i, j + 1) });
-        i = j + 1;
-      } else if (startsIdent(css, j)) {
-        const end = readName(css, j);
-        tokens.push({ type: 'dimension', value, unit: css.slice(j, end).toLowerCase(), raw: css.slice(i, end) });
-        i = end;
-      } else {
-        tokens.push({ type: 'number', value, raw: numberText });
-        i = j;
-      }
-      continue;
-    }
-    if (startsIdent(css, i)) {
-      const end = readName(css, i);
-      const name = css.slice(i, end);
-      if (css[end] === '(') {
-        if (name.toLowerCase() === 'url') {
-          const close = css.indexOf(')', end);
-          const stop = close === -1 ? css.length : close + 1;
-          tokens.push({ type: 'url', raw: css.slice(i, stop) });
-          i = stop;
-        } else {
-          tokens.push({ type: 'function', value: name.toLowerCase(), raw: css.slice(i, end + 1) });
-          i = end + 1;
-        }
-      } else {
-        tokens.push({ type: 'ident', value: name, raw: name });
-        i = end;
-      }
-      continue;
-    }
-    if (c === '#' && i + 1 < css.length && NAME_CHAR.test(css[i + 1])) {
-      const end = readName(css, i + 1);
-      tokens.push({ type: 'hash', value: css.slice(i + 1, end), raw: css.slice(i, end) });
-      i = end;
-      continue;
-    }
-    if (c === '@' && startsIdent(css, i + 1)) {
-      const end = readName(css, i + 1);
-      tokens.push({ type: 'at-keyword', value: css.slice(i + 1, end).toLowerCase(), raw: css.slice(i, end) });
-      i = end;
-      continue;
-    }
-    tokens.push(PUNCTUATION.has(c) ? ({ type: c, raw: c } as CssToken) : { type: 'delim', raw: c });
-    i++;
+    const { token, next } = readToken(css, i);
+    tokens.push(token);
+    i = next;
   }
   return tokens;
 }
@@ -151,7 +146,7 @@ export function splitTopLevelCommas(tokens: CssToken[]): CssToken[][] {
     if (t.type === 'function' || t.type === '(') depth++;
     if (t.type === ')') depth = Math.max(0, depth - 1);
     if (t.type === ',' && depth === 0) groups.push([]);
-    else groups[groups.length - 1].push(t);
+    else groups.at(-1)!.push(t);
   }
   return groups;
 }

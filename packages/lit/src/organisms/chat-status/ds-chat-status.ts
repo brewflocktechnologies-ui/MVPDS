@@ -113,14 +113,17 @@ export class DsChatStatus extends ScopedElementsMixin(DsElement) {
     const heading = this.heading || defaults[this.state].heading;
     const message = this.message || defaults[this.state].message;
     const live = this.state === 'connecting' || this.state === 'queued';
+    const badgeIcon = this.state === 'sent' ? 'check' : 'message-square';
+    const badge =
+      this.state === 'sent' || this.state === 'closed'
+        ? html`<span class="badge"><${icon} name=${badgeIcon}></${icon}></span>`
+        : nothing;
     return html`<div part="status" class="status ${this.state}" role=${live ? 'status' : nothing}>
       ${this.state === 'connecting' ? html`<${spinner} size="large" .label=${heading}></${spinner}>` : nothing}
       ${this.state === 'queued' && this.position > 0
         ? html`<p class="position"><span class="visually-hidden">${this.positionLabel}: </span>${this.position}</p>`
         : nothing}
-      ${this.state === 'sent' || this.state === 'closed'
-        ? html`<span class="badge"><${icon} name=${this.state === 'sent' ? 'check' : 'message-square'}></${icon}></span>`
-        : nothing}
+      ${badge}
       ${this.state === 'connecting' ? nothing : html`<h3 class="heading">${heading}</h3>`}
       ${message ? html`<p class="message">${message}</p>` : nothing}
       <slot></slot>

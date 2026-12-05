@@ -3,13 +3,17 @@
  * `light.tokens.json` / `dark.tokens.json` out. One engine (`rules.ts`), one rule table per vendor
  * (`rulesets/`), one registry (here). Adding a vendor means writing a rule table and registering it.
  */
-import { exportReader, readZip, archiveLimits, type ArchiveLimits, type ExportReader } from './archive.ts';
+import type { ExportReader } from './archive.ts';
 import { convertFluent2, mappingTableFluent2, type Fluent2Result } from './rulesets/fluent2.ts';
-import { convertM3, listSchemes, mappingTableM3, type M3Result, type SchemeSummary } from './rulesets/m3.ts';
+import { convertM3, mappingTableM3, type M3Result } from './rulesets/m3.ts';
 import { signOff, type ConvertedRow } from './rules.ts';
 
-export { exportReader, readZip, archiveLimits, listSchemes, signOff };
-export type { ArchiveLimits, ExportReader, ConvertedRow, M3Result, Fluent2Result, SchemeSummary };
+export { exportReader, readZip, archiveLimits } from './archive.ts';
+export type { ArchiveLimits } from './archive.ts';
+export { listSchemes } from './rulesets/m3.ts';
+export type { SchemeSummary } from './rulesets/m3.ts';
+export { signOff };
+export type { ExportReader, ConvertedRow, M3Result, Fluent2Result };
 export { contrast } from './colour.ts';
 export { convertM3, mappingTableM3, defaultPair, modeOfSurface, pairAdvice, pairWarnings } from './rulesets/m3.ts';
 export type { DarkSuggestion, PairAdvice, SchemeMode } from './rulesets/m3.ts';

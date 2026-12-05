@@ -109,6 +109,28 @@ const BRAND_STATES = ['color.brand.background-hover', 'color.brand.background-pr
 
 const BRAND_FILLS = new Set<string>([FILL, ...BRAND_STATES]);
 
+/** One suggestion per (mode, token) for the failures: the largest tone move wins, as it satisfies the stricter pair. */
+function mergeSuggestions(current: DesignSystem, failures: ContrastResult[]): Suggestion[] {
+  const merged = new Map<string, Suggestion>();
+  const move = (x: Suggestion) => Math.abs(x.tone.to - x.tone.from);
+  for (const failure of failures) {
+    const s = suggestFix(current.tokens[failure.mode], failure, BRAND_FILLS.has(failure.bg) ? 'bg' : 'fg');
+    if (!s) continue;
+    const key = `${s.mode}|${s.token}`;
+    const prev = merged.get(key);
+    if (!prev || move(s) > move(prev)) merged.set(key, s);
+  }
+  return [...merged.values()];
+}
+
+/** Re-derives the brand hover/pressed states for a patched fill, unless the tenant authored them. */
+function regenerateBrandStates(system: DesignSystem, current: DesignSystem, patches: FixPlan['patches'], fill: Suggestion): void {
+  const origins = system.manifest.origins[fill.mode];
+  const onBrand = patches[fill.mode]['color.foreground.on-brand'] ?? current.tokens[fill.mode]['color.foreground.on-brand'];
+  const states = generateBrandStates(fill.suggested, onBrand);
+  for (const name of BRAND_STATES) if (origins[name] !== 'authored') patches[fill.mode][name] = states[name]!.value;
+}
+
 /**
  * Suggestions are computed pair by pair, so applying them one at a time can break
  * another pair. This plans them jointly: per round, suggest a fix for every failure,
@@ -128,24 +150,9 @@ export function planFixes(system: DesignSystem, trust?: VendorTrust): FixPlan {
   for (let round = 0; round < MAX_FIX_ROUNDS; round++) {
     const gate = contrastGate(current, trust);
     if (gate.passed) return { passed: true, rounds: round, patches };
-    const merged = new Map<string, Suggestion>();
-    for (const failure of gate.results.filter((r) => !r.pass)) {
-      const s = suggestFix(current.tokens[failure.mode], failure, BRAND_FILLS.has(failure.bg) ? 'bg' : 'fg');
-      if (!s) continue;
-      const key = `${s.mode}|${s.token}`;
-      const prev = merged.get(key);
-      const move = (x: Suggestion) => Math.abs(x.tone.to - x.tone.from);
-      if (!prev || move(s) > move(prev)) merged.set(key, s);
-    }
-    for (const s of merged.values()) patches[s.mode][s.token] = s.suggested;
-    for (const s of merged.values()) {
-      const origins = system.manifest.origins[s.mode];
-      if (s.token === FILL) {
-        const onBrand = patches[s.mode]['color.foreground.on-brand'] ?? current.tokens[s.mode]['color.foreground.on-brand'];
-        const states = generateBrandStates(s.suggested, onBrand);
-        for (const name of BRAND_STATES) if (origins[name] !== 'authored') patches[s.mode][name] = states[name]!.value;
-      }
-    }
+    const merged = mergeSuggestions(current, gate.results.filter((r) => !r.pass));
+    for (const s of merged) patches[s.mode][s.token] = s.suggested;
+    for (const s of merged) if (s.token === FILL) regenerateBrandStates(system, current, patches, s);
     current = patched(system, patches);
   }
   return { passed: contrastGate(current, trust).passed, rounds: MAX_FIX_ROUNDS, patches };

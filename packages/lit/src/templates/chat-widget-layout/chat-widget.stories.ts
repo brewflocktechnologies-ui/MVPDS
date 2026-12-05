@@ -328,9 +328,17 @@ function samplePicture(from: Element): string {
   return canvas.toDataURL('image/png');
 }
 
+function slotImage(slot: string, src: string | undefined, alt: string): TemplateResult | typeof nothing {
+  return src ? html`<img slot=${slot} alt=${alt} src=${src} />` : nothing;
+}
+
+function typingIndicator(agent: string): TemplateResult {
+  return html`<ds-typing-indicator label=${agent + ' is typing'}></ds-typing-indicator>`;
+}
+
 // No decorators here: Storybook's story indexer parses this file and does not read them.
 class StoryChatWidget extends LitElement {
-  static override properties = {
+  static override readonly properties = {
     config: { attribute: false },
     open: { state: true },
     expanded: { state: true },
@@ -410,8 +418,8 @@ class StoryChatWidget extends LitElement {
     const previous = changed.get('config') as WidgetConfig | undefined;
     const cur = this.config;
     if (!previous || greets(previous) !== greets(cur) || previous.greetDelay !== cur.greetDelay) this.#scheduleGreeting();
-    if (!previous || previous.unread !== cur.unread) this.unread = this.open ? 0 : cur.unread;
-    if (!previous || previous.welcome !== cur.welcome || previous.prechat !== cur.prechat) this.#restart();
+    if (previous?.unread !== cur.unread) this.unread = this.open ? 0 : cur.unread;
+    if (previous?.welcome !== cur.welcome || previous?.prechat !== cur.prechat) this.#restart();
     if (!cur.expandable) this.expanded = false;
   }
 
@@ -453,7 +461,8 @@ class StoryChatWidget extends LitElement {
     this.#setDelivery(id, 'delivered');
     await wait(400);
     this.#setDelivery(id, 'read');
-    await this.#agentReply(image ? 'Thanks, I can see the picture.' : `Thanks${this.visitor ? `, ${this.visitor}` : ''}! Let me check that for you.`);
+    const thanksName = this.visitor ? `, ${this.visitor}` : '';
+    await this.#agentReply(image ? 'Thanks, I can see the picture.' : `Thanks${thanksName}! Let me check that for you.`);
   }
 
   #toggle(open: boolean): void {
@@ -469,13 +478,29 @@ class StoryChatWidget extends LitElement {
     else void this.#start({});
   }
 
+  #finishFeedback(): void {
+    this.feedback = true;
+    this.view = 'closed';
+  }
+
+  #toggleAttach(): void {
+    this.emojiOpen = false;
+    this.menu = this.menu === 'attach' ? '' : 'attach';
+  }
+
+  #toggleEmoji(): void {
+    this.menu = '';
+    this.emojiOpen = !this.emojiOpen;
+  }
+
   async #start(values: Record<string, string>): Promise<void> {
     const { agentName, quickReplies } = this.config;
     this.visitor = values.name ?? '';
     this.view = 'chat';
     this.#push({ sender: 'system', author: '', text: `${agentName} joined the chat` });
     const topic = values.topic ? ` with ${values.topic.toLowerCase()}` : '';
-    await this.#agentReply(`Hi${this.visitor ? ` ${this.visitor}` : ''}! How can I help${topic}?`);
+    const hiName = this.visitor ? ` ${this.visitor}` : '';
+    await this.#agentReply(`Hi${hiName}! How can I help${topic}?`);
     this.showReplies = quickReplies && this.view === 'chat';
   }
 
@@ -527,7 +552,7 @@ class StoryChatWidget extends LitElement {
           : nothing}</ds-chatbar
       >`;
     }
-    return html`<ds-chat-launcher slot="trigger" label=${`Chat with ${c.brand}`} size=${c.launcherSize} shape=${c.launcherShape}
+    return html`<ds-chat-launcher slot="trigger" label=${'Chat with ' + c.brand} size=${c.launcherSize} shape=${c.launcherShape}
       ring=${c.launcherRing} icon=${c.launcherIcon} open-icon=${c.launcherOpenIcon} ?hover-dots=${c.launcherHoverDots}
       ?hide-on-open=${c.launcherHideOnOpen} hint=${hint} hint-placement=${c.hintPlacement} hint-trigger=${c.hintTrigger} .hintArrow=${c.hintArrow}
       hint-tone=${c.hintTone} hint-shape=${c.hintShape} hint-size=${c.hintSize} ?hint-outline=${c.hintOutline} hint-elevation=${c.hintElevation}
@@ -547,14 +572,14 @@ class StoryChatWidget extends LitElement {
           ?clamp=${c.welcomeClamp} start-icon=${c.welcomeStartIcon}
           .avatars=${c.welcomeTeam ? team.map((member, i) => ({ ...member, src: c.welcomeTeamPhotos?.[i] })) : []}
           @ds-start=${() => this.#proceed()} @ds-close=${() => this.#toggle(false)}
-          >${c.welcomeLogo?.[0] ? html`<img slot="logo" alt=${`${c.brand} logo`} src=${c.welcomeLogo[0]} />` : nothing}</ds-welcome-card
+          >${slotImage('logo', c.welcomeLogo?.[0], c.brand + ' logo')}</ds-welcome-card
         >`;
       case 'prechat':
         return html`<ds-chat-form .schema=${prechatSchema}
           @ds-form-submit=${(e: CustomEvent<{ values: Record<string, string> }>) => this.#start(e.detail.values)}></ds-chat-form>`;
       case 'postchat':
         return html`<ds-chat-form .schema=${postchatSchema}
-          @ds-form-submit=${() => ((this.feedback = true), (this.view = 'closed'))}></ds-chat-form>`;
+          @ds-form-submit=${() => this.#finishFeedback()}></ds-chat-form>`;
       case 'closed':
         return html`<ds-chat-status state="closed" message=${this.feedback ? 'Thanks for your feedback.' : ''}
           @ds-start-new=${() => this.#restart()}></ds-chat-status>`;
@@ -571,7 +596,7 @@ class StoryChatWidget extends LitElement {
               >${m.image ? html`<img slot="attachment" src=${m.image} alt="Shared picture" />` : nothing}${m.text}</ds-message-bubble
             >`,
           )}
-          ${this.typing ? html`<ds-typing-indicator label=${`${c.agentName} is typing`}></ds-typing-indicator>` : nothing}
+          ${this.typing ? typingIndicator(c.agentName) : nothing}
         </ds-message-list>`;
     }
   }
@@ -607,13 +632,14 @@ class StoryChatWidget extends LitElement {
   #renderHeader(): TemplateResult | typeof nothing {
     const c = this.config;
     const chatting = this.view === 'chat';
+    const status = chatting ? c.agentName + ' · ' + presenceText[c.presence] : '';
     if (this.view === 'welcome' || this.view === 'prechat') return nothing;
     const action = (label: string, icon: string, onClick: () => void, expanded?: boolean) =>
       html`<ds-icon-button slot="actions" variant="subtle" label=${label} .expanded=${expanded} @click=${onClick}
         ><ds-icon name=${icon}></ds-icon
       ></ds-icon-button>`;
-    return html`<ds-chat-header slot="header" heading=${`${c.brand} support`}
-      status=${chatting ? `${c.agentName} · ${presenceText[c.presence]}` : ''} presence=${chatting ? c.presence : ''}
+    return html`<ds-chat-header slot="header" heading=${c.brand + ' support'}
+      status=${status} presence=${chatting ? c.presence : ''}
       ?expandable=${c.expandable} ?expanded=${this.expanded}
       @ds-expand-toggle=${(e: CustomEvent<{ expanded: boolean }>) => (this.expanded = e.detail.expanded)}
       @ds-close=${() => this.#toggle(false)}>
@@ -635,8 +661,8 @@ class StoryChatWidget extends LitElement {
       <ds-chat-composer slot="composer" .value=${this.#greetDraft} placeholder=${c.placeholder} ?attachments=${c.attachments} ?emoji=${c.emoji}
         send-icon=${c.sendIcon} .maxLength=${c.maxLength > 0 ? c.maxLength : undefined} ?emoji-open=${this.emojiOpen}
         @ds-send=${(e: CustomEvent<{ text: string }>) => this.#send(e.detail.text)}
-        @ds-attach=${() => ((this.emojiOpen = false), (this.menu = this.menu === 'attach' ? '' : 'attach'))}
-        @ds-emoji-toggle=${() => ((this.menu = ''), (this.emojiOpen = !this.emojiOpen))}></ds-chat-composer>`;
+        @ds-attach=${() => this.#toggleAttach()}
+        @ds-emoji-toggle=${() => this.#toggleEmoji()}></ds-chat-composer>`;
   }
 
   protected override render(): TemplateResult {
@@ -656,9 +682,9 @@ class StoryChatWidget extends LitElement {
                 this.#toggle(true);
                 this.view = 'chat';
                 void this.#send(e.detail.text);
-              }}>${c.greetImage?.[0] ? html`<img slot="media" alt="" src=${c.greetImage[0]} />` : nothing}</ds-greet-window>`
+              }}>${slotImage('media', c.greetImage?.[0], '')}</ds-greet-window>`
           : nothing}
-        <ds-chat-panel slot="panel" label=${`Chat with ${c.brand}`} ?open=${this.open} ?expanded=${this.expanded}>
+        <ds-chat-panel slot="panel" label=${'Chat with ' + c.brand} ?open=${this.open} ?expanded=${this.expanded}>
           ${this.#renderHeader()} ${this.#renderBody()} ${this.#renderOverlay()} ${this.#renderComposer()}
           ${c.poweredBy ? html`<ds-chat-footer slot="footer">Powered by <a href="#">${c.poweredBy}</a></ds-chat-footer>` : nothing}
         </ds-chat-panel>
