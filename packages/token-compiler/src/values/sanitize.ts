@@ -218,38 +218,46 @@ function formatShadowColor({ rgba, alphaRaw }: ParsedColor): string {
 
 // ---------------------------------------------------------------------------- shadow
 
+type Layer = { css: string } | { reason: string };
+
+function parseShadowLayer(parts: CssToken[]): Layer {
+  let inset = false;
+  let color: string | undefined;
+  const lengths: string[] = [];
+  for (let i = 0; i < parts.length; ) {
+    const t = parts[i];
+    if (t.type === 'ident' && t.value.toLowerCase() === 'inset') {
+      if (inset) return { reason: '"inset" given twice' };
+      inset = true;
+      i++;
+    } else if (t.type === 'number' || t.type === 'dimension' || t.type === 'percentage') {
+      // Offsets and spread may be negative; the blur radius (third length) may not.
+      const blur = lengths.length === 2;
+      const length = parseLength(blur ? 'shadow blur' : 'shadow length', { negative: !blur })(t);
+      if (!length.ok) return { reason: length.reason };
+      lengths.push(length.value);
+      i++;
+    } else {
+      if (color) return { reason: `shadow layer has more than one colour ("${t.raw}")` };
+      const read = readColor(parts, i);
+      if ('reason' in read) return read;
+      color = formatShadowColor(read.color);
+      i = read.end;
+    }
+  }
+  if (lengths.length < 2 || lengths.length > 4) return { reason: `shadow layer needs 2 to 4 lengths, got ${lengths.length}` };
+  if (!color) return { reason: 'shadow layer needs an explicit colour' };
+  return { css: [...(inset ? ['inset'] : []), ...lengths, color].join(' ') };
+}
+
 function parseShadow(tokens: CssToken[]): Sanitized {
   const layers: string[] = [];
   for (const group of splitTopLevelCommas(tokens)) {
     const parts = significant(group);
     if (parts.length === 0) return fail('empty shadow layer');
-    let inset = false;
-    let color: string | undefined;
-    const lengths: string[] = [];
-    for (let i = 0; i < parts.length; ) {
-      const t = parts[i];
-      if (t.type === 'ident' && t.value.toLowerCase() === 'inset') {
-        if (inset) return fail('"inset" given twice');
-        inset = true;
-        i++;
-      } else if (t.type === 'number' || t.type === 'dimension' || t.type === 'percentage') {
-        // Offsets and spread may be negative; the blur radius (third length) may not.
-        const blur = lengths.length === 2;
-        const length = parseLength(blur ? 'shadow blur' : 'shadow length', { negative: !blur })(t);
-        if (!length.ok) return length;
-        lengths.push(length.value);
-        i++;
-      } else {
-        if (color) return fail(`shadow layer has more than one colour ("${t.raw}")`);
-        const read = readColor(parts, i);
-        if ('reason' in read) return fail(read.reason);
-        color = formatShadowColor(read.color);
-        i = read.end;
-      }
-    }
-    if (lengths.length < 2 || lengths.length > 4) return fail(`shadow layer needs 2 to 4 lengths, got ${lengths.length}`);
-    if (!color) return fail('shadow layer needs an explicit colour');
-    layers.push([...(inset ? ['inset'] : []), ...lengths, color].join(' '));
+    const layer = parseShadowLayer(parts);
+    if ('reason' in layer) return fail(layer.reason);
+    layers.push(layer.css);
   }
   return ok(layers.join(', '));
 }
@@ -285,7 +293,7 @@ function parseFontFamily(tokens: CssToken[]): Sanitized {
 function parseCubicBezier(tokens: CssToken[]): Sanitized {
   const parts = significant(tokens);
   const [fn, ...rest] = parts;
-  if (fn?.type !== 'function' || fn.value !== 'cubic-bezier' || rest[rest.length - 1]?.type !== ')') {
+  if (fn?.type !== 'function' || fn.value !== 'cubic-bezier' || rest.at(-1)?.type !== ')') {
     return fail('expected cubic-bezier(x1, y1, x2, y2)');
   }
   const args = splitTopLevelCommas(rest.slice(0, -1));

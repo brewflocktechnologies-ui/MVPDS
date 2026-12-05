@@ -26,6 +26,16 @@ function scalarSize(node: unknown): number {
   return typeof node === 'number' || typeof node === 'boolean' ? 8 : 0;
 }
 
+/** Queues `node`'s children for the walk; returns the characters their keys add. */
+function pushChildren(stack: { node: unknown; depth: number }[], node: object, depth: number): number {
+  let keyBytes = 0;
+  for (const [key, child] of Object.entries(node)) {
+    keyBytes += key.length;
+    stack.push({ node: child, depth: depth + 1 });
+  }
+  return keyBytes;
+}
+
 /** Checks JSON-like documents against the size, token-count and depth limits. */
 export function checkDocuments(documents: unknown[]): Issue | undefined {
   let bytes = 0;
@@ -41,10 +51,7 @@ export function checkDocuments(documents: unknown[]): Issue | undefined {
     if (seen.has(node)) continue;
     seen.add(node);
     if (!Array.isArray(node) && Object.hasOwn(node, '$value')) tokens++;
-    for (const [key, child] of Object.entries(node)) {
-      bytes += key.length;
-      stack.push({ node: child, depth: depth + 1 });
-    }
+    bytes += pushChildren(stack, node, depth);
     if (tokens > inputLimits.tokens) return issue(`source has more than ${inputLimits.tokens} tokens`);
   }
   return undefined;

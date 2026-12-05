@@ -7,9 +7,6 @@ import { expect, test, type Page } from '@playwright/test';
 import { CATALOG_TOKEN, LAB_PLATFORM_URL, LAB_TENANT_URL, STUB_URL } from './platform-env';
 
 const STORAGE_KEY = 'mvpds';
-/** The dev server reuses a loaded catalogue for 1.5 s (one fetch per page load): wait it out before a changed platform is read. */
-const REUSE_WINDOW_MS = 1700;
-
 const stub = (page: Page, path: string, data: unknown = {}) => page.request.post(`${STUB_URL}/__test/${path}`, { data });
 
 /** '#RRGGBB' to 'rgb(r, g, b)' as getComputedStyle reports it. */
@@ -24,7 +21,6 @@ test.describe('lab with every platform tenant', () => {
 
   test.beforeEach(async ({ page }) => {
     await stub(page, 'reset');
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.goto('/');
     await page.evaluate((key) => window.localStorage.removeItem(key), STORAGE_KEY);
     await page.reload();
@@ -110,7 +106,6 @@ test.describe('lab with every platform tenant', () => {
 
     // The tenant now has one system only: the stored variant is gone.
     await stub(page, 'tenants', { id: 'github', name: 'GitHub', brand: '#1F883D' });
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-ds-system', 'default');
     await expect(page.getByTestId('tenant-name')).toHaveText('Platform');
@@ -119,7 +114,6 @@ test.describe('lab with every platform tenant', () => {
 
     // A made-up variant of a tenant that still has several systems falls back the same way.
     await stub(page, 'reset');
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.evaluate(([key, system]) => window.localStorage.setItem(key, JSON.stringify({ system, mode: 'light' })), [STORAGE_KEY, 'github--ghost']);
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('data-ds-system', 'default');
@@ -128,7 +122,6 @@ test.describe('lab with every platform tenant', () => {
   test('a tenant published after the lab started appears on the next browser refresh, with no restart', async ({ page }) => {
     expect(await platformOptions(page)).toEqual(['Brewflock Tech', 'GitHub']);
     await stub(page, 'tenants', { id: 'newco', name: 'New Co', brand: '#7C3AED' });
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.reload();
 
     await expect.poll(() => platformOptions(page)).toEqual(['Brewflock Tech', 'GitHub', 'New Co']);
@@ -157,14 +150,12 @@ test.describe('lab with every platform tenant', () => {
     expect(await platformOptions(page)).toEqual(['Brewflock Tech', 'GitHub']); // a good load first
 
     await stub(page, 'mode', { mode: 'badtoken' });
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.reload();
     await expect(page.getByTestId('catalog-notice')).toContainText('the platform rejected DS_CATALOG_TOKEN');
     await expect(page.getByTestId('catalog-notice')).toContainText('Showing the last tenants that loaded.');
     expect(await platformOptions(page)).toEqual(['Brewflock Tech', 'GitHub']);
 
     await stub(page, 'mode', { mode: 'down' });
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.reload();
     await expect(page.getByTestId('catalog-notice')).toContainText('Platform tenants are unavailable: HTTP 503');
     // The built-in systems keep working, and the token is never shown.
@@ -173,7 +164,6 @@ test.describe('lab with every platform tenant', () => {
     expect(await page.locator('body').innerText()).not.toContain(CATALOG_TOKEN);
 
     await stub(page, 'mode', { mode: 'ok' });
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.reload();
     await expect(page.getByTestId('catalog-notice')).toHaveCount(0);
   });
@@ -197,7 +187,6 @@ test.describe('lab scoped to one tenant (DS_SCOPE=tenant DS_TENANT=github)', () 
 
   test('offers only that tenant, selected by default, even over an earlier stored selection', async ({ page }) => {
     await stub(page, 'reset');
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.goto('/');
     await page.evaluate((key) => window.localStorage.setItem(key, JSON.stringify({ system: 'default', mode: 'light' })), STORAGE_KEY);
     await page.reload();
@@ -217,7 +206,6 @@ test.describe('lab scoped to one tenant (DS_SCOPE=tenant DS_TENANT=github)', () 
 
   test('shows the Theme selector with both of the tenant\'s systems, and switching works', async ({ page }) => {
     await stub(page, 'reset');
-    await page.waitForTimeout(REUSE_WINDOW_MS);
     await page.goto('/');
     await page.evaluate((key) => window.localStorage.removeItem(key), STORAGE_KEY);
     await page.reload();

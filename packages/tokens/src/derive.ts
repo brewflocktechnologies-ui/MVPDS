@@ -95,6 +95,18 @@ export function deriveMissing(partial: Partial<Record<string, string>>): Derived
   return { tokens, derived };
 }
 
+/** Follows the alias chain from `from` and throws if it returns to a token already on it. */
+function assertNoCycle(name: string, from: string): void {
+  const seen = new Set<string>([name]);
+  let cursor: string | undefined = from;
+  while (cursor && cursor in deriveRules) {
+    if (seen.has(cursor)) throw new Error(`derive cycle through ${cursor}`);
+    seen.add(cursor);
+    const next: DeriveRule | undefined = deriveRules[cursor as CanonicalTokenName];
+    cursor = next ? sourceOf(next) : undefined;
+  }
+}
+
 /** Rules reference canonical names only and form no cycles. Throws otherwise. */
 export function assertValidDeriveRules(): void {
   const known = new Set<string>(canonicalTokenNames);
@@ -105,14 +117,7 @@ export function assertValidDeriveRules(): void {
       continue;
     }
     if (!known.has(rule.from)) throw new Error(`derive rule ${name} ← unknown token ${rule.from}`);
-    const seen = new Set<string>([name]);
-    let cursor: string | undefined = rule.from;
-    while (cursor && cursor in deriveRules) {
-      if (seen.has(cursor)) throw new Error(`derive cycle through ${cursor}`);
-      seen.add(cursor);
-      const next: DeriveRule | undefined = deriveRules[cursor as CanonicalTokenName];
-      cursor = next ? sourceOf(next) : undefined;
-    }
+    assertNoCycle(name, rule.from);
   }
   const sinceLater = canonicalTokens.filter((d) => d.since !== '1.0.0' && !(d.name in deriveRules));
   if (sinceLater.length) {

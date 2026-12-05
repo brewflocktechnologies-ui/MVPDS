@@ -75,8 +75,11 @@ export function compileMode(layers: ModeLayers, label: string): CompiledMode {
   const tokens = orderCanonical(merged as Record<string, string>);
   assertCompleteCanonical(tokens, label);
   const derivedSet = new Set<string>(derived);
-  const origin = (n: string): TokenOrigin =>
-    n in authored ? 'authored' : n in generated ? 'generated' : derivedSet.has(n) ? 'derived' : 'base';
+  const origin = (n: string): TokenOrigin => {
+    if (n in authored) return 'authored';
+    if (n in generated) return 'generated';
+    return derivedSet.has(n) ? 'derived' : 'base';
+  };
   const origins = Object.fromEntries(canonicalTokenNames.map((n) => [n, origin(n)])) as Record<CanonicalTokenName, TokenOrigin>;
   return { tokens, origins };
 }

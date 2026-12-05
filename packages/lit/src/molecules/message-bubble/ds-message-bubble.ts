@@ -162,7 +162,8 @@ export class DsMessageBubble extends ScopedElementsMixin(DsElement) {
     const own = this.sender === 'own';
     const system = this.sender === 'system';
     const showMeta = !system && (this.time || (own && this.delivery));
-    const author = this.author && !system ? html`<span class=${own ? 'visually-hidden' : 'author'}>${this.author}</span>` : nothing;
+    const authorClass = own ? 'visually-hidden' : 'author';
+    const author = this.author && !system ? html`<span class=${authorClass}>${this.author}</span>` : nothing;
     const time = this.time ? html`<span class="time">${this.time}</span>` : nothing;
     const meta = showMeta ? html`<span class="meta">${time}${this.#renderDelivery()}</span>` : nothing;
     return html`<div class=${classMap({ row: true, own, system })}>

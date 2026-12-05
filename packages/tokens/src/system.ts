@@ -164,7 +164,7 @@ export interface DesignSystemStore {
 }
 
 // The id and version rules live in ids.ts (self-contained, so plain Node can load them); re-exported here.
-export { assertValidSystemId, assertValidVersion };
+export { assertValidSystemId, assertValidVersion } from './ids';
 
 /** `[data-ds-system="acme"][data-ds-mode="dark"]` */
 export function systemSelector(id: string, mode: ColorMode): string {

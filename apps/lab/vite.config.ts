@@ -27,7 +27,9 @@ function colorModeInit(storageKey: string, catalog: PlatformCatalogPlugin): Plug
 }
 
 // The platform's tenant design systems (Studio), pulled in Node and exposed as virtual:ds-platform-catalog.
-const platform = platformCatalog();
+// The e2e labs set LAB_CATALOG_REUSE_MS=0, so a changed stand-in platform is read on the next refresh without waiting out the reuse window.
+const reuseMs = process.env.LAB_CATALOG_REUSE_MS;
+const platform = platformCatalog(reuseMs === undefined ? {} : { reuseMs: Number(reuseMs) });
 
 export default defineConfig({
   plugins: [colorModeInit('mvpds', platform), platform, react(), tailwindcss()],

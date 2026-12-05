@@ -16,8 +16,6 @@ const BRAND = { github: '#1F883D', brewflock: '#8B5E3C' } as const;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCREENSHOT_DIR = join(HERE, '..', 'screenshots');
 const STORAGE_KEY = 'mvpds';
-/** The lab dev server reuses a loaded catalogue for 1.5 s: wait it out after the stub changes. */
-const REUSE_WINDOW_MS = 1700;
 
 declare global {
   interface Window {
@@ -260,7 +258,6 @@ test.describe('Default and published tenants', () => {
   test.beforeAll(async ({ request }) => {
     // The starting tenants, and a catalogue the lab dev server has not cached from a different state.
     await request.post(`${STUB_URL}/__test/reset`);
-    await new Promise((resolve) => setTimeout(resolve, REUSE_WINDOW_MS));
   });
 
   test('the tenant switches at runtime without reload and restyles the primary button', async ({ page }) => {

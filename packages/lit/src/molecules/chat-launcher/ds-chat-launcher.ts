@@ -341,6 +341,7 @@ export class DsChatLauncher extends ScopedElementsMixin(DsElement) {
     const spoken = this.unreadLabel.replace('{count}', String(this.unread));
     const tooltip = this.scopedTag('ds-tooltip');
     const hintAlways = this.hintTrigger === 'always';
+    const hintTriggerMode = hintAlways ? 'manual' : 'hover';
     const hintText = this.open ? '' : this.hint;
     // The wrappers stay while open (only the tooltip text and the motion change), so toggling never re-creates the focused button.
     return html`<span data-attention=${this.open ? 'none' : this.attention}
@@ -348,7 +349,7 @@ export class DsChatLauncher extends ScopedElementsMixin(DsElement) {
           ? html`<${tooltip}
               text=${hintText}
               placement=${this.hintPlacement}
-              trigger=${hintAlways ? 'manual' : 'hover'}
+              trigger=${hintTriggerMode}
               ?open=${hintAlways && !this.open}
               ?arrow=${this.hintArrow}
               tone=${this.hintTone}

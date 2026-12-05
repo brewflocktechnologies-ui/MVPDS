@@ -128,7 +128,9 @@ async function build() {
   console.log(`css    all.css              ${systems.length} design systems bundled`);
 }
 
-main().catch((err) => {
+try {
+  await main();
+} catch (err) {
   console.error(err);
   process.exit(1);
-});
+}

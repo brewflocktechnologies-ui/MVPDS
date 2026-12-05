@@ -64,9 +64,10 @@ export function canonicalToDtcg(map: Partial<CanonicalTokenMap>, { descriptions 
     const parts = name.split('.');
     let node = root;
     for (const part of parts.slice(0, -1)) {
-      node = (node[part] ??= {}) as DtcgTree;
+      node[part] ??= {};
+      node = node[part] as DtcgTree;
     }
-    node[parts[parts.length - 1]] = {
+    node[parts.at(-1)!] = {
       $value: value as string,
       $type: def.type,
       ...(descriptions ? { $description: `${def.description} (seed: Fluent 2 ${def.seed})` } : {}),

@@ -25,7 +25,7 @@ function args(argv: string[]): Record<string, string | true> {
 
 const json = (doc: unknown) => `${JSON.stringify(doc, null, 2)}\n`;
 
-const text = (value: unknown): string | undefined => (value ? String(value) : undefined);
+const text = (value: string | boolean | undefined): string | undefined => (typeof value === 'string' && value ? value : undefined);
 
 function usage(scriptName: string, fixedVendor: string | undefined): string {
   const vendorOption = fixedVendor ? '' : `[--vendor ${converters.map((c) => c.id).join('|')}] `;

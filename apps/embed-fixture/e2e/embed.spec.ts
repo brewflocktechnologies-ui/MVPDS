@@ -167,6 +167,29 @@ test('loads only the loader, the pointer, the tokens, the manifest and the launc
   }
 });
 
+/**
+ * Resolves once the messages already queued for `target`'s window have been delivered (a window's messages
+ * arrive in order), so a check that something was ignored needs no fixed wait.
+ */
+const messagesSettled = (target: Page | Frame) =>
+  target.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const token = `settled-${Math.random()}`;
+        const onMessage = (event: MessageEvent) => {
+          if (event.data !== token) return;
+          window.removeEventListener('message', onMessage);
+          resolve();
+        };
+        window.addEventListener('message', onMessage);
+        window.postMessage(token, '*');
+      }),
+  );
+
+/** Resolves after two rendered frames, so work scheduled by the last event has had its turn. */
+const framesSettled = (page: Page) =>
+  page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+
 test.describe('AT-15: iframe panel', () => {
   async function postToPanel(page: Page, message: unknown): Promise<void> {
     await page.evaluate(
@@ -228,7 +251,7 @@ test.describe('AT-15: iframe panel', () => {
     );
     // The page itself posts a well-formed `close` (right schema, wrong origin and source).
     await page.evaluate(() => window.postMessage({ protocol: 'ds-chat', version: 1, type: 'close' }, '*'));
-    await page.waitForTimeout(250);
+    await messagesSettled(page);
     await expect(panelElement(page)).toBeVisible();
     expect(await tokenRequests(page)).toBe(1);
   });
@@ -248,7 +271,7 @@ test.describe('AT-15: iframe panel', () => {
     }
     // Valid schema, but from the panel's own window and origin, not the parent.
     await frame.evaluate(() => window.postMessage({ protocol: 'ds-chat', version: 1, type: 'mode', mode: 'dark' }, '*'));
-    await page.waitForTimeout(250);
+    await messagesSettled(frame);
     await expect(panelMode(page)).toHaveAttribute('data-ds-mode', 'light');
 
     // The same message from the real parent is accepted, so the channel is live.
@@ -629,7 +652,8 @@ test.describe('robustness', () => {
         }),
       `${CDN}/embed/v1/loader.js`,
     );
-    await page.waitForTimeout(500);
+    await messagesSettled(page);
+    await framesSettled(page);
     await expect(widgets(page)).toHaveCount(1);
     await openPanel(page);
     expect(await tokenRequests(page)).toBe(1);
@@ -749,7 +773,8 @@ test.describe('keyboard', () => {
       const textarea = document.querySelector('ds-chat-composer')!.shadowRoot!.querySelector('.message')!.shadowRoot!.querySelector('textarea')!;
       textarea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true, composed: true }));
     });
-    await page.waitForTimeout(250);
+    await messagesSettled(frame);
+    await messagesSettled(page);
     await expect(panelElement(page)).toBeVisible();
   });
 

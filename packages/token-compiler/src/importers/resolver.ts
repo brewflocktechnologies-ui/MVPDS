@@ -29,21 +29,23 @@ const ownIn = <T>(record: Record<string, T> | undefined, key: string) => (isObje
 
 type Entry = { kind: 'set'; sources: unknown[] } | { kind: 'modifier'; name: string; modifier: ResolverModifier };
 
+function readRef(doc: ResolverDocument, $ref: string, index: number): Entry {
+  const ref = /^#\/(sets|modifiers)\/([^/]+)$/.exec($ref);
+  if (!ref) throw new Error(`resolutionOrder[${index}]: unsupported $ref "${$ref}" (use #/sets/<name> or #/modifiers/<name>)`);
+  const [, group, name] = ref;
+  if (group === 'sets') {
+    const set = ownIn(doc.sets, name);
+    if (!set) throw new Error(`resolutionOrder[${index}]: no set "${name}"`);
+    return { kind: 'set', sources: set.sources };
+  }
+  const modifier = ownIn(doc.modifiers, name);
+  if (!modifier) throw new Error(`resolutionOrder[${index}]: no modifier "${name}"`);
+  return { kind: 'modifier', name, modifier };
+}
+
 function readEntry(doc: ResolverDocument, entry: unknown, index: number): Entry {
   if (!isObject(entry)) throw new Error(`resolutionOrder[${index}] must be an object`);
-  if (typeof entry.$ref === 'string') {
-    const ref = /^#\/(sets|modifiers)\/([^/]+)$/.exec(entry.$ref);
-    if (!ref) throw new Error(`resolutionOrder[${index}]: unsupported $ref "${entry.$ref}" (use #/sets/<name> or #/modifiers/<name>)`);
-    const [, group, name] = ref;
-    if (group === 'sets') {
-      const set = ownIn(doc.sets, name);
-      if (!set) throw new Error(`resolutionOrder[${index}]: no set "${name}"`);
-      return { kind: 'set', sources: set.sources };
-    }
-    const modifier = ownIn(doc.modifiers, name);
-    if (!modifier) throw new Error(`resolutionOrder[${index}]: no modifier "${name}"`);
-    return { kind: 'modifier', name, modifier };
-  }
+  if (typeof entry.$ref === 'string') return readRef(doc, entry.$ref, index);
   if (entry.type === 'set' && Array.isArray(entry.sources)) return { kind: 'set', sources: entry.sources };
   if (entry.type === 'modifier' && isObject(entry.contexts)) {
     return { kind: 'modifier', name: typeof entry.name === 'string' || typeof entry.name === 'number' ? String(entry.name) : `#${index}`, modifier: entry as unknown as ResolverModifier };

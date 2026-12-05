@@ -9,7 +9,7 @@ const ID_PATTERN = /^[a-z0-9]+(?:-{1,2}[a-z0-9]+)*$/;
 // Strict semver with an optional lowercase prerelease; never ends in a dot.
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9a-z]+(?:\.[0-9a-z]+)*)?$/;
 // Windows reserves these names in every directory.
-const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/;
 
 export function assertValidSystemId(id: string): void {
   if (!ID_PATTERN.test(id) || RESERVED.test(id) || id.length > 64) {

@@ -1,6 +1,6 @@
 import type { CanonicalTokenMap } from '../canonical';
 import type { DtcgTree } from './dtcg';
-import { identityAdapter, identityMap } from './identity';
+import { identityMap } from './identity';
 
 export type Adapter = (source: DtcgTree) => CanonicalTokenMap;
 /** The part of an adapter that maps vendor values; derivable tokens may be omitted. */
@@ -17,5 +17,6 @@ export const themeSources: { id: string; label: string; dir: string; map: Adapte
   { id: 'default', label: 'Default', dir: 'sources/default', map: identityMap },
 ];
 
-export { identityAdapter, identityMap };
+export { identityAdapter } from './identity';
+export { identityMap };
 export * from './dtcg';
