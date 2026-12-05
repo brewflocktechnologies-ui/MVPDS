@@ -10,6 +10,7 @@
     "smoke": "node scripts/smoke.mjs",
     "build": "turbo run build",
     "test": "turbo run test",
+    "coverage": "node scripts/coverage.mjs",
     "typecheck": "turbo run typecheck",
     "tokens": "pnpm --filter @ds/tokens build",
     "playwright": "pnpm tokens && pnpm --filter lab e2e",
@@ -27,6 +28,7 @@
     "embed:e2e": "pnpm tokens && pnpm --filter @ds/embed build && pnpm --filter embed-fixture e2e"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "3.2.7",
     "turbo": "^2.3.3",
     "typescript": "^5.7.2"
   },
