@@ -55,13 +55,13 @@ export type WelcomeCardFill = 'bands' | 'gradient';
  * @tagname ds-welcome-card
  */
 export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = {
+  static override readonly scopedElements = {
     'ds-welcome-hero': DsWelcomeHero,
     'ds-button': DsButton,
     'ds-icon-button': DsIconButton,
     'ds-icon': DsIcon,
   };
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       /* The card fills whatever height its container gives the host (a panel body, a flex column). */

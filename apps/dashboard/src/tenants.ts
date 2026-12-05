@@ -53,7 +53,7 @@ export function normalizeHost(host: string | null | undefined): string {
 }
 
 const HOST_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
-const HOST_PATTERN = new RegExp(`^${HOST_LABEL}(?:\\.${HOST_LABEL})*$`);
+const HOST_PATTERN = new RegExp(String.raw`^${HOST_LABEL}(?:\.${HOST_LABEL})*$`);
 const MAX_NAME = 80;
 /** Path segments under the store root that are not design systems. */
 const RESERVED_TENANT_IDS = new Set(['fonts']);
@@ -86,44 +86,44 @@ export function isVariantOf(tenantId: string, systemId: string): boolean {
 /** The variant name of a variant system id (`acme--dark` -> `dark`). */
 export const variantName = (tenantId: string, systemId: string): string => systemId.slice(tenantId.length + 2);
 
+const isValidSystemId = (id: string): boolean => {
+  try {
+    assertValidSystemId(id);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Why `id` cannot be a tenant id (malformed or reserved), or undefined. */
+function idProblem(id: string): string | undefined {
+  if (!isValidSystemId(id)) return 'Use lowercase letters, digits and single dashes (max 64).';
+  const reserved = id.includes('--') || presetList.some((p) => p.id === id) || RESERVED_TENANT_IDS.has(id);
+  return reserved ? `"${id}" is reserved` : undefined;
+}
+
+/** Why the tenant's `systems` list is invalid (the first problem), or undefined. */
+function systemsProblem(tenant: TenantRecord): string | undefined {
+  const list: unknown = tenant.systems;
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_SYSTEMS) return `A tenant has 1–${MAX_SYSTEMS} design systems.`;
+  if (list.some((s, i) => typeof s !== 'string' || list.indexOf(s) !== i)) return 'Design-system ids must be unique strings.';
+  if (list.some((s: string, i) => i > 0 && !isVariantOf(tenant.id, s))) return `Extra design systems must be named ${tenant.id}--<variant>.`;
+  if (tenant.systemId !== undefined && list[0] !== tenant.systemId) return 'The default design system must come first.';
+  return (list as string[]).every(isValidSystemId) ? undefined : 'Not a valid design-system id.';
+}
+
 /** Why the given fields are invalid (the first problem per field); only the fields present are checked, `id` always. */
 export function tenantProblems(tenant: TenantRecord): Partial<Record<keyof Tenant, string>> {
   const problems: Partial<Record<keyof Tenant, string>> = {};
-  try {
-    assertValidSystemId(tenant.id);
-    if (tenant.id.includes('--') || presetList.some((p) => p.id === tenant.id) || RESERVED_TENANT_IDS.has(tenant.id)) {
-      problems.id = `"${tenant.id}" is reserved`;
-    }
-  } catch {
-    problems.id = 'Use lowercase letters, digits and single dashes (max 64).';
-  }
+  const idWhy = idProblem(tenant.id);
+  if (idWhy) problems.id = idWhy;
   if (tenant.host !== undefined && (tenant.host.length > 253 || !HOST_PATTERN.test(tenant.host))) {
     problems.host = 'Use a lowercase host name such as initech.localhost.';
   }
-  if (tenant.systemId !== undefined) {
-    try {
-      assertValidSystemId(tenant.systemId);
-    } catch {
-      problems.systemId = 'Not a valid design-system id.';
-    }
-  }
+  if (tenant.systemId !== undefined && !isValidSystemId(tenant.systemId)) problems.systemId = 'Not a valid design-system id.';
   if (tenant.systems !== undefined) {
-    const list: unknown = tenant.systems;
-    if (!Array.isArray(list) || list.length === 0 || list.length > MAX_SYSTEMS) {
-      problems.systems = `A tenant has 1–${MAX_SYSTEMS} design systems.`;
-    } else if (list.some((s, i) => typeof s !== 'string' || list.indexOf(s) !== i)) {
-      problems.systems = 'Design-system ids must be unique strings.';
-    } else if (list.some((s: string, i) => i > 0 && !isVariantOf(tenant.id, s))) {
-      problems.systems = `Extra design systems must be named ${tenant.id}--<variant>.`;
-    } else if (tenant.systemId !== undefined && list[0] !== tenant.systemId) {
-      problems.systems = 'The default design system must come first.';
-    } else {
-      try {
-        for (const s of list as string[]) assertValidSystemId(s);
-      } catch {
-        problems.systems = 'Not a valid design-system id.';
-      }
-    }
+    const systemsWhy = systemsProblem(tenant);
+    if (systemsWhy) problems.systems = systemsWhy;
   }
   if (tenant.name !== undefined && (tenant.name.trim().length === 0 || tenant.name.length > MAX_NAME || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(tenant.name))) {
     problems.name = `Use 1–${MAX_NAME} characters without control characters.`;
@@ -180,7 +180,10 @@ export function mergeTenants(seed: readonly Tenant[], stored: readonly TenantRec
       hosts.add(t.host);
       for (const s of t.systems) if (!isBuiltInSystem(s)) claimed.set(s, t.id);
     } else {
-      const why = !complete ? 'incomplete' : (problems[0] ?? (taken ? `design system "${taken}" belongs to another tenant` : 'host already taken'));
+      let why = 'host already taken';
+      if (!complete) why = 'incomplete';
+      else if (problems[0] !== undefined) why = problems[0];
+      else if (taken) why = `design system "${taken}" belongs to another tenant`;
       log(`[studio] ignoring tenant record "${t.id}": ${why}`);
     }
     return ok;

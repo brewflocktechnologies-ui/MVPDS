@@ -6,7 +6,7 @@
 
 export const hex = (rgb: number[]): string => `#${rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
 
-export const parseHex = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+export const parseHex = (h: string): number[] => [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
 
 /** `t` of `b` over `a`: the opaque result of drawing `b` at opacity `t` over `a`. */
 export const mix = (a: string, b: string, t: number): string => {

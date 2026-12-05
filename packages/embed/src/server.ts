@@ -88,10 +88,13 @@ export const PANEL_PATH = '/embed/v1/panel.html';
 
 /** Response headers for a resolved file of the embed build, by its canonical URL path. The panel additionally needs `panelCsp(...)`. */
 export function embedFileHeaders(path: string, file: string): Record<string, string> {
+  let cacheControl = SHORT_TTL;
+  if (path === PANEL_PATH) cacheControl = 'private, no-store';
+  else if (path.startsWith('/embed/v1/assets/')) cacheControl = IMMUTABLE;
   return {
     'Access-Control-Allow-Origin': '*',
     'Content-Type': STATIC_CONTENT_TYPES[extname(file)] ?? 'application/octet-stream',
-    'Cache-Control': path === PANEL_PATH ? 'private, no-store' : path.startsWith('/embed/v1/assets/') ? IMMUTABLE : SHORT_TTL,
+    'Cache-Control': cacheControl,
     'X-Content-Type-Options': 'nosniff',
   };
 }

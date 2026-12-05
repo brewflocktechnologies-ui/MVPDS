@@ -31,7 +31,7 @@ declare module 'react' {
 
 const modeLabels: Record<ColorMode, string> = { light: 'Light', dark: 'Dark' };
 
-function Specimen({ runtime, children }: { runtime: string; children: ReactNode }) {
+function Specimen({ runtime, children }: Readonly<{ runtime: string; children: ReactNode }>) {
   return (
     <div className="flex flex-col gap-m" data-runtime={runtime.toLowerCase()}>
       <p className="text-200 font-semibold text-foreground-2">{runtime}</p>
@@ -53,10 +53,10 @@ function ReactSpecimen() {
       <Card title="Order summary" subtitle="Surface, stroke and radius" headingLevel={4}>
         <p className="text-300 text-foreground-2">Two items, ready to ship.</p>
       </Card>
-      <div className="flex flex-col gap-xs" aria-label="Chat (React)" role="group">
+      <fieldset className="flex flex-col gap-xs" aria-label="Chat (React)">
         <p className="max-w-80 self-start rounded-surface border-thin border-stroke-2 bg-surface-card px-m py-s">Hi! How can we help?</p>
         <p className="max-w-80 self-end rounded-surface bg-brand px-m py-s text-on-brand">Where is my order?</p>
-      </div>
+      </fieldset>
     </Specimen>
   );
 }
@@ -77,14 +77,14 @@ function LitSpecimen() {
       <ds-card heading="Order summary" subheading="Surface, stroke and radius" suppressHydrationWarning>
         <p>Two items, ready to ship.</p>
       </ds-card>
-      <div className="flex flex-col gap-xs" aria-label="Chat (Lit)" role="group">
+      <fieldset className="flex flex-col gap-xs" aria-label="Chat (Lit)">
         <ds-message-bubble sender="other" author="Support" suppressHydrationWarning>
           Hi! How can we help?
         </ds-message-bubble>
         <ds-message-bubble sender="own" author="You" suppressHydrationWarning>
           Where is my order?
         </ds-message-bubble>
-      </div>
+      </fieldset>
     </Specimen>
   );
 }
@@ -93,7 +93,7 @@ function LitSpecimen() {
  * `label` names the preview region (e.g. "Draft preview"). The specimens are `inert`:
  * they show the draft, they are not controls of this page (not focusable, not announced).
  */
-export function DesignSystemPreview({ system, label }: { system: DesignSystem; label: string }) {
+export function DesignSystemPreview({ system, label }: Readonly<{ system: DesignSystem; label: string }>) {
   const systems = useMemo(() => [system], [system]);
   return (
     <section aria-label={label} className="grid gap-l md:grid-cols-2">

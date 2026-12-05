@@ -108,6 +108,9 @@ describe('embed registry backed by the Studio', () => {
   const own = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: id, systems: [id], name: id });
   const fresh = (id: string): Tenant => ({ id, host: `${id}.localhost`, systemId: 'default', systems: ['default'], name: id });
 
+  let ctx: ReturnType<typeof tempStudio>;
+  afterEach(() => ctx?.cleanup());
+
   it('only a tenant with its own system embeds; built-ins (default) belong to nobody, whoever else exists', () => {
     const tenants = [...seedTenants, own('wonka'), fresh('newco')];
     expect(embedOwner(tenants, 'wonka')?.id).toBe('wonka');
@@ -116,9 +119,6 @@ describe('embed registry backed by the Studio', () => {
     // The platform tenant never becomes embeddable, alone or not.
     expect(embedOwner([seedTenants[0]], 'default')).toBeUndefined();
   });
-
-  let ctx: ReturnType<typeof tempStudio>;
-  afterEach(() => ctx?.cleanup());
 
   it('serves Studio tenants with their stored origins and key hashes, and sees changes at once', async () => {
     ctx = tempStudio();

@@ -31,8 +31,8 @@ export interface ExpandDetail {
  * @tagname ds-chat-header
  */
 export class DsChatHeader extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-avatar': DsAvatar, 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-avatar': DsAvatar, 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

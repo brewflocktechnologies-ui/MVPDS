@@ -14,10 +14,10 @@ export interface SystemOption {
  * the server validates it against the tenant's list on every request. A system has its own stylesheet, so the page is
  * re-rendered by the server (no full reload) rather than restyled in place.
  */
-export function SystemPicker({ systems, current }: { systems: SystemOption[]; current: string }) {
+export function SystemPicker({ systems, current }: Readonly<{ systems: SystemOption[]; current: string }>) {
   const router = useRouter();
   return (
-    <div role="group" aria-label="Design system" className="flex flex-col gap-s">
+    <fieldset aria-label="Design system" className="flex flex-col gap-s">
       {systems.map((system) => {
         const pressed = system.id === current;
         return (
@@ -35,6 +35,6 @@ export function SystemPicker({ systems, current }: { systems: SystemOption[]; cu
           </Button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

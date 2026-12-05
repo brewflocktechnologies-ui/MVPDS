@@ -25,6 +25,7 @@ export default async function ThemesPage() {
   const entries = await listThemes({ tenants: tenantRegistry, store });
   const tenantCount = new Set(entries.map((e) => e.tenant.id)).size;
   const variantCount = entries.filter((e) => !e.default).length;
+  const systemNoun = variantCount === 1 ? 'system' : 'systems';
 
   return (
     <>
@@ -34,7 +35,7 @@ export default async function ThemesPage() {
         <h1 className="text-700 leading-600">Tenant themes</h1>
         <p className="text-400 text-foreground-2" data-testid="themes-count">
           {tenantCount} {tenantCount === 1 ? 'tenant' : 'tenants'}
-          {variantCount ? `, ${variantCount} extra design ${variantCount === 1 ? 'system' : 'systems'}` : ''}. Open a card for its light and dark preview.
+          {variantCount ? `, ${variantCount} extra design ${systemNoun}` : ''}. Open a card for its light and dark preview.
         </p>
         <p className="text-300">
           <a href="/studio" className="text-brand-foreground underline">
@@ -43,13 +44,10 @@ export default async function ThemesPage() {
         </p>
       </div>
       <div className="flex flex-col gap-m" data-testid="theme-list">
-        {entries.map((entry) => (
-          <ThemeCard
-            key={entry.key}
-            entry={entry}
-            studioUrl={`${protocol}://${entry.tenant.host}${portOf(requestHost)}/studio${entry.default ? '' : `?system=${encodeURIComponent(entry.systemId)}`}`}
-          />
-        ))}
+        {entries.map((entry) => {
+          const query = entry.default ? '' : `?system=${encodeURIComponent(entry.systemId)}`;
+          return <ThemeCard key={entry.key} entry={entry} studioUrl={`${protocol}://${entry.tenant.host}${portOf(requestHost)}/studio${query}`} />;
+        })}
       </div>
     </>
   );

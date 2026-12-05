@@ -46,8 +46,8 @@ export type GreetDismissPlacement = 'inside' | 'outside';
  * @tagname ds-greet-window
  */
 export class DsGreetWindow extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon, 'ds-greet-input': DsGreetInput };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon, 'ds-greet-input': DsGreetInput };
+  static override readonly styles = [
     DsElement.styles,
     attentionStyles,
     css`

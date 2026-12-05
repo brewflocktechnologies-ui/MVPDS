@@ -48,7 +48,7 @@ export interface FormSubmitDetail {
   values: ChatFormValues;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 
 /**
  * A form built from a schema (`<ds-chat-form .schema=${prechat}>`): the pre-chat
@@ -70,8 +70,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
  * @tagname ds-chat-form
  */
 export class DsChatForm extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-input': DsInput, 'ds-textarea': DsTextarea, 'ds-select': DsSelect, 'ds-button': DsButton };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-input': DsInput, 'ds-textarea': DsTextarea, 'ds-select': DsSelect, 'ds-button': DsButton };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

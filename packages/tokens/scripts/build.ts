@@ -66,7 +66,7 @@ async function inputFiles(rel: string): Promise<string[]> {
 
 async function inputsFingerprint(): Promise<string> {
   const hash = createHash('sha256');
-  const files = (await Promise.all(INPUTS.map(inputFiles))).flat().sort();
+  const files = (await Promise.all(INPUTS.map(inputFiles))).flat().sort((a, b) => Number(a > b) - Number(a < b));
   for (const file of files) hash.update(`${file}\0`).update(await readFile(join(root, file))).update('\0');
   return hash.digest('hex');
 }

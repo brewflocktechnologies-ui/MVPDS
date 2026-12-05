@@ -13,8 +13,8 @@ import { DsElement, focusDelegatingShadowRoot } from '../../base/ds-element.ts';
  * @tagname ds-message-list
  */
 export class DsMessageList extends DsElement {
-  static override shadowRootOptions = focusDelegatingShadowRoot;
-  static override styles = [
+  static override readonly shadowRootOptions = focusDelegatingShadowRoot;
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

@@ -10,7 +10,8 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 // DNS labels (also matches IPv4), or a bracketed IPv6 literal. The URL parser
 // alone accepts hosts like `*.example.com`, a wildcard in a CSP source list.
-const HOSTNAME = /^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?|\[[0-9a-f:.]+\])$/;
+const DNS_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const HOSTNAME = new RegExp(String.raw`^(?:(?:${DNS_LABEL}\.)*${DNS_LABEL}|\[[0-9a-f:.]+\])$`);
 
 export interface OriginOptions {
   /** Accept `http:` on localhost, 127.0.0.1 and [::1]. Default true. */

@@ -63,7 +63,8 @@ function varResolver(lookup: Lookup) {
 
   const expand = (tokens: CssToken[]): string => {
     let out = '';
-    for (let i = 0; i < tokens.length; i++) {
+    let i = 0;
+    while (i < tokens.length) {
       const t = tokens[i];
       if (t.type !== 'function' || t.value !== 'var') {
         out += t.raw;
@@ -77,6 +78,7 @@ function varResolver(lookup: Lookup) {
         i = close;
       }
       if (out.length > inputLimits.expandedLength) throw new Error(`value expands beyond ${inputLimits.expandedLength} characters`);
+      i++;
     }
     return out.trim();
   };

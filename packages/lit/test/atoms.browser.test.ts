@@ -336,9 +336,10 @@ describe('ds-badge', () => {
   });
 
   it('takes its tone from status and brand tokens (tenant check)', async () => {
-    await expectTokenDriven('<ds-badge count="3" tone="brand"></ds-badge>', 'badge', 'background-color', 'color.brand.background');
-    await expectTokenDriven('<ds-badge count="3"></ds-badge>', 'badge', 'color', 'color.status.danger.foreground');
-    await expectTokenDriven('<ds-badge count="3"></ds-badge>', 'badge', 'background-color', 'color.status.danger.background');
+    const brand = await expectTokenDriven('<ds-badge count="3" tone="brand"></ds-badge>', 'badge', 'background-color', 'color.brand.background');
+    const foreground = await expectTokenDriven('<ds-badge count="3"></ds-badge>', 'badge', 'color', 'color.status.danger.foreground');
+    const background = await expectTokenDriven('<ds-badge count="3"></ds-badge>', 'badge', 'background-color', 'color.status.danger.background');
+    for (const [first, second] of [brand, foreground, background]) expect(first).not.toBe(second);
   });
 
   it('pulses at most three times (no automatic motion longer than five seconds)', async () => {

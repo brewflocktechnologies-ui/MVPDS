@@ -552,7 +552,8 @@ describe('ds-menu', () => {
   });
 
   it('draws its surface with tokens (tenant check)', async () => {
-    await expectTokenDriven(markup, 'menu', 'background-color', 'color.surface.raised');
+    const [fromDefault, fromTenant] = await expectTokenDriven(markup, 'menu', 'background-color', 'color.surface.raised');
+    expect(fromDefault).not.toBe(fromTenant);
   });
 });
 

@@ -29,7 +29,7 @@ export function ParityPage() {
           <h1 className="page__title">Runtime parity</h1>
           <p className="page__subtitle">The component contract in React and Lit, styled by the same tokens.</p>
         </div>
-        <div className="segmented" role="group" aria-label="Text direction">
+        <fieldset className="segmented" aria-label="Text direction">
           <span className="segmented__label">Direction</span>
           {directions.map((d) => (
             <Button
@@ -43,7 +43,7 @@ export function ParityPage() {
               {d.label}
             </Button>
           ))}
-        </div>
+        </fieldset>
       </div>
 
       <div className="parity-grid">
@@ -70,7 +70,7 @@ export function ParityPage() {
 }
 
 /** Layout shared by both runtimes, so only the components differ. */
-function SpecimenLayout({ buttons, inputs, card }: { buttons: ReactNode; inputs: ReactNode; card: ReactNode }) {
+function SpecimenLayout({ buttons, inputs, card }: Readonly<{ buttons: ReactNode; inputs: ReactNode; card: ReactNode }>) {
   return (
     <>
       <div className="parity-buttons">{buttons}</div>
@@ -82,7 +82,7 @@ function SpecimenLayout({ buttons, inputs, card }: { buttons: ReactNode; inputs:
 
 const testId = (runtime: Runtime, id: string) => ({ 'data-testid': parityTestId(runtime, id) });
 
-function ReactButton({ specimen }: { specimen: ButtonSpecimen }) {
+function ReactButton({ specimen }: Readonly<{ specimen: ButtonSpecimen }>) {
   return (
     <Button variant={specimen.variant} size={specimen.size} disabled={specimen.disabled} {...testId('react', specimen.id)}>
       {specimen.label}
@@ -112,7 +112,7 @@ function ReactSpecimen() {
   );
 }
 
-function LitButton({ specimen, slot }: { specimen: ButtonSpecimen; slot?: string }) {
+function LitButton({ specimen, slot }: Readonly<{ specimen: ButtonSpecimen; slot?: string }>) {
   return (
     <ds-button
       variant={specimen.variant}

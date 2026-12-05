@@ -95,7 +95,7 @@ export function DesignSystemProvider({
   inlineTokens = scope === 'local',
   storageKey,
   children,
-}: DesignSystemProviderProps) {
+}: Readonly<DesignSystemProviderProps>) {
   const byId = useMemo(() => new Map(systems.map((s) => [s.manifest.id, s])), [systems]);
   const stored = useMemo(() => (storageKey ? readSelection(storageKey, (id) => byId.has(id)) : {}), [storageKey, byId]);
   const [systemState, setSystemState] = useState<string>(systemProp ?? stored.system ?? 'default');
@@ -204,8 +204,8 @@ export interface ColorModeProviderProps {
  * hydration can't apply a wrong mode for a frame. Mode only: the design system
  * stays whatever the server selected.
  */
-export function ColorModeProvider({ systemId, initialPreference, children }: ColorModeProviderProps) {
-  const [preference, setPreferenceState] = useState(initialPreference);
+export function ColorModeProvider({ systemId, initialPreference, children }: Readonly<ColorModeProviderProps>) {
+  const [preference, setPreference] = useState(initialPreference);
 
   useLayoutEffect(() => {
     const apply = (osMode: ColorMode = getSystemMode()) =>
@@ -214,12 +214,12 @@ export function ColorModeProvider({ systemId, initialPreference, children }: Col
     return preference === 'system' ? watchSystemMode(apply) : undefined;
   }, [systemId, preference]);
 
-  const setPreference = useCallback((next: ColorModePreference) => {
+  const changePreference = useCallback((next: ColorModePreference) => {
     document.cookie = serializeModeCookie(next, { secure: window.location.protocol === 'https:' });
-    setPreferenceState(next);
+    setPreference(next);
   }, []);
 
-  const value = useMemo(() => ({ preference, setPreference }), [preference, setPreference]);
+  const value = useMemo(() => ({ preference, setPreference: changePreference }), [preference, changePreference]);
   return <ColorModeContext.Provider value={value}>{children}</ColorModeContext.Provider>;
 }
 

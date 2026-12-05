@@ -24,7 +24,7 @@ import { DsElement } from '../../base/ds-element.ts';
  * @tagname ds-chat-panel
  */
 export class DsChatPanel extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       /* A flex column, so the card shrinks (down to its header and composer) when its container,

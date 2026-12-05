@@ -10,7 +10,7 @@ const NO_CATALOG: PlatformCatalog = { status: 'disabled', warnings: [], platform
 
 const PlatformCatalogContext = createContext<PlatformCatalog>(NO_CATALOG);
 
-export function PlatformCatalogProvider({ catalog, children }: { catalog: PlatformCatalog; children: ReactNode }) {
+export function PlatformCatalogProvider({ catalog, children }: Readonly<{ catalog: PlatformCatalog; children: ReactNode }>) {
   return <PlatformCatalogContext.Provider value={catalog}>{children}</PlatformCatalogContext.Provider>;
 }
 

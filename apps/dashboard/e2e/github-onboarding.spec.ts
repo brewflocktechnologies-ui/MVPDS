@@ -122,14 +122,20 @@ const line = (e: Ev) =>
     ...(e.message ? { message: e.message } : {}),
   });
 
-/** Serves the viewer and a registry whose text the test can change; a missing registry is a 404. */
+/**
+ * Serves the viewer and a registry whose text the test can change; a missing registry is a 404.
+ * `polls()` is how many times the registry has been requested so far.
+ */
 async function serve(page: Page, registry: { text: string | undefined }) {
+  let polls = 0;
   await page.route(`${SITE}/**`, (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === '/index.html') return route.fulfill({ contentType: 'text/html; charset=utf-8', body: VIEWER });
+    if (path === '/registry.jsonl') polls++;
     if (path === '/registry.jsonl' && registry.text !== undefined) return route.fulfill({ contentType: 'application/x-ndjson', body: registry.text });
     return route.fulfill({ status: 404, body: 'not found' });
   });
+  return { polls: () => polls };
 }
 
 test.describe('progress registry viewer', () => {
@@ -200,7 +206,8 @@ test.describe('progress registry viewer', () => {
     const registry = {
       text: [line({ agent: 'a-1', phase: 0, status: 'started', run: 'run-a' }), line({ agent: 'b-1', phase: 0, status: 'started', run: 'run-b' })].join('\n') + '\n',
     };
-    await serve(page, registry);
+    const served = await serve(page, registry);
+    await page.clock.install(); // time still runs; `runFor` moves it on without waiting
     await page.goto(`${SITE}/index.html`);
     await expect(page.getByTestId('agent-a-1')).toBeVisible();
     await expect(page.getByTestId('agent-b-1')).toBeVisible();
@@ -213,7 +220,9 @@ test.describe('progress registry viewer', () => {
     await page.getByRole('button', { name: 'Pause polling' }).click();
     await expect(page.getByTestId('source-status')).toContainText('Paused');
     registry.text += line({ agent: 'c-1', phase: 0, status: 'started' }) + '\n';
-    await page.waitForTimeout(3600); // longer than one poll interval
+    const pollsBefore = served.polls();
+    await page.clock.runFor(3600); // longer than one poll interval
+    expect(served.polls()).toBe(pollsBefore);
     await expect(page.getByTestId('agent-c-1')).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Resume polling' }).click();
@@ -224,6 +233,7 @@ test.describe('progress registry viewer', () => {
   test('says so when the registry cannot be fetched, and keeps the last good read through a failed poll', async ({ page }) => {
     const registry: { text: string | undefined } = { text: undefined };
     await serve(page, registry);
+    await page.clock.install(); // time still runs; `runFor` moves it on without waiting
     await page.goto(`${SITE}/index.html`);
     await expect(page.getByTestId('source-status')).toHaveText('Cannot read registry.jsonl from here');
     await expect(page.getByTestId('banner')).toBeVisible();
@@ -233,8 +243,11 @@ test.describe('progress registry viewer', () => {
     await expect(page.getByTestId('agent-a-1')).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId('banner')).toBeHidden();
 
-    registry.text = undefined; // a transient failure: the page must not blank
-    await page.waitForTimeout(3600);
+    // A transient failure: the next poll fails, and the page must not blank.
+    const failedPoll = page.waitForResponse((r) => new URL(r.url()).pathname === '/registry.jsonl' && r.status() === 404);
+    registry.text = undefined;
+    await page.clock.runFor(3600);
+    await failedPoll;
     await expect(page.getByTestId('agent-a-1')).toBeVisible();
     await expect(page.getByTestId('source-status')).toContainText('Live');
   });

@@ -24,8 +24,8 @@ import { DsButton } from '../../atoms/button/ds-button.ts';
  * @tagname ds-confirm-dialog
  */
 export class DsConfirmDialog extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-button': DsButton };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-button': DsButton };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

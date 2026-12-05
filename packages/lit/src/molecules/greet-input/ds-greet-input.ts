@@ -27,9 +27,9 @@ export type GreetInputLayout = 'joined' | 'separated';
  * @tagname ds-greet-input
  */
 export class DsGreetInput extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-icon-button': DsIconButton };
-  static override shadowRootOptions = focusDelegatingShadowRoot;
-  static override styles = [
+  static override readonly scopedElements = { 'ds-icon-button': DsIconButton };
+  static override readonly shadowRootOptions = focusDelegatingShadowRoot;
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

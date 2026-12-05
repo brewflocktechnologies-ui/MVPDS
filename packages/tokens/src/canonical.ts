@@ -217,7 +217,7 @@ export const canonicalDomains: CanonicalDomain[] = [
 
 /** `color.brand.background` → `--ds-color-brand-background` */
 export function cssVarName(name: string): string {
-  return `--ds-${name.replace(/\./g, '-')}`;
+  return `--ds-${name.replaceAll('.', '-')}`;
 }
 
 /** `color.brand.background` → `var(--ds-color-brand-background)` */

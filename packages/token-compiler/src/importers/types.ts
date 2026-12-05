@@ -33,4 +33,4 @@ export interface ImportResult {
 export const emptyImport = (): ImportResult => ({ modes: {}, unmapped: [], errors: [], warnings: [] });
 
 /** Keys of `seen` minus keys of `used`, sorted. */
-export const unmappedOf = (seen: Iterable<string>, used: Set<string>) => [...new Set(seen)].filter((s) => !used.has(s)).sort();
+export const unmappedOf = (seen: Iterable<string>, used: Set<string>) => [...new Set(seen)].filter((s) => !used.has(s)).sort((a, b) => Number(a > b) - Number(a < b));

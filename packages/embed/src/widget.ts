@@ -49,8 +49,8 @@ export interface WidgetOptions extends EmbedConfig {
 }
 
 export class DsChatWidget extends ScopedElementsMixin(LitElement) {
-  static override scopedElements = { 'ds-chat-launcher': DsChatLauncher };
-  static override styles = css`
+  static override readonly scopedElements = { 'ds-chat-launcher': DsChatLauncher };
+  static override readonly styles = css`
     :host {
       display: contents;
     }
@@ -108,7 +108,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   #panelOrigin = '';
   #readyTimer: ReturnType<typeof setTimeout> | undefined;
-  #cleanup: (() => void)[] = [];
+  readonly #cleanup: (() => void)[] = [];
   /** Numbers the panel's token requests, so only the latest answer reaches it. */
   #tokenRequests = 0;
 
@@ -194,7 +194,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     else this.#close();
   }
 
-  #onKeydown = (event: KeyboardEvent): void => {
+  readonly #onKeydown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && !event.isComposing && this.open) {
       event.stopPropagation();
       this.#close();

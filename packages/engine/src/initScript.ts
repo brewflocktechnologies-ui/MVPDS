@@ -8,9 +8,11 @@
  *
  * `knownSystems` (optional) guards against a stale stored id that no longer exists.
  */
+const DEFAULT_COLOR_MODE = { system: 'default', mode: 'system' };
+
 export function colorModeInitScript(
   storageKey: string,
-  defaults: { system: string; mode: string } = { system: 'default', mode: 'system' },
+  defaults: { system: string; mode: string } = DEFAULT_COLOR_MODE,
   knownSystems?: string[],
 ): string {
   const key = JSON.stringify(storageKey);

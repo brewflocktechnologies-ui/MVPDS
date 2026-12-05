@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { cn } from '@ds/react';
 
-export function NavLink({ href, children }: { href: string; children: ReactNode }) {
+export function NavLink({ href, children }: Readonly<{ href: string; children: ReactNode }>) {
   const current = usePathname() === href;
   return (
     <Link

@@ -38,8 +38,8 @@ export type WelcomeHeroHeadingSize = 'sm' | 'md' | 'lg';
  * @tagname ds-welcome-hero
  */
 export class DsWelcomeHero extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-avatar': DsAvatar, 'ds-icon': DsIcon };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-avatar': DsAvatar, 'ds-icon': DsIcon };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

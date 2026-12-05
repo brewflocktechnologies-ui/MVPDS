@@ -19,8 +19,8 @@ import { DsIconButton } from '../../atoms/icon-button/ds-icon-button.ts';
  * @tagname ds-consent-banner
  */
 export class DsConsentBanner extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-icon': DsIcon, 'ds-icon-button': DsIconButton };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-icon': DsIcon, 'ds-icon-button': DsIconButton };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

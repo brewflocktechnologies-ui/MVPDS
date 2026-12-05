@@ -8,7 +8,7 @@ import { useColorMode } from '../color-mode';
 export function ModePicker() {
   const { preference, setPreference } = useColorMode();
   return (
-    <div role="group" aria-label="Colour mode" className="flex flex-col gap-s">
+    <fieldset aria-label="Colour mode" className="flex flex-col gap-s">
       {colorModeList.map((mode) => {
         const pressed = mode.id === preference;
         return (
@@ -23,6 +23,6 @@ export function ModePicker() {
           </Button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

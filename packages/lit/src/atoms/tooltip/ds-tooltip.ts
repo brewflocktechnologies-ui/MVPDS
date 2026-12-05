@@ -38,7 +38,7 @@ export type TooltipElevation = 'none' | 'low' | 'medium' | 'high';
  * @tagname ds-tooltip
  */
 export class DsTooltip extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {
@@ -255,7 +255,7 @@ export class DsTooltip extends DsElement {
 
   #lastText = '';
 
-  #onSlotChange = (event: Event): void => {
+  readonly #onSlotChange = (event: Event): void => {
     const [first] = (event.target as HTMLSlotElement).assignedElements({ flatten: true });
     this.#describe(first ?? null);
   };

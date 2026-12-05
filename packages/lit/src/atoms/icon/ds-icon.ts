@@ -16,7 +16,7 @@ import { iconGlyph, type IconName } from '../../base/icon-glyphs.ts';
  * @tagname ds-icon
  */
 export class DsIcon extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

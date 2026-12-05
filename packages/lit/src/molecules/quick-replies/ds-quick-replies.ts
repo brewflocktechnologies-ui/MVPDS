@@ -19,8 +19,8 @@ export interface QuickReplyDetail {
  * @tagname ds-quick-replies
  */
 export class DsQuickReplies extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-button': DsButton };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-button': DsButton };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

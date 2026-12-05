@@ -19,7 +19,7 @@ import { DsElement, slotHasContent } from '../../base/ds-element.ts';
  * @tagname ds-card
  */
 export class DsCard extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {
@@ -119,14 +119,12 @@ export class DsCard extends DsElement {
 
   protected override render(): TemplateResult {
     const hasHeading = Boolean(this.heading || this.subheading);
-    return html`<div part="card" class=${classMap({ card: true, [`padding-${this.padding}`]: true })}>
+    const classes = { card: true, [`padding-${this.padding}`]: true };
+    const title = this.heading ? html`<h3 class="title">${this.heading}</h3>` : nothing;
+    const subtitle = this.subheading ? html`<p class="subtitle">${this.subheading}</p>` : nothing;
+    return html`<div part="card" class=${classMap(classes)}>
       <div class="header" ?hidden=${!hasHeading && !this.hasActions}>
-        ${hasHeading
-          ? html`<div class="heading">
-              ${this.heading ? html`<h3 class="title">${this.heading}</h3>` : nothing}
-              ${this.subheading ? html`<p class="subtitle">${this.subheading}</p>` : nothing}
-            </div>`
-          : nothing}
+        ${hasHeading ? html`<div class="heading">${title}${subtitle}</div>` : nothing}
         <div class="actions" ?hidden=${!this.hasActions}>
           <slot name="actions" @slotchange=${(e: Event) => (this.hasActions = slotHasContent(e.target as HTMLSlotElement))}></slot>
         </div>

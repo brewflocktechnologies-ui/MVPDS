@@ -26,7 +26,7 @@ export interface PresetOption {
 }
 
 /** The preset choice; with a single preset there is nothing to choose, so it is submitted as a hidden field. */
-function PresetField({ label, name, options, error }: { label: string; name: string; options: PresetOption[]; error?: string }) {
+function PresetField({ label, name, options, error }: Readonly<{ label: string; name: string; options: PresetOption[]; error?: string }>) {
   if (options.length === 1) return <input type="hidden" name={name} value={options[0].value} />;
   return <SelectField label={label} name={name} options={options} error={error} />;
 }
@@ -41,7 +41,7 @@ export interface ColorDefaults {
 const optionList = (options: Record<string, string>) => Object.entries(options).map(([value, label]) => ({ value, label }));
 const fontOptions = Object.entries(fontStacks).map(([value, { label }]) => ({ value, label }));
 
-function ColorField({ label, name, defaultValue, error, disabled }: { label: string; name: string; defaultValue: string; error?: string; disabled?: boolean }) {
+function ColorField({ label, name, defaultValue, error, disabled }: Readonly<{ label: string; name: string; defaultValue: string; error?: string; disabled?: boolean }>) {
   return (
     <Field label={label} error={error}>
       {(control) => (
@@ -59,7 +59,7 @@ function ColorField({ label, name, defaultValue, error, disabled }: { label: str
 }
 
 /** An optional colour: its picker is enabled (and submitted) only while its checkbox is on. */
-function OptionalColorField({ label, toggleLabel, name, toggle, defaultValue, error }: { label: string; toggleLabel: string; name: string; toggle: string; defaultValue: string; error?: string }) {
+function OptionalColorField({ label, toggleLabel, name, toggle, defaultValue, error }: Readonly<{ label: string; toggleLabel: string; name: string; toggle: string; defaultValue: string; error?: string }>) {
   const [on, setOn] = useState(false);
   return (
     <div className="flex flex-col gap-xs">
@@ -69,7 +69,7 @@ function OptionalColorField({ label, toggleLabel, name, toggle, defaultValue, er
   );
 }
 
-export function TemplateForm({ presets, colors }: { presets: PresetOption[]; colors: ColorDefaults }) {
+export function TemplateForm({ presets, colors }: Readonly<{ presets: PresetOption[]; colors: ColorDefaults }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(startFromTemplateAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Start from a template">
@@ -87,7 +87,7 @@ export function TemplateForm({ presets, colors }: { presets: PresetOption[]; col
 }
 
 /** Brand basics with a live preview: every change recompiles (debounced) without saving. */
-export function SeedWizard({ colors }: { colors: ColorDefaults }) {
+export function SeedWizard({ colors }: Readonly<{ colors: ColorDefaults }>) {
   const { state, pending, action, onSubmit, formRef: form, errors } = useFormAction(startFromSeedAction);
   const [preview, setPreview] = useState<SeedPreview>();
   const [, startTransition] = useTransition();
@@ -136,7 +136,7 @@ export function SeedWizard({ colors }: { colors: ColorDefaults }) {
         <FormStatus state={state} />
       </form>
       {/* Always in the tree, so problems that appear while typing are announced. */}
-      <div role="status" className="text-300 text-danger-foreground" data-testid="seed-preview-status">
+      <output className="block text-300 text-danger-foreground" data-testid="seed-preview-status">
         {preview?.errors.length ? (
           <ul>
             {preview.errors.map((e) => (
@@ -144,7 +144,7 @@ export function SeedWizard({ colors }: { colors: ColorDefaults }) {
             ))}
           </ul>
         ) : null}
-      </div>
+      </output>
       {preview?.system ? (
         <div data-testid="seed-preview">
           <DesignSystemPreview system={preview.system} label="Brand basics preview" />
@@ -154,7 +154,7 @@ export function SeedWizard({ colors }: { colors: ColorDefaults }) {
   );
 }
 
-function FileField({ label, name, error, multiple, hint }: { label: string; name: string; error?: string; multiple?: boolean; hint?: string }) {
+function FileField({ label, name, error, multiple, hint }: Readonly<{ label: string; name: string; error?: string; multiple?: boolean; hint?: string }>) {
   return (
     <Field label={label} error={error} hint={hint}>
       {(control) => <input {...control} type="file" name={name} multiple={multiple} accept=".json,application/json" className={controlClass} />}
@@ -162,7 +162,7 @@ function FileField({ label, name, error, multiple, hint }: { label: string; name
   );
 }
 
-export function DtcgImportForm({ presets }: { presets: PresetOption[] }) {
+export function DtcgImportForm({ presets }: Readonly<{ presets: PresetOption[] }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(importDtcgAction);
   const [kind, setKind] = useState<'modes' | 'resolver'>('modes');
   return (
@@ -204,7 +204,7 @@ export function DtcgImportForm({ presets }: { presets: PresetOption[] }) {
  * (vendor, colour schemes, warnings) without saving anything; submitting converts it there and imports the result.
  * Without JavaScript the form still posts: the light and dark schemes default to the folders named `light` and `dark`.
  */
-export function ExportZipForm({ presets }: { presets: PresetOption[] }) {
+export function ExportZipForm({ presets }: Readonly<{ presets: PresetOption[] }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(importExportZipAction);
   const [inspection, setInspection] = useState<ExportInspection>();
   const [light, setLight] = useState('');
@@ -336,7 +336,7 @@ export function ExportZipForm({ presets }: { presets: PresetOption[] }) {
   );
 }
 
-export function ShadcnImportForm({ presets }: { presets: PresetOption[] }) {
+export function ShadcnImportForm({ presets }: Readonly<{ presets: PresetOption[] }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(importShadcnAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Import a shadcn theme">

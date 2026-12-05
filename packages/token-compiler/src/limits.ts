@@ -49,7 +49,7 @@ export function checkDocuments(documents: unknown[]): Issue | undefined {
 export function checkStylesheet(css: unknown): Issue | undefined {
   if (typeof css !== 'string') return issue('stylesheet must be a string');
   if (css.length > inputLimits.bytes) return issue(`stylesheet is larger than ${inputLimits.bytes} characters`);
-  if ((css.match(/--[\w-]*\s*:/g)?.length ?? 0) > inputLimits.tokens) return issue(`stylesheet has more than ${inputLimits.tokens} declarations`);
+  if ((css.match(/(?<![\w-])--[\w-]*\s*:/g)?.length ?? 0) > inputLimits.tokens) return issue(`stylesheet has more than ${inputLimits.tokens} declarations`);
   let depth = 0;
   for (const c of css) {
     if (c === '{' && ++depth > inputLimits.depth) return issue(`stylesheet nesting is deeper than ${inputLimits.depth} levels`);

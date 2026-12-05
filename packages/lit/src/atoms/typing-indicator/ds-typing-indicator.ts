@@ -9,7 +9,7 @@ import { DsElement } from '../../base/ds-element.ts';
  * @tagname ds-typing-indicator
  */
 export class DsTypingIndicator extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

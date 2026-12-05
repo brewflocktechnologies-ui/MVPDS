@@ -24,7 +24,7 @@ export const defaultEmojis = ['😀', '😂', '😊', '😍', '🤔', '😢', '�
  * @tagname ds-emoji-picker
  */
 export class DsEmojiPicker extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

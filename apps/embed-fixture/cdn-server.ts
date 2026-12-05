@@ -58,7 +58,8 @@ function cachePolicy(path: string): string {
 function toRequest(req: IncomingMessage, origin: string): Request {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
-    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) headers.append(name, item);
+    const items = Array.isArray(value) ? value : [value].filter((item): item is string => item !== undefined);
+    for (const item of items) headers.append(name, item);
   }
   headers.set('x-forwarded-for', req.socket.remoteAddress ?? 'unknown');
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';

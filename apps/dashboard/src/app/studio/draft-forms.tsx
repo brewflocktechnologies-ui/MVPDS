@@ -49,7 +49,7 @@ export function TenantForm() {
 }
 
 /** Edit a tenant's name and host (its id is fixed: design-system ids, embed snippets and secrets are bound to it). */
-export function UpdateTenantForm({ id, name, host }: { id: string; name: string; host: string }) {
+export function UpdateTenantForm({ id, name, host }: Readonly<{ id: string; name: string; host: string }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(updateTenantAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label={`Edit ${name}`} data-testid={`tenant-edit-${id}`}>
@@ -69,7 +69,7 @@ export function UpdateTenantForm({ id, name, host }: { id: string; name: string;
 }
 
 /** Deletes a tenant and everything it owns; the id must be typed back. */
-export function DeleteTenantForm({ id, name }: { id: string; name: string }) {
+export function DeleteTenantForm({ id, name }: Readonly<{ id: string; name: string }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(deleteTenantAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label={`Delete ${name}`} data-testid={`tenant-delete-${id}`}>
@@ -89,7 +89,7 @@ export function DeleteTenantForm({ id, name }: { id: string; name: string }) {
 }
 
 /** Changes the label of the design system being edited. */
-export function RenameSystemForm({ label }: { label: string }) {
+export function RenameSystemForm({ label }: Readonly<{ label: string }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(renameSystemAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Rename this design system" data-testid="system-rename-form">
@@ -106,7 +106,7 @@ export function RenameSystemForm({ label }: { label: string }) {
 }
 
 /** Deletes the design system being edited; its id must be typed back. The action redirects to the tenant's own Studio. */
-export function DeleteSystemForm({ systemId }: { systemId: string }) {
+export function DeleteSystemForm({ systemId }: Readonly<{ systemId: string }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(deleteSystemAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Delete this design system" data-testid="system-delete-form">
@@ -137,7 +137,7 @@ export interface CanonicalGroup {
   names: string[];
 }
 
-export function MappingForm({ rows, groups, fieldPrefix }: { rows: MappingRow[]; groups: CanonicalGroup[]; fieldPrefix: string }) {
+export function MappingForm({ rows, groups, fieldPrefix }: Readonly<{ rows: MappingRow[]; groups: CanonicalGroup[]; fieldPrefix: string }>) {
   const { state, pending, action, onSubmit, formRef } = useFormAction(saveMappingAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Map source tokens">
@@ -247,7 +247,7 @@ export function ApplyAllFixesForm() {
   );
 }
 
-export function ApplyFixForm({ mode, fg, bg }: { mode: string; fg: string; bg: string }) {
+export function ApplyFixForm({ mode, fg, bg }: Readonly<{ mode: string; fg: string; bg: string }>) {
   const { state, pending, action, onSubmit, formRef } = useFormAction(applyFixAction, { focusOnSuccess: CONTRAST_RESULTS });
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">
@@ -269,7 +269,7 @@ export interface BumpOption {
   version: string;
 }
 
-export function PublishForm({ bumps, blocked }: { bumps: BumpOption[]; blocked?: string }) {
+export function PublishForm({ bumps, blocked }: Readonly<{ bumps: BumpOption[]; blocked?: string }>) {
   const { state, pending, action, onSubmit, formRef } = useFormAction(publishAction);
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-m" aria-label="Publish">
@@ -304,7 +304,7 @@ export function PublishForm({ bumps, blocked }: { bumps: BumpOption[]; blocked?:
   );
 }
 
-export function RollbackForm({ version }: { version: string }) {
+export function RollbackForm({ version }: Readonly<{ version: string }>) {
   const { state, pending, action, onSubmit, formRef } = useFormAction(rollbackAction, { focusOnSuccess: VERSIONS_TABLE });
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">
@@ -319,7 +319,7 @@ export function RollbackForm({ version }: { version: string }) {
 }
 
 /** Starts another design system for the host tenant (`<tenant>--<name>`); on success the Studio opens on its draft. */
-export function NewSystemForm({ tenantId }: { tenantId: string }) {
+export function NewSystemForm({ tenantId }: Readonly<{ tenantId: string }>) {
   const { state, pending, action, onSubmit, formRef, errors } = useFormAction(createSystemAction);
   const router = useRouter();
   useEffect(() => {

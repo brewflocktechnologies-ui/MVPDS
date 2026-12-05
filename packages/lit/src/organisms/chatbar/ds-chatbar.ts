@@ -60,9 +60,9 @@ export type ChatbarFill = 'solid' | 'gradient';
  * @tagname ds-chatbar
  */
 export class DsChatbar extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-icon': DsIcon, 'ds-badge': DsBadge };
-  static override shadowRootOptions = focusDelegatingShadowRoot;
-  static override styles = [
+  static override readonly scopedElements = { 'ds-icon': DsIcon, 'ds-badge': DsBadge };
+  static override readonly shadowRootOptions = focusDelegatingShadowRoot;
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

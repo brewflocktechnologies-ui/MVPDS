@@ -24,7 +24,7 @@ export interface MenuSelectDetail {
  * @tagname ds-menu-item
  */
 export class DsMenuItem extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

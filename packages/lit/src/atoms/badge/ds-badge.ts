@@ -18,7 +18,7 @@ export type BadgeTone = 'brand' | 'danger' | 'info' | 'success';
  * @tagname ds-badge
  */
 export class DsBadge extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

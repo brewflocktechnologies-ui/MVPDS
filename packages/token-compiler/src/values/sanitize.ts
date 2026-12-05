@@ -168,7 +168,7 @@ function readColor(parts: CssToken[], i: number): { color: ParsedColor; end: num
       (a.type === 'dimension' && ANGLE_UNITS.has(a.unit));
     if (!allowed) return { reason: `unexpected "${a.raw}" in ${t.value}()` };
   }
-  const text = `${t.value}(${args.map((a) => a.raw).join(' ').replace(/ ,/g, ',')})`;
+  const text = `${t.value}(${args.map((a) => a.raw).join(' ').replaceAll(' ,', ',')})`;
   const rgba = parseColor(text);
   if (!rgba) return { reason: `"${serialize(parts.slice(i, close + 1))}" is not a valid colour` };
   const last = args[args.length - 1];

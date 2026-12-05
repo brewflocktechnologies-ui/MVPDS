@@ -50,8 +50,8 @@ const PAN_STEP = 10;
  * @tagname ds-image-cropper
  */
 export class DsImageCropper extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-button': DsButton, 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon, 'ds-select': DsSelect };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-button': DsButton, 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon, 'ds-select': DsSelect };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

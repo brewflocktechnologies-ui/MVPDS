@@ -11,7 +11,7 @@ import { DsElement } from '../../base/ds-element.ts';
  * @tagname ds-chat-footer
  */
 export class DsChatFooter extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

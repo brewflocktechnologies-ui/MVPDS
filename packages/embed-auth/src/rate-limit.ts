@@ -34,7 +34,8 @@ export class TokenBucketLimiter implements RateLimiter {
   readonly #maxKeys: number;
 
   constructor({ capacity, refillPerSecond, now = Date.now, maxKeys = 10_000 }: TokenBucketOptions) {
-    if (!(capacity >= 1) || !(refillPerSecond > 0) || !(maxKeys >= 1)) {
+    // NaN fails every comparison, so it is rejected explicitly.
+    if (Number.isNaN(capacity) || capacity < 1 || Number.isNaN(refillPerSecond) || refillPerSecond <= 0 || Number.isNaN(maxKeys) || maxKeys < 1) {
       throw new Error('[embed-auth] the rate limit needs capacity >= 1, refillPerSecond > 0 and maxKeys >= 1');
     }
     this.#capacity = capacity;

@@ -64,7 +64,7 @@ const panelSchema: Schema<PanelMessage> = {
 };
 
 const ENVELOPE_KEYS = ['protocol', 'version', 'type'];
-const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
+const hasOwn = (object: object, key: string) => Object.hasOwn(object, key);
 
 function parse<M extends { type: string }>(schema: Schema<M>, data: unknown): M | undefined {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return undefined;

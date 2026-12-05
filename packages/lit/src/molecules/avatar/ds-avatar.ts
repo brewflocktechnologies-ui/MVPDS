@@ -33,8 +33,8 @@ export function initialsOf(name: string): string {
  * @tagname ds-avatar
  */
 export class DsAvatar extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-status-dot': DsStatusDot };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-status-dot': DsStatusDot };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

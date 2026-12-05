@@ -26,9 +26,9 @@ type TextControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
  * - Re-dispatches composed `ds-input` (every edit) and `ds-change` (commit).
  */
 export abstract class DsFieldElement extends DsElement {
-  static formAssociated = true;
-  static override shadowRootOptions = focusDelegatingShadowRoot;
-  static override styles = [DsElement.styles, fieldStyles];
+  static readonly formAssociated = true;
+  static override readonly shadowRootOptions = focusDelegatingShadowRoot;
+  static override readonly styles = [DsElement.styles, fieldStyles];
 
   /** Visible label (also the accessible name). */
   @property() accessor label = '';

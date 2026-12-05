@@ -9,7 +9,7 @@ import { SYSTEM_FIELD } from '../../server/studio/system-field';
 
 const SystemContext = createContext<string | undefined>(undefined);
 
-export function SystemProvider({ systemId, children }: { systemId: string; children: ReactNode }) {
+export function SystemProvider({ systemId, children }: Readonly<{ systemId: string; children: ReactNode }>) {
   return <SystemContext.Provider value={systemId}>{children}</SystemContext.Provider>;
 }
 

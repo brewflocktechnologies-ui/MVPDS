@@ -162,7 +162,7 @@ describe('publish and rollback', () => {
     // A publish after a rollback still goes above every version.
     expect(await studio.publish(tenant, tenant.id, 'minor')).toBe('2.1.0');
     await expect(studio.rollback(tenant, tenant.id, '9.9.9')).rejects.toThrow(/not a published version/);
-    expect(changed.length).toBe(5);
+    expect(changed).toHaveLength(5);
     const rows = await studio.versions({ ...tenant, systemId: 'initech' }, 'initech');
     expect(rows.map((r) => [r.version, r.current])).toEqual([
       ['2.1.0', true],

@@ -268,7 +268,7 @@ export async function fetchCatalog(config: PlatformConfig, { fetch: send = fetch
     const ok = loaded.filter((l): l is NonNullable<typeof l> => l !== undefined).sort((a, b) => a.system.id.localeCompare(b.system.id));
     return {
       status: 'ok',
-      warnings: warnings.sort(),
+      warnings: warnings.sort((a, b) => Number(a > b) - Number(a < b)),
       platformUrl: config.platformUrl,
       scope: config.scope,
       systems: ok.map((l) => l.system),

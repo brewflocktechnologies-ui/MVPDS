@@ -38,8 +38,8 @@ const deliveryWords: Record<Exclude<MessageDelivery, ''>, string> = {
  * @tagname ds-message-bubble
  */
 export class DsMessageBubble extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-icon': DsIcon };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-icon': DsIcon };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

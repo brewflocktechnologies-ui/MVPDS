@@ -15,17 +15,16 @@ export const controlClass = cn(
 );
 
 /** The outcome of the last submit, announced politely (always in the tree so changes are read). */
-export function FormStatus({ state }: { state: ActionState }) {
+export function FormStatus({ state }: Readonly<{ state: ActionState }>) {
   return (
-    <p
-      role="status"
+    <output
       // Focus target after a rejected submission with no invalid field.
       tabIndex={-1}
-      className={cn('text-300', state.status === 'error' ? 'text-danger-foreground' : 'text-success-foreground')}
+      className={cn('block text-300', state.status === 'error' ? 'text-danger-foreground' : 'text-success-foreground')}
       data-testid="form-status"
     >
       {state.message}
-    </p>
+    </output>
   );
 }
 
@@ -38,7 +37,7 @@ interface FieldProps {
 }
 
 /** Label, control, hint and error, wired for assistive technology. */
-export function Field({ label, hint, error, children }: FieldProps) {
+export function Field({ label, hint, error, children }: Readonly<FieldProps>) {
   const id = useId();
   const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   return (
@@ -111,7 +110,7 @@ export function CheckboxField({ label, error, ...props }: Omit<ComponentProps<'i
 }
 
 /** A small colour sample beside a value; decorative (the value is always shown as text). */
-export function Swatch({ value }: { value: string }) {
+export function Swatch({ value }: Readonly<{ value: string }>) {
   return (
     <span className="inline-flex items-center gap-xs font-monospace text-200">
       <span aria-hidden="true" className="inline-block size-em rounded-small border-thin border-stroke-1" style={{ backgroundColor: value }} />

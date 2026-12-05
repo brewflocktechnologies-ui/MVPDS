@@ -35,8 +35,8 @@ const defaults: Record<ChatState, { heading: string; message: string }> = {
  * @tagname ds-chat-status
  */
 export class DsChatStatus extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-spinner': DsSpinner, 'ds-icon': DsIcon, 'ds-button': DsButton };
-  static override styles = [
+  static override readonly scopedElements = { 'ds-spinner': DsSpinner, 'ds-icon': DsIcon, 'ds-button': DsButton };
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

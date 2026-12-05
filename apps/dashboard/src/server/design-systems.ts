@@ -4,12 +4,13 @@ import { builtInKinds, presets } from './catalog';
 import { createCatalogApi } from './catalog-api';
 import { catalogToken } from './config';
 import { createPublishedResolver } from './published';
-import { CURRENT_TTL_SECONDS, embedRegistry, fonts, pointerStamp, repository, store, tenantRegistry } from './storage';
+import { CURRENT_TTL_SECONDS, fonts, pointerStamp, repository, store, tenantRegistry } from './storage';
 import { embedAllowsLocalhost, studioMutationsAllowed } from './embed/config';
 import { createEmbedSettingsService } from './studio/embed-settings';
 import { createStudio } from './studio/studio';
 
-export { CURRENT_TTL_SECONDS, embedRegistry, fonts, repository, store, tenantRegistry };
+export { embedRegistry } from './storage';
+export { CURRENT_TTL_SECONDS, fonts, repository, store, tenantRegistry };
 
 /** The version to render for a design system, falling back rather than failing the page. */
 export const resolvePublished = createPublishedResolver(store, {

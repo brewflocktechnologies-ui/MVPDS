@@ -25,9 +25,9 @@ export type ButtonType = 'button' | 'submit' | 'reset';
  * @tagname ds-button
  */
 export class DsButton extends DsElement {
-  static formAssociated = true;
-  static override shadowRootOptions = focusDelegatingShadowRoot;
-  static override styles = [DsElement.styles, buttonStyles];
+  static readonly formAssociated = true;
+  static override readonly shadowRootOptions = focusDelegatingShadowRoot;
+  static override readonly styles = [DsElement.styles, buttonStyles];
 
   @property({ reflect: true }) accessor variant: ButtonVariant = 'secondary';
   @property({ reflect: true }) accessor size: ButtonSize = 'medium';
@@ -96,7 +96,7 @@ export class DsButton extends DsElement {
     </button>`;
   }
 
-  #activate = (event: MouseEvent): void => {
+  readonly #activate = (event: MouseEvent): void => {
     if (this.isDisabled) {
       event.stopImmediatePropagation();
       return;

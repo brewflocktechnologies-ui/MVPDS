@@ -11,7 +11,7 @@ import { usePlatformCatalog } from '../platform';
 export function TenantSwitcher() {
   const { tenant, tenants, selectTenant } = useLabSelection();
   return (
-    <div className="segmented" role="group" aria-label="Tenant">
+    <fieldset className="segmented" aria-label="Tenant">
       <span className="segmented__label">Tenant</span>
       {tenants.map((t) => (
         <Button
@@ -26,7 +26,7 @@ export function TenantSwitcher() {
           {t.name}
         </Button>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -38,7 +38,7 @@ export function ThemeSwitcher() {
   const { system, themes, setSystem } = useLabSelection();
   if (themes.length < 2) return null;
   return (
-    <div className="segmented" role="group" aria-label="Theme" data-testid="theme-switcher">
+    <fieldset className="segmented" aria-label="Theme" data-testid="theme-switcher">
       <span className="segmented__label">Theme</span>
       {themes.map((t) => (
         <Button
@@ -52,7 +52,7 @@ export function ThemeSwitcher() {
           {t.label}
         </Button>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -61,7 +61,7 @@ export function CatalogNotice() {
   const { status, error, warnings, systems } = usePlatformCatalog();
   if (status !== 'error' && warnings.length === 0) return null;
   return (
-    <div className="catalog-notice" role="status" data-testid="catalog-notice">
+    <output className="catalog-notice" data-testid="catalog-notice">
       {status === 'error' ? <p>Platform tenants are unavailable: {error}</p> : null}
       {warnings.length > 0 ? (
         <p>
@@ -69,7 +69,7 @@ export function CatalogNotice() {
         </p>
       ) : null}
       {status === 'error' && systems.length > 0 ? <p>Showing the last tenants that loaded.</p> : null}
-    </div>
+    </output>
   );
 }
 
@@ -81,7 +81,7 @@ export function ModeSwitcher() {
   const { mode, modePreference, modes, setModePreference } = useDesignSystem();
   const resolvedLabel = mode === 'dark' ? 'Dark' : 'Light';
   return (
-    <div className="segmented" role="group" aria-label="Colour mode" data-testid="mode-switcher">
+    <fieldset className="segmented" aria-label="Colour mode" data-testid="mode-switcher">
       <span className="segmented__label">Mode</span>
       {modes.map((m) => {
         const pressed = m.id === modePreference;
@@ -108,6 +108,6 @@ export function ModeSwitcher() {
           </Button>
         );
       })}
-    </div>
+    </fieldset>
   );
 }

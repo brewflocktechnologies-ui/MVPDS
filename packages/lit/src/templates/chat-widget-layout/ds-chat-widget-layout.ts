@@ -30,7 +30,7 @@ export type WidgetPosition = 'fixed' | 'absolute';
  * @tagname ds-chat-widget-layout
  */
 export class DsChatWidgetLayout extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       /* The layout is a column as tall as the viewport (or the positioned container), minus the

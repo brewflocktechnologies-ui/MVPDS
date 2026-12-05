@@ -86,7 +86,7 @@ function loadTokens(params: PanelParams): Promise<void> {
 function readImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
     reader.onerror = () => reject(reader.error ?? new Error('[ds-chat] could not read the picture'));
     reader.readAsDataURL(file);
   });
@@ -432,4 +432,8 @@ async function main(): Promise<void> {
   start(params);
 }
 
-main().catch((error: unknown) => console.error(error));
+try {
+  await main();
+} catch (error: unknown) {
+  console.error(error);
+}

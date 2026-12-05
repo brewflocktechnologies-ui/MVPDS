@@ -51,6 +51,26 @@ const fail = (message: string): never => {
   throw new Error(`[embed-auth] ${message}`);
 };
 
+function parseSystemIds(systemIds: unknown, where: string): string[] | undefined {
+  if (systemIds === undefined) return undefined;
+  if (!Array.isArray(systemIds)) return fail(`${where}.systemIds must be an array`);
+  for (const id of systemIds) {
+    if (typeof id !== 'string') return fail(`${where}.systemIds contains a non-string`);
+    assertValidSystemId(id);
+  }
+  return systemIds as string[];
+}
+
+function parseKeys(keys: unknown, where: string): TenantKey[] {
+  if (!Array.isArray(keys)) return fail(`${where}.keys must be an array`);
+  return keys.map((key, k): TenantKey => {
+    const { id, sha256 } = (key ?? {}) as Record<string, unknown>;
+    if (typeof id !== 'string' || !KEY_ID.test(id)) return fail(`${where}.keys[${k}].id is invalid`);
+    if (typeof sha256 !== 'string' || !SHA256_B64URL.test(sha256)) return fail(`${where}.keys[${k}].sha256 is not a base64url SHA-256`);
+    return { id, sha256 };
+  });
+}
+
 function parseTenant(value: unknown, index: number, dev: DevOptions): EmbedTenant {
   const where = `tenants[${index}]`;
   if (typeof value !== 'object' || value === null) return fail(`${where} is not an object`);
@@ -58,25 +78,13 @@ function parseTenant(value: unknown, index: number, dev: DevOptions): EmbedTenan
   if (typeof tenantId !== 'string' || !TENANT_ID.test(tenantId) || tenantId.length > 64) return fail(`${where}.tenantId is invalid`);
   if (typeof systemId !== 'string') return fail(`${where}.systemId is invalid`);
   assertValidSystemId(systemId);
-  if (systemIds !== undefined) {
-    if (!Array.isArray(systemIds)) return fail(`${where}.systemIds must be an array`);
-    for (const id of systemIds) {
-      if (typeof id !== 'string') return fail(`${where}.systemIds contains a non-string`);
-      assertValidSystemId(id);
-    }
-  }
+  const parsedSystemIds = parseSystemIds(systemIds, where);
   if (!Array.isArray(allowedOrigins)) return fail(`${where}.allowedOrigins must be an array`);
   for (const origin of allowedOrigins) {
     if (!isAllowedOriginFormat(origin, dev)) fail(`${where}.allowedOrigins: "${String(origin)}" is not an exact https origin (localhost only with allowLocalhost)`);
   }
-  if (!Array.isArray(keys)) return fail(`${where}.keys must be an array`);
-  const parsedKeys = keys.map((key, k): TenantKey => {
-    const { id, sha256 } = (key ?? {}) as Record<string, unknown>;
-    if (typeof id !== 'string' || !KEY_ID.test(id)) return fail(`${where}.keys[${k}].id is invalid`);
-    if (typeof sha256 !== 'string' || !SHA256_B64URL.test(sha256)) return fail(`${where}.keys[${k}].sha256 is not a base64url SHA-256`);
-    return { id, sha256 };
-  });
-  const extra = systemIds === undefined ? {} : { systemIds: [...new Set(systemIds as string[])].filter((id) => id !== systemId) };
+  const parsedKeys = parseKeys(keys, where);
+  const extra = parsedSystemIds === undefined ? {} : { systemIds: [...new Set(parsedSystemIds)].filter((id) => id !== systemId) };
   return { tenantId, systemId, ...extra, allowedOrigins: [...new Set(allowedOrigins as string[])], keys: parsedKeys };
 }
 

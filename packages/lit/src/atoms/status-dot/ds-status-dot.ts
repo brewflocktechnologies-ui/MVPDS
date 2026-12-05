@@ -18,7 +18,7 @@ export type Presence = 'online' | 'away' | 'busy' | 'offline';
  * @tagname ds-status-dot
  */
 export class DsStatusDot extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

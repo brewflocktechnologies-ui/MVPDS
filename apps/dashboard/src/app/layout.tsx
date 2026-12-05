@@ -21,7 +21,7 @@ export const metadata: Metadata = {
  * version whose manifest lists web fonts also gets their `@font-face` rules.
  * Reading headers and cookies makes every route dynamic (Cache Components off).
  */
-export default async function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const [tenant, preference] = await Promise.all([requestTenant(), requestModePreference()]);
   const published = await resolvePublished(await requestSystemId(tenant));
   const { systemId, version } = published;

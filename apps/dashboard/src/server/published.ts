@@ -67,7 +67,8 @@ export function createPublishedResolver(
     } catch (error) {
       if (current()) missUntil.set(id, now() + missTtlMs);
       const good = lastGood.get(id);
-      log(`[ds] cannot read the current version of "${id}"; ${good ? `serving last-known-good ${good}` : 'no last-known-good version'}`, error);
+      const served = good ? `serving last-known-good ${good}` : 'no last-known-good version';
+      log(`[ds] cannot read the current version of "${id}"; ${served}`, error);
       return good;
     }
   }

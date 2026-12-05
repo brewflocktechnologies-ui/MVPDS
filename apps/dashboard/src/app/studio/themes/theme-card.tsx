@@ -24,10 +24,14 @@ async function loadSystem(id: string, version: string): Promise<DesignSystem> {
   return { manifest, tokens } as DesignSystem;
 }
 
-export function ThemeCard({ entry, studioUrl }: { entry: ThemeEntry; studioUrl: string }) {
+export function ThemeCard({ entry, studioUrl }: Readonly<{ entry: ThemeEntry; studioUrl: string }>) {
   const { tenant, systemId, key, version, own, colors, problem } = entry;
   const isDefault = entry.default;
   const [preview, setPreview] = useState<Preview>({ status: 'idle' });
+  let statusLabel = 'Built-in (not published yet)';
+  if (problem) statusLabel = 'Unavailable';
+  else if (!isDefault) statusLabel = 'Design system variant';
+  else if (own) statusLabel = 'Own design system';
 
   async function onToggle(event: ToggleEvent<HTMLDetailsElement>) {
     if (!event.currentTarget.open || preview.status !== 'idle' || !version) return;
@@ -51,7 +55,7 @@ export function ThemeCard({ entry, studioUrl }: { entry: ThemeEntry; studioUrl: 
           {version ? `@${version}` : ''}
         </span>
         <span className="text-200 text-foreground-2" data-testid={`theme-status-${key}`}>
-          {problem ? 'Unavailable' : !isDefault ? 'Design system variant' : own ? 'Own design system' : 'Built-in (not published yet)'}
+          {statusLabel}
         </span>
       </summary>
 

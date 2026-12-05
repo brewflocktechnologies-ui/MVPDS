@@ -151,7 +151,7 @@ export class FsStudioRepository implements StudioRepository {
       if (name.endsWith('.json')) names.add(name.slice(0, -'.json'.length));
     }
     for (const name of await readdir(join(this.root, 'versions')).catch(() => [] as string[])) names.add(name);
-    return [...names].filter((id) => id === tenantId || id.startsWith(`${tenantId}--`)).sort();
+    return [...names].filter((id) => id === tenantId || id.startsWith(`${tenantId}--`)).sort((a, b) => Number(a > b) - Number(a < b));
   }
 
   async deleteSystemRecords(systemId: string): Promise<void> {

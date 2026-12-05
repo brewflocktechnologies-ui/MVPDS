@@ -256,7 +256,7 @@ export const modeOfSurface = (surface: string): SchemeMode => (luminance(surface
 /** Every `<folder>/m3.json` of the export with its anchor colours and mode (needs a reader that can list files). */
 export function listSchemes(read: ExportReader): SchemeSummary[] {
   const names = read.names?.() ?? [];
-  const folders = names.map((n) => /^([^/]+)\/m3\.json$/.exec(n)?.[1]).filter((f): f is string => !!f).sort();
+  const folders = names.map((n) => /^([^/]+)\/m3\.json$/.exec(n)?.[1]).filter((f): f is string => !!f).sort((a, b) => Number(a > b) - Number(a < b));
   return folders.map((folder) => {
     const schemes = read(`${folder}/m3.json`).Schemes;
     const colour = (name: string) => srgbHex(schemes?.[name]?.$value, `${folder} Schemes.${name}`);

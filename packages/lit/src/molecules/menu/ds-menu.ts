@@ -30,7 +30,7 @@ export interface MenuCloseDetail {
  * @tagname ds-menu
  */
 export class DsMenu extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

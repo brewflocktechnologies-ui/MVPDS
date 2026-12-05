@@ -110,6 +110,9 @@
 }
 
 .segmented {
+  /* A fieldset (the group role of its buttons): drop its default margin and content-width minimum. */
+  margin: 0;
+  min-inline-size: 0;
   display: inline-flex;
   align-items: center;
   gap: var(--ds-spacing-xxs);
@@ -135,6 +138,7 @@
 }
 
 .catalog-notice {
+  display: block;
   padding: var(--ds-spacing-s) var(--ds-spacing-xxl);
   border-block-end: var(--ds-stroke-width-thin) solid var(--ds-color-status-warning-border);
   background: var(--ds-color-status-warning-background);

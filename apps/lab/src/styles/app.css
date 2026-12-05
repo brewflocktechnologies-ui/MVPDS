@@ -250,18 +250,34 @@ p {
 /* Track uses the control-border stroke: background-3 sits within a few percent of
    the card surface (nearly invisible, especially in dark mode). */
 .meter {
+  appearance: none;
   display: block;
+  width: 100%;
   height: 8px;
+  border: 0;
   border-radius: var(--ds-radius-circular);
   background: var(--ds-color-stroke-1);
   overflow: hidden;
   margin-bottom: var(--ds-spacing-s);
 }
 
-.meter__fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
+/* A native <meter>: its track and fill are vendor pseudo-elements. */
+.meter::-webkit-meter-bar {
+  height: 8px;
+  border: 0;
+  border-radius: var(--ds-radius-circular);
+  background: var(--ds-color-stroke-1);
+}
+
+.meter::-webkit-meter-optimum-value,
+.meter::-webkit-meter-suboptimum-value,
+.meter::-webkit-meter-even-less-good-value {
+  border-radius: var(--ds-radius-circular);
+  background: var(--ds-color-brand-background);
+}
+
+.meter::-moz-meter-bar {
+  border-radius: var(--ds-radius-circular);
   background: var(--ds-color-brand-background);
 }
 

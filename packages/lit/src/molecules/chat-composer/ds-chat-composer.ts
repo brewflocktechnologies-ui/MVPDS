@@ -36,9 +36,9 @@ export interface SendDetail {
  * @tagname ds-chat-composer
  */
 export class DsChatComposer extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = { 'ds-textarea': DsTextarea, 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon };
-  static override shadowRootOptions = focusDelegatingShadowRoot;
-  static override styles = [
+  static override readonly scopedElements = { 'ds-textarea': DsTextarea, 'ds-icon-button': DsIconButton, 'ds-icon': DsIcon };
+  static override readonly shadowRootOptions = focusDelegatingShadowRoot;
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

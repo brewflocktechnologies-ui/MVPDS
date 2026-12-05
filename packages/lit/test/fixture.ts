@@ -105,7 +105,7 @@ type TokenName = keyof DesignSystem['tokens'][ColorMode];
 
 /**
  * Tenant check: mounts `markup` under Default and under `altSystem`, and asserts that the computed `property`
- * of the part named `partName` equals `token` in each (colours compared as `rgb()`). The token must differ
+ * of the part named `partName` equals `token` in each (colours compared as `rgb()`). Returns the token's value in each system. The token must differ
  * between the two systems, so a hard-coded value cannot pass.
  */
 export async function expectTokenDriven(
@@ -114,7 +114,7 @@ export async function expectTokenDriven(
   property: string,
   token: TokenName,
   { mode = 'light' as ColorMode }: { mode?: ColorMode } = {},
-): Promise<void> {
+): Promise<string[]> {
   const seen: string[] = [];
   for (const system of ['default', altSystem.manifest.id]) {
     const value = systemTokens(system, mode)[token];
@@ -125,6 +125,7 @@ export async function expectTokenDriven(
     seen.push(value);
   }
   if (seen[0] === seen[1]) throw new Error(`${token} is the same in both systems; the check would not catch a literal`);
+  return seen;
 }
 
 export function systemTokens(id: string, mode: ColorMode) {

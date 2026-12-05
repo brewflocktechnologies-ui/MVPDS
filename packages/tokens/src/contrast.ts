@@ -20,7 +20,7 @@ export function parseOpaqueHex(hex: string): [number, number, number] {
     const why = /^[0-9a-fA-F]{4}$|^[0-9a-fA-F]{8}$/.test(h) ? 'it has an alpha channel' : 'it is not a hex colour';
     throw new Error(`contrast needs an opaque sRGB hex colour (#RGB or #RRGGBB), got "${hex}": ${why}. Normalise it first.`);
   }
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+  return [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
 }
 
 /** Relative luminance of a #RGB / #RRGGBB colour. */

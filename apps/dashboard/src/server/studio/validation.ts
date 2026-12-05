@@ -50,11 +50,11 @@ const file = (form: FormData, name: string): File | undefined => {
   return value instanceof File && value.size > 0 ? value : undefined;
 };
 
-const presetIds = presetList.map((p) => p.id);
+const presetIds = new Set(presetList.map((p) => p.id));
 
 function preset(form: FormData, name: string, errors: Record<string, string>): string {
   const value = text(form, name) ?? '';
-  if (!presetIds.includes(value)) errors[name] = `Choose one of ${presetList.map((p) => p.label).join(', ')}.`;
+  if (!presetIds.has(value)) errors[name] = `Choose one of ${presetList.map((p) => p.label).join(', ')}.`;
   return value;
 }
 
@@ -152,29 +152,31 @@ async function jsonDocument(upload: File, field: string, errors: Record<string, 
 }
 
 /** DTCG upload: one file per mode (light and/or dark), or a Resolver document plus the files it references. */
+async function parseResolverImport(form: FormData, base: string, errors: Record<string, string>): Promise<Parsed<{ extends: string; source: ImportInput }>> {
+  const upload = file(form, 'resolver');
+  const extra = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
+  if (!upload) errors.resolver = 'Choose the Resolver document.';
+  if (extra.length > MAX_RESOLVER_FILES) errors.files = `Upload at most ${MAX_RESOLVER_FILES} referenced files.`;
+  const resolver = upload && (await jsonDocument(upload, 'resolver', errors));
+  // Keyed by file name for $ref lookups: no prototype, no prototype-like names, no duplicates.
+  const files: Record<string, DtcgDocument> = Object.create(null);
+  for (const f of extra.slice(0, MAX_RESOLVER_FILES)) {
+    if (PROTOTYPE_KEYS.has(f.name) || Object.hasOwn(files, f.name)) {
+      errors.files = PROTOTYPE_KEYS.has(f.name) ? `"${f.name}" is not an allowed file name.` : `Two referenced files are named ${f.name}.`;
+      continue;
+    }
+    const doc = await jsonDocument(f, 'files', errors);
+    if (doc) files[f.name] = doc;
+  }
+  if (Object.keys(errors).length || !resolver) return invalid(errors);
+  return ok({ extends: base, source: { format: 'dtcg-resolver', resolver: resolver as unknown as ResolverDocument, files } });
+}
+
 export async function parseDtcgImport(form: FormData): Promise<Parsed<{ extends: string; source: ImportInput }>> {
   const errors: Record<string, string> = {};
   const base = preset(form, 'extends', errors);
   const kind = text(form, 'kind');
-  if (kind === 'resolver') {
-    const upload = file(form, 'resolver');
-    const extra = form.getAll('files').filter((f): f is File => f instanceof File && f.size > 0);
-    if (!upload) errors.resolver = 'Choose the Resolver document.';
-    if (extra.length > MAX_RESOLVER_FILES) errors.files = `Upload at most ${MAX_RESOLVER_FILES} referenced files.`;
-    const resolver = upload && (await jsonDocument(upload, 'resolver', errors));
-    // Keyed by file name for $ref lookups: no prototype, no prototype-like names, no duplicates.
-    const files: Record<string, DtcgDocument> = Object.create(null);
-    for (const f of extra.slice(0, MAX_RESOLVER_FILES)) {
-      if (PROTOTYPE_KEYS.has(f.name) || Object.hasOwn(files, f.name)) {
-        errors.files = PROTOTYPE_KEYS.has(f.name) ? `"${f.name}" is not an allowed file name.` : `Two referenced files are named ${f.name}.`;
-        continue;
-      }
-      const doc = await jsonDocument(f, 'files', errors);
-      if (doc) files[f.name] = doc;
-    }
-    if (Object.keys(errors).length || !resolver) return invalid(errors);
-    return ok({ extends: base, source: { format: 'dtcg-resolver', resolver: resolver as unknown as ResolverDocument, files } });
-  }
+  if (kind === 'resolver') return parseResolverImport(form, base, errors);
   if (kind !== 'modes') return invalid({ kind: 'Choose per-mode files or a Resolver document.' });
   const modes: Partial<Record<ColorMode, DtcgDocument>> = {};
   for (const mode of colorModes) {

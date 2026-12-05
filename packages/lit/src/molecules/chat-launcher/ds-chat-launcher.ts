@@ -70,14 +70,14 @@ export type LauncherHintTrigger = 'hover' | 'always';
  * @tagname ds-chat-launcher
  */
 export class DsChatLauncher extends ScopedElementsMixin(DsElement) {
-  static override scopedElements = {
+  static override readonly scopedElements = {
     'ds-icon-button': DsIconButton,
     'ds-badge': DsBadge,
     'ds-tooltip': DsTooltip,
     'ds-icon': DsIcon,
   };
-  static override shadowRootOptions = focusDelegatingShadowRoot;
-  static override styles = [
+  static override readonly shadowRootOptions = focusDelegatingShadowRoot;
+  static override readonly styles = [
     DsElement.styles,
     attentionStyles,
     css`

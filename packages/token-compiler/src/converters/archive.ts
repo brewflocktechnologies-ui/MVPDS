@@ -68,7 +68,7 @@ export function readZip(buf: Uint8Array, limits: ArchiveLimits = archiveLimits):
   return read;
 }
 
-const posix = (p: string) => p.split('\\').join('/');
+const posix = (p: string) => p.replaceAll('\\', '/');
 
 /** `read(path)` for zip bytes, a zip file or an extracted folder; returns parsed JSON. */
 export function exportReader({ bytes, zip, from }: { bytes?: Uint8Array; zip?: string; from?: string }, limits: ArchiveLimits = archiveLimits): ExportReader {

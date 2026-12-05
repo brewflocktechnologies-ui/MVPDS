@@ -9,7 +9,7 @@ import { platformOrigin } from '../../server/embed/config';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { draftFontFaceCss, fontFamilyName } from '../../server/studio/fonts';
 import { mappingChoices, sourcePaths } from '../../server/studio/inputs';
-import type { StudioDraft } from '../../server/studio/repository';
+import type { StudioDraft, VersionRecord } from '../../server/studio/repository';
 import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
 import { nextVersion, publishBumps } from '../../server/studio/versions';
 import { fontStacks } from '../../studio/options';
@@ -59,7 +59,7 @@ async function colorDefaults(tenant: Tenant, systemId: string): Promise<ColorDef
 }
 
 
-function IssueList({ title, issues, tone }: { title: string; issues: Issue[]; tone: 'danger' | 'warning' }) {
+function IssueList({ title, issues, tone }: Readonly<{ title: string; issues: Issue[]; tone: 'danger' | 'warning' }>) {
   if (issues.length === 0) return null;
   return (
     <div className="flex flex-col gap-xs" data-testid={`diagnostics-${tone}`}>
@@ -67,8 +67,8 @@ function IssueList({ title, issues, tone }: { title: string; issues: Issue[]; to
         {title} ({issues.length})
       </h4>
       <ul className={tone === 'danger' ? 'flex flex-col gap-xxs text-300 text-danger-foreground' : 'flex flex-col gap-xxs text-300 text-warning-foreground'}>
-        {issues.map((issue, i) => (
-          <li key={i}>
+        {issues.map((issue) => (
+          <li key={`${issue.token}|${issue.mode ?? ''}|${issue.reason}`}>
             <span className="font-monospace">{issue.token}</span>
             {issue.mode ? ` (${issue.mode})` : ''}: {issue.reason}
           </li>
@@ -78,7 +78,7 @@ function IssueList({ title, issues, tone }: { title: string; issues: Issue[]; to
   );
 }
 
-function ContrastReport({ report }: { report: CompileReport }) {
+function ContrastReport({ report }: Readonly<{ report: CompileReport }>) {
   const suggestions = new Map(report.suggestions.map((s) => [`${s.mode}|${s.fg}|${s.bg}`, s]));
   return (
     // Focus returns here after a fix is applied (its row disappears).
@@ -163,7 +163,7 @@ function blockedMessage(report: CompileReport): string | undefined {
   return `Publishing is blocked: the draft has ${report.errors.length} error(s) and ${failures} failing contrast pair(s). Fix them above, then publish.`;
 }
 
-async function TenantsSection({ hostTenantId }: { hostTenantId: string }) {
+async function TenantsSection({ hostTenantId }: Readonly<{ hostTenantId: string }>) {
   const tenants = await tenantRegistry.all();
   return (
     <Card headingLevel={2} title="Tenants" subtitle="Hosts and the design system each one renders. Tenants are data: add one here, then open its Studio on its host.">
@@ -227,7 +227,7 @@ async function TenantsSection({ hostTenantId }: { hostTenantId: string }) {
   );
 }
 
-async function DraftSections({ tenant, systemId }: { tenant: Tenant; systemId: string }) {
+async function DraftSections({ tenant, systemId }: Readonly<{ tenant: Tenant; systemId: string }>) {
   let compiled: Awaited<ReturnType<typeof studio.compileDraft>>;
   try {
     compiled = await studio.compileDraft(tenant, systemId);
@@ -262,12 +262,14 @@ async function DraftSections({ tenant, systemId }: { tenant: Tenant; systemId: s
     version: nextVersion(existing, bump),
   }));
 
+  const filledFrom = draft.extends ? `, gaps filled from ${presetList.find((p) => p.id === draft.extends)?.label ?? draft.extends}` : '';
+
   return (
     <>
       <Card
         headingLevel={2}
         title="Draft"
-        subtitle={`${flowLabels[draft.flow]}${draft.extends ? `, gaps filled from ${presetList.find((p) => p.id === draft.extends)?.label ?? draft.extends}` : ''}. Saved ${new Date(draft.updatedAt).toUTCString()}.`}
+        subtitle={`${flowLabels[draft.flow]}${filledFrom}. Saved ${new Date(draft.updatedAt).toUTCString()}.`}
         data-testid="draft"
       >
         <div className="flex flex-col gap-m">
@@ -325,7 +327,13 @@ async function DraftSections({ tenant, systemId }: { tenant: Tenant; systemId: s
   );
 }
 
-async function VersionsSection({ tenant, systemId }: { tenant: Tenant; systemId: string }) {
+function publishedLabel(record: Pick<VersionRecord, 'publishedAt' | 'reason'> | undefined): string {
+  if (!record) return 'Not from the Studio';
+  const suffix = record.reason === 'recompile' ? ' (recompile)' : '';
+  return `${new Date(record.publishedAt).toUTCString()}${suffix}`;
+}
+
+async function VersionsSection({ tenant, systemId }: Readonly<{ tenant: Tenant; systemId: string }>) {
   const versions = await studio.versions(tenant, systemId);
   return (
     <Card headingLevel={2} title="Versions" subtitle="Published versions are immutable. Making an older one current is a rollback.">
@@ -348,7 +356,7 @@ async function VersionsSection({ tenant, systemId }: { tenant: Tenant; systemId:
                 <th scope="row" className="py-xs pe-m text-start font-monospace font-regular">
                   {v.version}
                 </th>
-                <td className="py-xs pe-m">{v.record ? `${new Date(v.record.publishedAt).toUTCString()}${v.record.reason === 'recompile' ? ' (recompile)' : ''}` : 'Not from the Studio'}</td>
+                <td className="py-xs pe-m">{publishedLabel(v.record)}</td>
                 <td className="py-xs pe-m">{v.record?.canonicalVersion ?? ''}</td>
                 <td className="py-xs">{v.current ? <span className="font-semibold text-success-foreground">Current</span> : <RollbackForm version={v.version} />}</td>
               </tr>
@@ -362,7 +370,7 @@ async function VersionsSection({ tenant, systemId }: { tenant: Tenant; systemId:
   );
 }
 
-async function EmbedSection({ tenant }: { tenant: Tenant }) {
+async function EmbedSection({ tenant }: Readonly<{ tenant: Tenant }>) {
   const origin = platformOrigin(process.env);
   // The embed auth API's own registry decides, so the card never disagrees with the token endpoint.
   const [settings, embeddable] = await Promise.all([embedSettings.get(tenant), embedRegistry.byId(tenant.id).then(Boolean)]);
@@ -495,7 +503,7 @@ async function systemChoices(tenant: Tenant, current: string): Promise<{ id: str
   return choices.map(({ id, label, draft }) => ({ id, label: draft ? `${label} (draft)` : label }));
 }
 
-async function SystemsSection({ tenant, systemId }: { tenant: Tenant; systemId: string }) {
+async function SystemsSection({ tenant, systemId }: Readonly<{ tenant: Tenant; systemId: string }>) {
   const choices = await systemChoices(tenant, systemId);
   return (
     <Card
@@ -547,7 +555,7 @@ async function SystemsSection({ tenant, systemId }: { tenant: Tenant; systemId: 
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default async function StudioPage({ searchParams }: { searchParams: SearchParams }) {
+export default async function StudioPage({ searchParams }: Readonly<{ searchParams: SearchParams }>) {
   // The layout checks too, but a page must never rely on its layout for access control.
   const tenant = await studioTenant();
   // `?system=` is never trusted: the Studio resolves it against this host's tenant (a 404 for anything else).

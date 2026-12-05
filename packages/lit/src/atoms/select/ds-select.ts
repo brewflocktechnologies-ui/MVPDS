@@ -26,7 +26,7 @@ export interface SelectOption {
  * @tagname ds-select
  */
 export class DsSelect extends DsFieldElement {
-  static override styles = [
+  static override readonly styles = [
     DsFieldElement.styles,
     css`
       .select {

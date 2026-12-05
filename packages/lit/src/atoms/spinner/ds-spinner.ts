@@ -15,7 +15,7 @@ export type SpinnerSize = 'small' | 'medium' | 'large';
  * @tagname ds-spinner
  */
 export class DsSpinner extends DsElement {
-  static override styles = [
+  static override readonly styles = [
     DsElement.styles,
     css`
       :host {

@@ -84,10 +84,10 @@ export class InMemoryReplayGuard implements ReplayGuard {
 /** 32 random bytes, base64url: an unguessable, opaque session id. */
 function newSessionId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
+  return btoa(String.fromCodePoint(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/={1,2}$/, '');
 }
 
 export class InMemoryEmbedSessionStore implements EmbedSessionStore {

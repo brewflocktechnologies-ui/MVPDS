@@ -56,7 +56,9 @@ for (const sample of SAMPLES) {
     const version = await studio.publish(tenant, tenant.id, 'minor');
     console.log(`[onboard-samples] ${sample.id}: published ${version} on ${sample.host}`);
   } catch (error) {
-    const why = error instanceof PublishBlockedError ? `blocked by the publish gate (${error.report.errors.length} error(s))` : error instanceof Error ? error.message : String(error);
+    let why = String(error);
+    if (error instanceof PublishBlockedError) why = `blocked by the publish gate (${error.report.errors.length} error(s))`;
+    else if (error instanceof Error) why = error.message;
     console.warn(`[onboard-samples] ${sample.id}: not onboarded: ${why}`);
   }
 }

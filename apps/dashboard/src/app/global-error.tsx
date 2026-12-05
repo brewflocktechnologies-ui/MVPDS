@@ -7,7 +7,7 @@ import { Button } from '@ds/react';
  * resolved at all). It replaces the layout, so it renders its own document and
  * cannot rely on any tenant tokens: it stays plain on purpose.
  */
-export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ reset }: Readonly<{ reset: () => void }>) {
   return (
     <html lang="en">
       <body>

@@ -24,7 +24,7 @@ export function parseColor(text: string): Rgba | undefined {
   const parsed = parse(text);
   if (!parsed) return undefined;
   const hex = formatHex(toSrgb(parsed));
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
   return { r, g, b, alpha: parsed.alpha ?? 1 };
 }
 
