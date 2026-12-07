@@ -44,7 +44,8 @@ export type WelcomeCardFill = 'bands' | 'gradient';
  * `fill="gradient"` puts one brand gradient behind the whole card, as the chat
  * platform's `bgGradient` did. It is opt-in: the contrast gate checks
  * `color.foreground.on-brand` against every stop, but axe cannot measure text
- * over a gradient, so the default keeps text on solid bands.
+ * over a gradient, so the default keeps text on solid bands, and with the
+ * gradient the footer sits on a solid pill in the gradient's end colour.
  *
  * @slot logo - A logo for the hero.
  * @slot footer - Under the card, e.g. a "powered by" line.
@@ -227,6 +228,17 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         color: var(--ds-color-foreground-on-brand);
         font-size: var(--ds-font-size-200);
         text-align: center;
+      }
+      /*
+       * Over the whole-card gradient the footer text gets a solid pill in the gradient's end colour (gated against
+       * color.foreground.on-brand), so its contrast is fixed and measurable rather than depending on where it lands.
+       */
+      :host([fill='gradient']) .footer slot {
+        display: inline-block;
+        padding-block: var(--ds-spacing-xxs);
+        padding-inline: var(--ds-spacing-m);
+        border-radius: var(--ds-radius-circular);
+        background-color: var(--ds-color-brand-background-gradient-end);
       }
     `,
   ];

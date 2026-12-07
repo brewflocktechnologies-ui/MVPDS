@@ -272,9 +272,12 @@ describe('ds-welcome-card', () => {
     expect(getComputedStyle(start.element()).color).toBe(rgb(tokens['color.foreground.on-brand']));
   });
 
-  it('fill="gradient": one brand gradient behind the whole card, the bands clear (tenant check)', async () => {
+  it('fill="gradient": one brand gradient behind the whole card, the bands clear, the footer on a solid pill (tenant check)', async () => {
     for (const system of ['default', 'alt']) {
-      const host = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi" fill="gradient"></ds-welcome-card>', { system });
+      const host = await mount<DsWelcomeCard>(
+        '<ds-welcome-card heading="Hi" fill="gradient"><span slot="footer">Powered by Acme</span></ds-welcome-card>',
+        { system },
+      );
       const t = systemTokens(system, 'light');
       const image = getComputedStyle(part(host, 'card')).backgroundImage;
       expect(image).toContain('linear-gradient');
@@ -285,6 +288,10 @@ describe('ds-welcome-card', () => {
         expect(style.backgroundImage).toBe('none');
         expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
       }
+      // No text on the gradient itself (axe cannot measure it): the footer sits on gradient-end, which the gate checks.
+      const pill = getComputedStyle(host.shadowRoot!.querySelector('.footer slot')!);
+      expect(pill.backgroundColor).toBe(rgb(t['color.brand.background-gradient-end']));
+      expect(pill.borderTopLeftRadius).toBe(t['radius.circular']);
     }
   });
 

@@ -78,8 +78,10 @@ export class DsTooltip extends DsElement {
         inset-inline-start: 100%;
         padding-inline-start: var(--ds-spacing-s);
       }
+      /* Never narrower than its text: above or below a small element the bubble overflows it evenly (centred), up to the max size. */
       .tooltip {
         position: relative;
+        flex-shrink: 0;
         inline-size: max-content;
         max-inline-size: calc(var(--ds-spacing-xxxl) * 8);
         padding-block: var(--ds-spacing-xs);

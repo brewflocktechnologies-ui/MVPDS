@@ -76,19 +76,30 @@ export const Placements: Story = {
   </div>`,
 };
 
-/** Every look comes from tokens: three tones, three shapes (the speech bubble's small corner faces the element), two sizes, an outline. */
+/**
+ * Every look comes from tokens: three tones, three shapes (the speech bubble's small corner faces the element), two sizes, an outline.
+ * One per line, each bubble at the end of its button, so a wide bubble never covers another button.
+ */
 export const Looks: Story = {
   parameters: showcase,
-  render: () => html`<div class="story-tooltip-stage story-row">
-    <ds-tooltip text="Inverse" placement="start" trigger="manual" open arrow><ds-button>inverse</ds-button></ds-tooltip>
-    <ds-tooltip text="Surface, bubble" placement="start" trigger="manual" open arrow tone="surface" shape="bubble" size="md"
-      ><ds-button>surface</ds-button></ds-tooltip
-    >
-    <ds-tooltip text="Outlined" placement="start" trigger="manual" open arrow tone="surface" outline elevation="none"
-      ><ds-button>outline</ds-button></ds-tooltip
-    >
-    <ds-tooltip text="Brand pill" placement="start" trigger="manual" open arrow tone="brand" shape="pill" elevation="high"
-      ><ds-button>brand</ds-button></ds-tooltip
-    >
+  render: () => html`<div class="story-tooltip-stage story-stack">
+    <div>
+      <ds-tooltip text="Inverse" placement="end" trigger="manual" open arrow><ds-button>inverse</ds-button></ds-tooltip>
+    </div>
+    <div>
+      <ds-tooltip text="Surface, bubble" placement="end" trigger="manual" open arrow tone="surface" shape="bubble" size="md"
+        ><ds-button>surface</ds-button></ds-tooltip
+      >
+    </div>
+    <div>
+      <ds-tooltip text="Outlined" placement="end" trigger="manual" open arrow tone="surface" outline elevation="none"
+        ><ds-button>outline</ds-button></ds-tooltip
+      >
+    </div>
+    <div>
+      <ds-tooltip text="Brand pill" placement="end" trigger="manual" open arrow tone="brand" shape="pill" elevation="high"
+        ><ds-button>brand</ds-button></ds-tooltip
+      >
+    </div>
   </div>`,
 };

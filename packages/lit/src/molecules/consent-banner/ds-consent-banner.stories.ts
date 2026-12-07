@@ -17,7 +17,7 @@ const meta = {
   decorators: [withActions],
   render: (args) => html`<div class="story-stack">
     <ds-consent-banner ${props(args)}
-      >By chatting you agree to our <a href="#">terms</a> and <a href="#">privacy policy</a>.</ds-consent-banner
+      ><span>By chatting you agree to our <a href="#">terms</a> and <a href="#">privacy policy</a>.</span></ds-consent-banner
     >
   </div>`,
 } satisfies Meta<Args>;

@@ -8,9 +8,10 @@ import { DsIconButton } from '../../atoms/icon-button/ds-icon-button.ts';
 
 /**
  * An informational note at the top of a conversation
- * (`<ds-consent-banner>By chatting you agree to our <a href="…">terms</a>.</ds-consent-banner>`),
+ * (`<ds-consent-banner><span>By chatting you agree to our <a href="…">terms</a>.</span></ds-consent-banner>`),
  * on the info status tokens. `dismissible` adds a close button that fires
- * `ds-dismiss`; the app removes the banner.
+ * `ds-dismiss`; the app removes the banner. Wrap text that mixes in links in one
+ * element, as above, so contrast checkers (axe) can tell the text's background.
  *
  * @slot - The notice.
  * @fires ds-dismiss - The close button was pressed.

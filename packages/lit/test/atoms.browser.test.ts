@@ -454,6 +454,18 @@ describe('ds-tooltip', () => {
     expect(offset(ltr)).toBeGreaterThan(0);
     expect(offset(rtl)).toBeLessThan(0);
   });
+
+  it('keeps a short text on one line above or below an element narrower than the text, centred on it', async () => {
+    for (const placement of ['top', 'bottom']) {
+      const tooltip = await mount<DsTooltip>(`<ds-tooltip text="Chat with us today" placement="${placement}" trigger="manual" open><span>x</span></ds-tooltip>`);
+      const bubble = part(tooltip, 'tooltip').getBoundingClientRect();
+      const host = tooltip.getBoundingClientRect();
+      const lineHeight = Number.parseFloat(getComputedStyle(part(tooltip, 'tooltip')).lineHeight);
+      expect(bubble.width).toBeGreaterThan(host.width);
+      expect(bubble.height).toBeLessThan(lineHeight * 2);
+      expect(Math.abs(bubble.left + bubble.width / 2 - (host.left + host.width / 2))).toBeLessThan(1);
+    }
+  });
 });
 
 describe('ds-menu-item', () => {
