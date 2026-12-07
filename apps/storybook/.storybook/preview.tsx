@@ -22,8 +22,8 @@ const systems = tenantMenu.scoped ? platformSystems : [...builtInSystems, ...pla
 
 /**
  * The toolbar: Tenant, Theme (only the selected tenant's systems, and only when it has several) and Mode. The Theme menu
- * depends on the Tenant global, which a static `globalTypes` cannot express: the decorator below sends the matching
- * `globalTypes` to the manager whenever the Tenant changes.
+ * depends on the Tenant global, which a static `globalTypes` cannot express: `createThemeMenuSync` below sends the
+ * matching `globalTypes` to the manager whenever the Tenant changes.
  */
 const globalTypesFor = (tenant: unknown): NonNullable<Preview['globalTypes']> => ({
   tenant: {
@@ -42,7 +42,8 @@ const globalTypesFor = (tenant: unknown): NonNullable<Preview['globalTypes']> =>
   },
 });
 
-const themeMenu = createThemeMenuSync({
+// The Theme menu follows the Tenant menu on every globals change, before any story renders (see `createThemeMenuSync`).
+createThemeMenuSync({
   catalog: platformCatalog,
   channel: addons.getChannel(),
   events: { setGlobals: SET_GLOBALS, globalsUpdated: GLOBALS_UPDATED, updateGlobals: UPDATE_GLOBALS },
@@ -72,8 +73,6 @@ const preview: Preview = {
   decorators: [
     (Story, context) => {
       const tenant = context.globals.tenant;
-      // The Theme menu follows the Tenant menu at once (see `createThemeMenuSync`), not when the story has finished rendering.
-      themeMenu.sync(context);
       if (context.parameters.skipProvider) return <Story />;
       const mode = (context.globals.mode ?? 'light') as ColorModePreference;
       // The Theme when it names a system of the selected tenant, else the tenant's default system (`default` for Platform,

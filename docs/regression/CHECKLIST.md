@@ -28,7 +28,7 @@ Baseline unit test counts (`pnpm test --force`):
 | Package | Tests | Covers |
 |---|---|---|
 | `@ds/tokens` | 46 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`, `removeSystem`), tenant over Default, WCAG for Default × mode |
-| `@ds/platform-client` | 107 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
+| `@ds/platform-client` | 110 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
 | `@ds/token-compiler` | 159 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry) |
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
@@ -38,7 +38,7 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/conformance` | 67 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules, the component contract (incl. the Lit-only chat launcher API), `var()` fallbacks equal to derive rules |
 | `dashboard` | 238 | Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
-| **Total** | **1090** | |
+| **Total** | **1093** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 

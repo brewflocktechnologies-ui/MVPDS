@@ -176,51 +176,86 @@ export interface ThemeMenuEvents {
   updateGlobals: string;
 }
 
-/** What a decorator knows about the globals when it runs. */
-export interface ThemeMenuContext {
+/** The globals Storybook's preview reports after every globals change (its globals-updated event). */
+export interface ThemeMenuGlobals {
   globals: Record<string, unknown>;
   userGlobals?: Record<string, unknown>;
   storyGlobals?: Record<string, unknown>;
   initialGlobals?: Record<string, unknown>;
 }
 
+/** The part of Storybook's preview channel the Theme menu sync needs: it sends events and hears the preview's own. */
+export interface ThemeMenuChannel extends EmitChannel {
+  on: (event: string, listener: (payload?: ThemeMenuGlobals) => void) => unknown;
+}
+
 /**
- * Keeps Storybook's Theme menu in step with the Tenant menu, from the decorator, when it starts rendering (not when the
- * story has finished: that can take seconds). On a tenant change it sends the manager the matching menu (`globalTypes`)
- * and the lock state, and puts a Theme value that belongs to another tenant back on Default. While the tenant has only
- * "Default" the menu is locked (see `lockThemeMenu`).
+ * Keeps Storybook's Theme menu in step with the Tenant menu. It listens to the preview's own globals-updated event,
+ * which the preview sends once per globals change from its single store, before any story renders. On a tenant change
+ * it sends the manager the matching menu (`globalTypes`) and the lock state, and puts a Theme value that belongs to
+ * another tenant back on Default. While the tenant has only "Default" the menu is locked (see `lockThemeMenu`).
+ *
+ * The menu goes with Storybook's set-globals event, the only one that carries `globalTypes`. The manager answers that
+ * event by re-applying its own user globals when they differ from the ones sent, and it applies the preview's
+ * globals-updated event asynchronously (React state), so at that moment it may hold the globals from before the change
+ * or the new ones. Sending the new globals with the menu made the manager restore the previous tenant while it still
+ * held them, and each restore was a new tenant change to sync: an endless loop (on Docs pages, where several stories
+ * render, it showed up at once). So the menu goes with the globals from BEFORE the change: if the manager still holds
+ * them, nothing is restored; if it already has the new ones, it "restores" the new ones, which changes nothing. Then
+ * the new globals are sent again (globals-updated), last, so the manager ends on them either way.
  */
 export function createThemeMenuSync(options: {
   catalog: Pick<PlatformCatalog, 'systems'>;
-  channel: EmitChannel;
+  channel: ThemeMenuChannel;
   events: ThemeMenuEvents;
   initialTenant: unknown;
   globalTypesFor: (tenantValue: unknown) => unknown;
 }) {
   const { catalog, channel, events, initialTenant, globalTypesFor } = options;
   let locked = themeLocked(catalog, initialTenant);
-  let synced: { tenant: unknown } | undefined;
+  // The `globalTypes` the preview starts with already describe the initial tenant.
+  let syncedTenant = initialTenant;
+  let sending = false;
+  // The user globals of the last change the manager was told about: what it holds before the next change lands.
+  let previousUserGlobals: Record<string, unknown> | undefined;
   lockThemeMenu(channel, events.globalsUpdated, () => locked);
 
-  return {
-    /** Whether the menu is locked for the tenant of the last `sync`. */
-    isLocked: () => locked,
-    sync(context: ThemeMenuContext): void {
-      const tenant = context.globals.tenant;
-      locked = themeLocked(catalog, tenant);
-      if (!synced || synced.tenant !== tenant) {
-        synced = { tenant };
-        channel.emit(events.setGlobals, { globals: context.globals, globalTypes: globalTypesFor(tenant) });
+  channel.on(events.globalsUpdated, (payload) => {
+    // Our own globals-updated event below comes back here: it carries nothing new.
+    if (sending || !payload?.globals) return;
+    const { globals } = payload;
+    const tenant = globals.tenant;
+    // The lock this event was sent with (the wrapped `emit` added `theme` to its story globals while locked).
+    const wasLocked = locked;
+    locked = themeLocked(catalog, tenant);
+    const userGlobals = payload.userGlobals ?? globals;
+    const before = previousUserGlobals ?? userGlobals;
+    previousUserGlobals = userGlobals;
+    if (tenant !== syncedTenant) {
+      syncedTenant = tenant;
+      const storyGlobals = { ...payload.storyGlobals };
+      if (wasLocked) delete storyGlobals.theme;
+      sending = true;
+      try {
+        // With the globals from before the change, so the manager never restores those over the new ones (see above).
+        channel.emit(events.setGlobals, { globals: before, globalTypes: globalTypesFor(tenant) });
         // The wrapped `emit` adds the lock to this event.
         channel.emit(events.globalsUpdated, {
-          globals: context.globals,
-          userGlobals: context.userGlobals ?? context.globals,
-          storyGlobals: context.storyGlobals ?? {},
-          initialGlobals: context.initialGlobals ?? {},
+          globals,
+          userGlobals,
+          storyGlobals,
+          initialGlobals: payload.initialGlobals ?? {},
         });
+      } finally {
+        sending = false;
       }
-      if (isStaleTheme(catalog, tenant, context.globals.theme)) channel.emit(events.updateGlobals, { globals: { theme: PLATFORM_TENANT.system } });
-    },
+    }
+    if (isStaleTheme(catalog, tenant, globals.theme)) channel.emit(events.updateGlobals, { globals: { theme: PLATFORM_TENANT.system } });
+  });
+
+  return {
+    /** Whether the menu is locked for the tenant of the last globals change. */
+    isLocked: () => locked,
   };
 }
 

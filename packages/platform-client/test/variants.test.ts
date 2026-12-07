@@ -133,32 +133,99 @@ describe('the Theme selector and menu helpers', () => {
 
   describe('createThemeMenuSync', () => {
     const events = { setGlobals: 'setGlobals', globalsUpdated: 'globalsUpdated', updateGlobals: 'updateGlobals' };
+    /** Like Storybook's channel: an event goes to the manager (`sent`) first, then to the preview's own listeners. */
     function setup(initialTenant: unknown) {
       const sent: [string, any][] = [];
-      const channel = { emit: (event: string, payload?: any) => void sent.push([event, payload]) };
+      const listeners = new Map<string, ((payload?: any) => void)[]>();
+      const channel = {
+        emit: (event: string, payload?: any) => {
+          sent.push([event, payload]);
+          for (const listener of listeners.get(event) ?? []) listener(payload);
+        },
+        on: (event: string, listener: (payload?: any) => void) => void listeners.set(event, [...(listeners.get(event) ?? []), listener]),
+      };
       const sync = createThemeMenuSync({ catalog: { systems }, channel, events, initialTenant, globalTypesFor: (tenant) => ({ for: tenant }) });
+      // What the preview sends after each globals change.
+      const globalsChanged = (globals: Record<string, unknown>) => channel.emit('globalsUpdated', { globals, userGlobals: globals, storyGlobals: {} });
       const of = (name: string) => sent.filter(([e]) => e === name).map(([, p]) => p);
-      return { sync, sent, of, channel };
+      return { sync, sent, of, channel, globalsChanged };
     }
 
-    it('on a tenant change sends the matching menu and the lock, once per change', () => {
-      const { sync, sent, of } = setup('default');
-      sync.sync({ globals: { tenant: 'github', theme: 'default' } });
-      expect(of('setGlobals')).toEqual([{ globals: { tenant: 'github', theme: 'default' }, globalTypes: { for: 'github' } }]);
+    it('on a tenant change sends the matching menu (with the globals from before it) and the lock, once per change', () => {
+      const { sync, sent, of, globalsChanged } = setup('default');
+      globalsChanged({ tenant: 'default', theme: 'default' });
+      sent.length = 0;
+      globalsChanged({ tenant: 'github', theme: 'default' });
+      // After the preview's own event; the menu goes with the previous globals, the new ones are sent again last.
+      expect(sent.map(([e]) => e)).toEqual(['globalsUpdated', 'setGlobals', 'globalsUpdated']);
+      expect(of('setGlobals')).toEqual([{ globals: { tenant: 'default', theme: 'default' }, globalTypes: { for: 'github' } }]);
+      expect(of('globalsUpdated')[1].globals).toEqual({ tenant: 'github', theme: 'default' });
       // GitHub has a variant: the menu is open (not locked).
       expect(sync.isLocked()).toBe(false);
-      expect(of('globalsUpdated')[0].storyGlobals).toEqual({});
+      expect(of('globalsUpdated')[1].storyGlobals).toEqual({});
 
       sent.length = 0;
-      sync.sync({ globals: { tenant: 'github', theme: 'github--high-contrast' } });
-      expect(sent).toEqual([]);
+      globalsChanged({ tenant: 'github', theme: 'github--high-contrast' });
+      expect(of('setGlobals')).toEqual([]);
+      expect(of('updateGlobals')).toEqual([]);
 
-      sync.sync({ globals: { tenant: 'brewflock', theme: 'github--high-contrast' } });
+      sent.length = 0;
+      globalsChanged({ tenant: 'brewflock', theme: 'github--high-contrast' });
       expect(sync.isLocked()).toBe(true);
       expect(of('setGlobals')).toHaveLength(1);
-      // Locked: the theme is in the story globals; the stale Theme value is put back on Default.
-      expect(of('globalsUpdated')[0].storyGlobals).toEqual({ theme: 'default' });
+      // Locked: the theme is in the story globals; the stale Theme value is put back on Default, once.
+      expect(of('globalsUpdated')[1].storyGlobals).toEqual({ theme: 'default' });
       expect(of('updateGlobals')).toEqual([{ globals: { theme: 'default' } }]);
+    });
+
+    it('sends nothing for the initial tenant: the starting menu already describes it', () => {
+      const { of, globalsChanged } = setup('github');
+      globalsChanged({ tenant: 'github', theme: 'default' });
+      expect(of('setGlobals')).toEqual([]);
+    });
+
+    it('settles: the same globals reported again send nothing more (no loop with the manager)', () => {
+      const { sent, of, globalsChanged } = setup('default');
+      globalsChanged({ tenant: 'github', theme: 'default' });
+      sent.length = 0;
+      for (let i = 0; i < 3; i++) globalsChanged({ tenant: 'github', theme: 'default' });
+      expect(of('setGlobals')).toEqual([]);
+      expect(sent).toHaveLength(3);
+    });
+
+    it("settles on the chosen tenant with Storybook's manager, whether or not it has applied the change yet", () => {
+      const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+      for (const applied of [false, true]) {
+        const { channel, globalsChanged } = setup('default');
+        // The manager: its user globals, and the updates it has received but not applied yet (React state).
+        let manager: Record<string, unknown> = { tenant: 'default', theme: 'default' };
+        let pending: Record<string, unknown>[] = [];
+        const toPreview: Record<string, unknown>[] = [];
+        const receive = (globals: Record<string, unknown>) => (applied ? (manager = globals) : pending.push(globals));
+        const emit = channel.emit;
+        channel.emit = (event: string, payload?: any) => {
+          emit(event, payload);
+          if (event === 'globalsUpdated' && payload?.userGlobals) receive(payload.userGlobals);
+          if (event === 'setGlobals') {
+            // Storybook's handler: take the globals sent, and re-apply its own user globals when they differ.
+            const current = manager;
+            receive(payload.globals);
+            if (!same(payload.globals, current)) toPreview.push(current);
+          }
+        };
+        globalsChanged({ tenant: 'default', theme: 'default' });
+        // The visitor picks GitHub.
+        globalsChanged({ tenant: 'github', theme: 'default' });
+        let rounds = 0;
+        for (; rounds < 10; rounds++) {
+          if (pending.length) (manager = pending[pending.length - 1]), (pending = []);
+          const next = toPreview.shift();
+          if (!next) break;
+          globalsChanged(next);
+        }
+        expect(rounds, `applied: ${applied}`).toBeLessThan(10);
+        expect(manager.tenant, `applied: ${applied}`).toBe('github');
+      }
     });
 
     it('is locked from the start for a tenant with only Default, and Platform', () => {
@@ -168,12 +235,12 @@ describe('the Theme selector and menu helpers', () => {
     });
 
     it("keeps locking the globals-updated events Storybook sends itself, while locked and only then", () => {
-      const { sync, channel, sent } = setup('default');
-      sync.sync({ globals: { tenant: 'brewflock' } });
+      const { channel, sent, globalsChanged } = setup('default');
+      globalsChanged({ tenant: 'brewflock' });
       sent.length = 0;
       channel.emit('globalsUpdated', { storyGlobals: {} });
       expect(sent).toEqual([['globalsUpdated', { storyGlobals: { theme: 'default' } }]]);
-      sync.sync({ globals: { tenant: 'github' } });
+      globalsChanged({ tenant: 'github' });
       sent.length = 0;
       channel.emit('globalsUpdated', { storyGlobals: {} });
       expect(sent).toEqual([['globalsUpdated', { storyGlobals: {} }]]);
