@@ -78,7 +78,6 @@ interface WidgetConfig extends BrandGradientArgs {
   launcherHoverDots: boolean;
   launcherHideOnOpen: boolean;
   launcherHint: string;
-  hintPlacement: TooltipPlacement;
   hintArrow: boolean;
   hintTrigger: LauncherHintTrigger;
   hintTone: TooltipTone;
@@ -181,7 +180,6 @@ const defaults: WidgetConfig = {
   launcherHoverDots: false,
   launcherHideOnOpen: false,
   launcherHint: 'Chat with us',
-  hintPlacement: 'start',
   hintArrow: true,
   hintTrigger: 'hover',
   hintTone: 'inverse',
@@ -541,6 +539,9 @@ class StoryChatWidget extends LitElement {
     const onChange = (e: CustomEvent<{ open: boolean }>) => this.#toggle(e.detail.open);
     // The hint retires after the visitor's first message, as the chat platform's bubble tooltip did.
     const hint = this.messages.some((m) => m.sender === 'own') ? '' : c.launcherHint;
+    // The hint opens beside the launcher, toward the page, so it never leaves the screen: from the end corner it opens at
+    // the launcher's start side, from the start corner at its end side.
+    const hintPlacement: TooltipPlacement = c.corner === 'start' ? 'end' : 'start';
     if (c.trigger === 'chatbar' || c.trigger === 'chatcard') {
       const card = c.trigger === 'chatcard';
       return html`<ds-chatbar slot="trigger" layout=${card ? 'card' : 'bar'} cta-label=${c.chatcardCta} icon=${c.chatbarIcon}
@@ -554,7 +555,7 @@ class StoryChatWidget extends LitElement {
     }
     return html`<ds-chat-launcher slot="trigger" label=${'Chat with ' + c.brand} size=${c.launcherSize} shape=${c.launcherShape}
       ring=${c.launcherRing} icon=${c.launcherIcon} open-icon=${c.launcherOpenIcon} ?hover-dots=${c.launcherHoverDots}
-      ?hide-on-open=${c.launcherHideOnOpen} hint=${hint} hint-placement=${c.hintPlacement} hint-trigger=${c.hintTrigger} .hintArrow=${c.hintArrow}
+      ?hide-on-open=${c.launcherHideOnOpen} hint=${hint} hint-placement=${hintPlacement} hint-trigger=${c.hintTrigger} .hintArrow=${c.hintArrow}
       hint-tone=${c.hintTone} hint-shape=${c.hintShape} hint-size=${c.hintSize} ?hint-outline=${c.hintOutline} hint-elevation=${c.hintElevation}
       attention=${c.attention} badge-placement=${c.badgePlacement} badge-tone=${c.badgeTone} ?badge-pulse=${c.badgePulse}
       ?icon-fill=${c.launcherIconFill} ?open=${this.open} unread=${this.unread} @ds-open-change=${onChange}
@@ -726,7 +727,7 @@ const onConsent = { arg: 'consent' };
 const onEndChat = { arg: 'endChat' };
 
 const argTypes: Partial<ArgTypes<WidgetConfig>> = {
-  corner: { name: 'Corner', control: 'inline-radio', options: ['end', 'start', 'top-end', 'top-start'], description: 'Bottom or top, inline end or start (logical: follows the text direction). At the top, the panel opens below the trigger.', table: { category: LAYOUT } },
+  corner: { name: 'Corner', control: 'inline-radio', options: ['end', 'start'], description: 'Bottom inline end or start (logical: follows the text direction).', table: { category: LAYOUT } },
   trigger: { name: 'Trigger', control: 'inline-radio', options: ['launcher', 'chatbar', 'chatcard'], table: { category: LAYOUT } },
   brand: { name: 'Brand name', control: 'text', description: 'Names the launcher, the panel and the header.', table: { category: LAYOUT } },
 
@@ -753,7 +754,6 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   launcherHoverDots: { name: 'Dots on hover', control: 'boolean', description: 'Three moving dots replace the icon while the pointer is over the launcher.', if: onLauncher, table: { category: LAUNCHER } },
   launcherHideOnOpen: { name: 'Hide while open', control: 'boolean', description: 'The close button of the panel closes the chat.', if: onLauncher, table: { category: LAUNCHER } },
   launcherHint: { name: 'Hint tooltip', control: 'text', description: 'Empty: no tooltip.', if: onLauncher, table: { category: LAUNCHER } },
-  hintPlacement: { name: 'Hint placement', control: 'inline-radio', options: ['start', 'top', 'end', 'bottom'], if: onLauncher, table: { category: LAUNCHER } },
   hintArrow: { name: 'Hint arrow', control: 'boolean', if: onLauncher, table: { category: LAUNCHER } },
   hintTrigger: {
     name: 'Hint shows',
@@ -988,8 +988,6 @@ export const WithChatbar: Story = { args: { trigger: 'chatbar' } };
 export const WithChatcard: Story = { args: { trigger: 'chatcard', greet: false } };
 /** The bottom inline-start corner (bottom left in left-to-right text). */
 export const StartCorner: Story = { args: { corner: 'start' } };
-/** The top inline-end corner: the panel opens below a rounded launcher with a ring. */
-export const TopCorner: Story = { args: { corner: 'top-end', launcherShape: 'rounded', launcherRing: 'always', hintPlacement: 'bottom', greet: false } };
 /** Every feature on: calls, post-chat feedback, an attention motion and a delayed greeting. */
 export const AllFeatures: Story = {
   args: { attention: 'bounce', unread: 2, greetDelay: 2, greetMediaMotion: 'wiggle', voiceCall: true, videoCall: true, postchat: true, sendIcon: 'arrow-up' },

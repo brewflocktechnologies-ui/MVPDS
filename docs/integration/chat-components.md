@@ -150,7 +150,7 @@ Behaviour keys stay props (copy and features are the product's per-widget config
 | `bubble.dots` (on hover) | `hover-dots` (still under reduced motion) |
 | `bubble.hideOnOpen` | `hide-on-open` (call `focus()` on the launcher after the panel closes) |
 | `bubble.badge.position`, `.animation`, `.backgroundColor`, `.borderWidth` | `badge-placement` (top / bottom, start / end), `badge-pulse` (three times), `badge-tone`, `badge-max`, `badge-dot`, a `badge` slot for custom content; a card-coloured ring always separates it from the fill |
-| `bubble.position` (four corners) | `corner` on `ds-chat-widget-layout` (`end`, `start`, `top-end`, `top-start`) |
+| `bubble.position` (four corners) | `corner` on `ds-chat-widget-layout` (`end`, `start`, `top-end`, `top-start`). The app sets the launcher's `hint-placement` from the corner, so the hint opens toward the page: `start` in an end corner, `end` in a start corner (the Templates/Chat widget story does, with no placement control) |
 | greet `iconAlign`, `inputBox.layout` (`integrated` / `separated`) | `media-align`, `input-layout` (`joined` / `separated`) |
 | greet `lucideIcon`, `imageUrl`, `iconSize` / `imageHeight` / `imageWidth` | `icon` (registry name), the `media` slot, `media-size` (`sm` / `md` / `lg`) |
 | greet `textAlign` | `text-align` (`start` / `center` / `end`) |

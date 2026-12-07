@@ -109,10 +109,14 @@
   background-color: var(--ds-color-brand-background);
 }
 
-/* The page a widget sits on: tall enough for the panel above the launcher. */
+/*
+ * The page a widget sits on: tall enough for the panel above the launcher, but never taller than the canvas (less its
+ * padding), so a short canvas shows the docked widget without scrolling; the panel then shrinks to the room left.
+ */
 .story-widget-stage {
   position: relative;
-  min-block-size: 44rem;
+  box-sizing: border-box;
+  min-block-size: min(44rem, calc(100vh - var(--ds-spacing-xxl) * 2));
   border: var(--ds-stroke-width-thin) dashed var(--ds-color-stroke-2);
   border-radius: var(--ds-radius-large);
 }
