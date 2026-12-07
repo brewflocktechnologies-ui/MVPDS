@@ -607,7 +607,7 @@ class StoryChatWidget extends LitElement {
 
   #renderOverlay(): TemplateResult | typeof nothing {
     if (this.menu === 'options') {
-      return html`<ds-menu slot="overlay" open label="Chat options" @ds-close=${() => (this.menu = '')}
+      return html`<ds-menu slot="header-overlay" open label="Chat options" @ds-close=${() => (this.menu = '')}
         @ds-select=${(e: CustomEvent<{ value: string }>) => this.#onMenuSelect(e.detail.value)}>
         ${this.config.transcript
           ? html`<ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>`

@@ -211,7 +211,7 @@ function start(params: PanelParams): void {
    */
   const closeOverlay = () => {
     const overlay = state.overlay;
-    const popup = document.querySelector('[slot="overlay"]');
+    const popup = document.querySelector('[slot="overlay"], [slot="header-overlay"]');
     const focusLost = Boolean(popup?.matches(':focus-within')) || document.activeElement === document.body;
     state.overlay = '';
     update();
@@ -313,7 +313,7 @@ function start(params: PanelParams): void {
   const renderOverlay = (): TemplateResult | typeof nothing => {
     switch (state.overlay) {
       case 'options':
-        return html`<ds-menu slot="overlay" open label="Chat options" @ds-close=${closeOverlay}
+        return html`<ds-menu slot="header-overlay" open label="Chat options" @ds-close=${closeOverlay}
           @ds-select=${(e: CustomEvent<{ value: string }>) => onOptionsSelect(e.detail.value)}>
           <ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>
           <ds-menu-item value="end"><ds-icon slot="icon" name="power"></ds-icon>End chat</ds-menu-item>

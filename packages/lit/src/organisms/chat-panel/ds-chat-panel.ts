@@ -7,8 +7,10 @@ import { DsElement } from '../../base/ds-element.ts';
  * with a header, a body that scrolls, a composer and a footer, each a slot.
  * It holds no chat state: the app fills the slots (a `ds-chat-header`, a
  * `ds-message-list` or a `ds-chat-form`, a `ds-chat-composer`, a `ds-chat-footer`)
- * and puts popups (a `ds-menu`, a `ds-emoji-picker`) in `overlay`, positioned
- * over the body.
+ * and puts popups (a `ds-menu`, a `ds-emoji-picker`) over the body: those of the
+ * composer (attach, emoji) in `overlay`, at the bottom, and those of the header
+ * (its options menu) in `header-overlay`, right under the header at the inline
+ * end, below its action buttons.
  *
  * It is a labelled, non-modal `dialog` region. `open` shows it with a short
  * transition (none under reduced motion; hidden content is not focusable).
@@ -18,7 +20,8 @@ import { DsElement } from '../../base/ds-element.ts';
  * @slot - The body (messages, a form, a status view).
  * @slot composer - The composer.
  * @slot footer - The footer.
- * @slot overlay - Popups shown over the bottom of the body.
+ * @slot overlay - Popups shown over the bottom of the body, by the composer.
+ * @slot header-overlay - Popups shown over the top of the body, under the header's actions.
  * @csspart panel - The card.
  *
  * @tagname ds-chat-panel
@@ -86,11 +89,18 @@ export class DsChatPanel extends DsElement {
         flex: 1 1 auto;
         min-block-size: 0;
       }
-      .overlay {
+      .overlay,
+      .header-overlay {
         position: absolute;
+        z-index: 1;
+      }
+      .overlay {
         inset-block-end: var(--ds-spacing-s);
         inset-inline-start: var(--ds-spacing-s);
-        z-index: 1;
+      }
+      .header-overlay {
+        inset-block-start: var(--ds-spacing-xs);
+        inset-inline-end: var(--ds-spacing-s);
       }
       @media (prefers-reduced-motion: reduce) {
         .panel {
@@ -111,6 +121,7 @@ export class DsChatPanel extends DsElement {
       <slot name="header"></slot>
       <div class="body">
         <slot></slot>
+        <div class="header-overlay"><slot name="header-overlay"></slot></div>
         <div class="overlay"><slot name="overlay"></slot></div>
       </div>
       <slot name="composer"></slot>

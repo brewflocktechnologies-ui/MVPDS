@@ -120,6 +120,30 @@ describe('ds-chat-panel', () => {
     expect(part(panel, 'panel').getBoundingClientRect().width).toBeGreaterThan(narrow);
     await expectTokenDriven('<ds-chat-panel open></ds-chat-panel>', 'panel', 'background-color', 'color.surface.card');
   });
+
+  it('shows header popups right under the header at the inline end, composer popups at the bottom by the composer', async () => {
+    const panel = await mount<DsChatPanel>(`<ds-chat-panel open label="Chat">
+      <ds-chat-header slot="header" heading="Acme"></ds-chat-header>
+      <p>Body</p>
+      <div slot="header-overlay" style="inline-size: 4rem; block-size: 2rem">options</div>
+      <div slot="overlay" style="inline-size: 4rem; block-size: 2rem">attach</div>
+      <ds-chat-composer slot="composer"></ds-chat-composer>
+    </ds-chat-panel>`);
+    const rect = (selector: string) => panel.querySelector(selector)!.getBoundingClientRect();
+    const box = part(panel, 'panel').getBoundingClientRect();
+    const header = rect('ds-chat-header');
+    const composer = rect('ds-chat-composer');
+    const options = rect('[slot="header-overlay"]');
+    const attach = rect('[slot="overlay"]');
+    // Just under the header (a small gap, never down by the composer), against the inline end where its actions are.
+    expect(options.top).toBeGreaterThanOrEqual(header.bottom);
+    expect(options.top - header.bottom).toBeLessThan(header.height);
+    expect(box.right - options.right).toBeLessThan(options.width);
+    // Just above the composer, at the inline start.
+    expect(attach.bottom).toBeLessThanOrEqual(composer.top);
+    expect(composer.top - attach.bottom).toBeLessThan(header.height);
+    expect(attach.left - box.left).toBeLessThan(attach.width);
+  });
 });
 
 describe('ds-chat-status', () => {
