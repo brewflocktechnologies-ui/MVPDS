@@ -14,8 +14,8 @@
  *   panel; Escape (in the page or the panel) closes it and focus returns to
  *   the launcher.
  * - No inline styles: the panel's size is a `data-size` class styled here.
- * - The launcher's hint (`data-hint`, `data-hint-*`) shows until the visitor's
- *   first message, which the panel reports.
+ * - The launcher's hint (`data-hint`, `data-hint-*`) shows until the visitor
+ *   first opens the chat; it stays hidden after the panel closes again.
  */
 import { css, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
@@ -100,7 +100,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   @state() private accessor panelSrc: string | undefined = undefined;
   @state() private accessor panelReady = false;
   @state() private accessor panelSize: PanelSize = 'regular';
-  /** The visitor has sent a message: the hint is retired. */
+  /** The visitor has opened the chat (or sent a message): the hint is retired. */
   @state() private accessor hintRetired = false;
 
   @query('iframe') private accessor frame!: HTMLIFrameElement | null;
@@ -203,6 +203,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   async #open(): Promise<void> {
     this.open = true;
+    this.hintRetired = true; // the hint led the visitor here; it does not come back when the panel closes
     if (this.panelReady) {
       await this.#focusPanel();
       return;

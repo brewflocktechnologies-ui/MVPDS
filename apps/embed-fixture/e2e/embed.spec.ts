@@ -787,6 +787,23 @@ test.describe('keyboard', () => {
   });
 });
 
+test.describe('launcher hint', () => {
+  test('shows until the visitor first opens the chat, and stays hidden after the panel closes', async ({ page }) => {
+    await openHost(page, '/hint.html'); // data-hint="Chat with us" data-hint-trigger="always"
+    const hint = page.getByRole('tooltip');
+    await expect(hint).toHaveText('Chat with us');
+
+    await launcherButton(page).click();
+    await expect(panelElement(page)).toBeVisible();
+    await expect(hint).toHaveCount(0);
+
+    await panelContent(page).getByRole('button', { name: 'Close chat' }).click();
+    await expect(panelElement(page)).toBeHidden();
+    await expect(launcherButton(page)).toBeFocused();
+    await expect(hint).toHaveCount(0);
+  });
+});
+
 test.describe('axe (WCAG 2.2 A/AA)', () => {
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 

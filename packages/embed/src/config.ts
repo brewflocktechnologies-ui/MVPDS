@@ -37,7 +37,7 @@ export interface EmbedConfig {
 /**
  * The launcher hint, from the loader's `data-hint-*` attributes: the same names and values as the
  * `hint-*` attributes of `ds-chat-launcher`. Its look comes from the design system's tokens. It retires
- * after the visitor's first message.
+ * when the visitor first opens the chat.
  */
 export interface EmbedHint {
   text: string;

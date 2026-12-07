@@ -62,7 +62,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 |---|---|---|---|---|
 | 3.1 | Lab: theming + AT-13 parity matrix (Default, a published tenant and its variant × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs, Theme selector) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **70 passed** |
 | 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub, Google and Microsoft onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery), update and delete of a tenant and a design system, zip import of a design tool export | `pnpm dashboard:e2e` | 3100–3102 | **69 passed** |
-| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **117 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
+| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP, launcher hint; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **120 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
 - A failure is first re-run **alone** (the single test, with `--retries=0`) to separate a load-related flake from a regression. Report both runs. A test that fails twice is a regression.

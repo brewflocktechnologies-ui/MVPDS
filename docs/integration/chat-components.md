@@ -127,7 +127,7 @@ Behaviour keys stay props (copy and features are the product's per-widget config
 | `bubble.tooltip.borderWidth`, `.borderColor` | `hint-outline` (`stroke.width.thin` in `color.stroke.1`, the control border; the arrow then takes the stroke colour) |
 | `bubble.tooltip.fontSize`, `.padding` | `hint-size`: `sm` (`font.size.200`, `spacing.xs` × `spacing.s`) or `md` (`font.size.300`, `spacing.s` × `spacing.l`, the old 14 px and 8 × 16 px) |
 | `bubble.tooltip.boxShadow` | `hint-elevation`: `none`, `low` (`shadow.4`), `medium` (default, `shadow.8`) or `high` (`shadow.16`) |
-| `bubble.tooltip.*` in the embed (remote config) | the loader's `data-hint` and `data-hint-*` attributes (same names and values); the panel reports the first visitor message (`visitor-message`) and the widget retires the hint |
+| `bubble.tooltip.*` in the embed (remote config) | the loader's `data-hint` and `data-hint-*` attributes (same names and values); the widget retires the hint when the visitor first opens the chat (it stays hidden after the panel closes) |
 | `bubble.width` / `.height` | `size` (`sm` / `md` / `lg`: `size.control-height` × 1.25 / 1.5 / 1.75) |
 | `bubble.borderRadius` | `shape` (`circle` / `rounded` / `square`: `radius.circular` / `.xlarge` / `.medium`) |
 | `bubble.outlineRing.enabled` | `ring` (`always`, or `hover`; colour `color.brand.ring`, width `stroke.width.thick`, with a gap in the card colour; the focus outline is drawn outside it) |

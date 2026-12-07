@@ -110,7 +110,7 @@ In the tenant Studio's **Embed** card:
    ```html
    <script src="<PLATFORM_ORIGIN>/embed/v1/loader.js" data-system="<id>" data-mode="system" async></script>
    ```
-   Optional: a launcher hint, `data-hint="Chat with us"` (at most 120 characters) with `data-hint-trigger` (`hover` / `always`), `data-hint-placement` (`start` / `end` / `top` / `bottom`), `data-hint-arrow="false"`, `data-hint-tone` (`inverse` / `surface` / `brand`), `data-hint-shape` (`rounded` / `bubble` / `pill`), `data-hint-size` (`sm` / `md`), `data-hint-outline` and `data-hint-elevation` (`none` / `low` / `medium` / `high`): the `hint-*` attributes of `ds-chat-launcher`. Invalid values stop the widget with a console error, like an invalid `data-mode`. The hint retires after the visitor's first message.
+   Optional: a launcher hint, `data-hint="Chat with us"` (at most 120 characters) with `data-hint-trigger` (`hover` / `always`), `data-hint-placement` (`start` / `end` / `top` / `bottom`), `data-hint-arrow="false"`, `data-hint-tone` (`inverse` / `surface` / `brand`), `data-hint-shape` (`rounded` / `bubble` / `pill`), `data-hint-size` (`sm` / `md`), `data-hint-outline` and `data-hint-elevation` (`none` / `low` / `medium` / `high`): the `hint-*` attributes of `ds-chat-launcher`. Invalid values stop the widget with a console error, like an invalid `data-mode`. The hint retires when the visitor first opens the chat.
 
    And the contract for their page: define `window.dsChat.getToken()` calling **their own backend**, which sends `Authorization: Bearer <secret>` to `POST /api/embed/token` and returns the short-lived token. Tokens are single use.
 
