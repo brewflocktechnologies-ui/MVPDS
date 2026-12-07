@@ -2,6 +2,8 @@ import type { ArgTypes, Meta, StoryObj } from '@storybook/web-components-vite';
 import { html, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { useArgs } from 'storybook/preview-api';
+import { withActions } from 'storybook/actions/decorator';
+import { expect, userEvent, waitFor } from 'storybook/test';
 import type {
   AttentionMotion,
   BadgeTone,
@@ -42,6 +44,7 @@ import type {
   WidgetCorner,
 } from '../../index.ts';
 import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
+import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
 
 /**
  * The whole chat widget, assembled from the design system's components the way a chat
@@ -967,6 +970,18 @@ const meta = {
   tags: ['!autodocs'],
   args: defaults,
   argTypes,
+  // What the visitor does, as the components report it (the demo element acts on these events). Draft changes are
+  // left out: one per keystroke would drown the rest.
+  parameters: {
+    actions: {
+      handles: [
+        'ds-open-change', 'ds-open', 'ds-dismiss', 'ds-greet-submit', 'ds-start', 'ds-close', 'ds-form-submit', 'ds-send',
+        'ds-quick-reply', 'ds-attach', 'ds-emoji-toggle', 'ds-emoji', 'ds-select', 'ds-expand-toggle', 'ds-confirm',
+        'ds-cancel', 'ds-crop', 'ds-start-new',
+      ],
+    },
+  },
+  decorators: [withActions],
   render: (args, { allArgs }) => {
     const [, updateArgs] = useArgs<WidgetConfig>();
     // The chat card never has a greeting: its switch turns off, so the greeting's own controls hide with it.
@@ -981,7 +996,36 @@ export default meta;
 type Story = StoryObj<WidgetConfig>;
 
 /** Click the greeting or the launcher and follow the flow. */
-export const Widget: Story = {};
+export const Widget: Story = {
+  play: async ({ canvasElement, args, step }) => {
+    const panel = host<HTMLElement & { open: boolean }>(canvasElement, 'ds-chat-panel');
+    const log = () => canvasElement.querySelector('ds-message-list')?.textContent ?? '';
+    const onFormSubmit = spyOn(canvasElement, 'ds-form-submit');
+    await step('The launcher opens the panel on the welcome card', async () => {
+      await userEvent.click(await findByRole(canvasElement, 'button', { name: `Chat with ${args.brand}`, expanded: false }));
+      await waitFor(() => expect(panel.open).toBe(true));
+      const heading = await findByRole(canvasElement, 'heading', { name: args.welcomeHeading });
+      await waitFor(() => expect(heading).toBeVisible());
+    });
+    await step('Start, then fill in the pre-chat form', async () => {
+      await userEvent.click(await findByRole(canvasElement, 'button', { name: new RegExp(`^${args.welcomeStartLabel}`) }));
+      await userEvent.type(await findByRole(canvasElement, 'textbox', { name: 'Name' }), 'Ada');
+      await userEvent.type(await findByRole(canvasElement, 'textbox', { name: 'Email' }), 'ada@example.com');
+      await userEvent.click(await findByRole(canvasElement, 'button', { name: 'Start chat' }));
+      await expect(onFormSubmit).toHaveBeenCalledWith(expect.objectContaining({ formId: 'prechat' }));
+    });
+    await step('The agent greets by name; a quick reply is sent as the visitor', async () => {
+      await waitFor(() => expect(log()).toContain('Hi Ada! How can I help?'), { timeout: 5000 });
+      await userEvent.click(await findByRole(canvasElement, 'button', { name: 'Pricing' }, 5000));
+      await waitFor(() => expect(log()).toContain('Pricing'));
+    });
+    await step('The header closes the panel', async () => {
+      await userEvent.click(await findByRole(canvasElement, 'button', { name: 'Close chat' }));
+      await waitFor(() => expect(panel.open).toBe(false));
+      await expect(await findByRole(canvasElement, 'button', { name: `Chat with ${args.brand}` })).toHaveAttribute('aria-expanded', 'false');
+    });
+  },
+};
 /** The same widget with a bar instead of a round launcher. */
 export const WithChatbar: Story = { args: { trigger: 'chatbar' } };
 /** A card with a heading, a line of text and a call to action. */
@@ -995,4 +1039,18 @@ export const AllFeatures: Story = {
 /** Straight into the conversation: no welcome card, no pre-chat form. */
 export const Minimal: Story = {
   args: { greet: false, welcome: false, prechat: false, consent: false, quickReplies: false, attachments: false, emoji: false, transcript: false, poweredBy: '' },
+  play: async ({ canvasElement, args }) => {
+    const log = () => canvasElement.querySelector('ds-message-list')?.textContent ?? '';
+    const onSend = spyOn(canvasElement, 'ds-send');
+    const panel = host<HTMLElement & { open: boolean }>(canvasElement, 'ds-chat-panel');
+    await userEvent.click(await findByRole(canvasElement, 'button', { name: `Chat with ${args.brand}` }));
+    await waitFor(() => expect(panel.open).toBe(true));
+    const field = await findByRole(canvasElement, 'textbox', { name: 'Message' });
+    await waitFor(() => expect(field).toBeVisible());
+    await userEvent.type(field, 'Where is my order?{Enter}');
+    await expect(onSend).toHaveBeenCalledOnce();
+    await expect(onSend).toHaveBeenCalledWith({ text: 'Where is my order?' });
+    await waitFor(() => expect(log()).toContain('Where is my order?'));
+    await waitFor(() => expect(log()).toContain('Let me check that for you.'), { timeout: 6000 });
+  },
 };

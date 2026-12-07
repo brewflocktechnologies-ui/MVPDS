@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
-import type { TooltipElevation, TooltipPlacement, TooltipShape, TooltipSize, TooltipTone, TooltipTrigger } from './ds-tooltip.ts';
+import { expect, userEvent, waitFor } from 'storybook/test';
+import type { DsTooltip, TooltipElevation, TooltipPlacement, TooltipShape, TooltipSize, TooltipTone, TooltipTrigger } from './ds-tooltip.ts';
 import { props, showcase } from '../../../.storybook/props.ts';
+import { findByRole, host } from '../../../.storybook/play.ts';
 
 interface Args {
   text: string;
@@ -38,7 +40,29 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
-export const Playground: Story = {};
+/** With trigger="hover": opens on hover and on keyboard focus, closes on leave and on Escape. */
+export const Playground: Story = {
+  play: async ({ canvasElement, args, step }) => {
+    if (args.trigger !== 'hover') return;
+    const tooltip = host<DsTooltip>(canvasElement, 'ds-tooltip');
+    // The tooltip watches the element it wraps (here a ds-button), so the pointer goes to that element.
+    const wrapped = host(canvasElement, 'ds-button');
+    await findByRole(canvasElement, 'button', { name: 'Hover or focus me' });
+    await expect(await findByRole(canvasElement, 'tooltip')).toHaveTextContent(args.text);
+    await step('Hover opens it, leaving closes it', async () => {
+      await userEvent.hover(wrapped);
+      await waitFor(() => expect(tooltip.open).toBe(true));
+      await userEvent.unhover(wrapped);
+      await waitFor(() => expect(tooltip.open).toBe(false));
+    });
+    await step('Keyboard focus opens it, Escape closes it', async () => {
+      wrapped.focus();
+      await waitFor(() => expect(tooltip.open).toBe(true));
+      await userEvent.keyboard('{Escape}');
+      await waitFor(() => expect(tooltip.open).toBe(false));
+    });
+  },
+};
 
 /** `trigger="manual"` with `open`: a greeting that stays next to the launcher until the app closes it. */
 export const Placements: Story = {

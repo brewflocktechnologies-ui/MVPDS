@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { expect, userEvent } from 'storybook/test';
 import { props } from '../../../.storybook/props.ts';
+import { findByRole, host, queryByRole, spyOn } from '../../../.storybook/play.ts';
 
 interface Args {
   dismissible: boolean;
@@ -23,5 +25,19 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
-export const Default: Story = {};
-export const NotDismissible: Story = { args: { dismissible: false } };
+/** A note; its Dismiss button only asks (ds-dismiss): the page removes the banner. */
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const onDismiss = spyOn(host(canvasElement, 'ds-consent-banner'), 'ds-dismiss');
+    await expect(await findByRole(canvasElement, 'note')).toBeVisible();
+    await userEvent.click(await findByRole(canvasElement, 'button', { name: 'Dismiss' }));
+    await expect(onDismiss).toHaveBeenCalledOnce();
+  },
+};
+export const NotDismissible: Story = {
+  args: { dismissible: false },
+  play: async ({ canvasElement }) => {
+    await expect(await findByRole(canvasElement, 'note')).toBeVisible();
+    await expect(queryByRole(canvasElement, 'button', { name: 'Dismiss' })).toBeNull();
+  },
+};

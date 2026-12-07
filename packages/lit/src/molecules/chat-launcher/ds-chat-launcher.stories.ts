@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html, nothing } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { expect, userEvent, waitFor } from 'storybook/test';
 import { iconNames } from '../../index.ts';
 import type {
   AttentionMotion,
@@ -19,6 +20,8 @@ import type {
   TooltipTone,
 } from '../../index.ts';
 import { props } from '../../../.storybook/props.ts';
+import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
+import type { DsChatLauncher } from './ds-chat-launcher.ts';
 import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
 
 /** `BrandGradientArgs`: story only, preview values for the brand gradient tokens a design system sets. */
@@ -97,12 +100,54 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
-export const Closed: Story = {};
-export const Open: Story = { args: { open: true } };
+/** A toggle button: click and Space flip it, reporting aria-expanded and ds-open-change with the new state. */
+export const Closed: Story = {
+  play: async ({ canvasElement, args }) => {
+    const launcher = host<DsChatLauncher>(canvasElement, 'ds-chat-launcher');
+    const onOpenChange = spyOn(launcher, 'ds-open-change');
+    const button = await findByRole(canvasElement, 'button', { name: args.label, expanded: false });
+    await userEvent.click(button);
+    await expect(onOpenChange).toHaveBeenLastCalledWith({ open: true });
+    await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));
+    await userEvent.keyboard(' ');
+    await expect(onOpenChange).toHaveBeenLastCalledWith({ open: false });
+    await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'));
+  },
+};
+export const Open: Story = {
+  args: { open: true },
+  play: async ({ canvasElement, args }) => {
+    await expect(await findByRole(canvasElement, 'button', { name: args.label })).toHaveAttribute('aria-expanded', 'true');
+  },
+};
 /** Unread messages while closed; the badge is read as "3 unread". */
-export const Unread: Story = { args: { unread: 3 } };
+export const Unread: Story = {
+  args: { unread: 3 },
+  // The badge shows while closed and goes once the chat opens.
+  play: async ({ canvasElement }) => {
+    const launcher = host<DsChatLauncher>(canvasElement, 'ds-chat-launcher');
+    const badge = () => launcher.shadowRoot?.querySelector('[part="badge"]') ?? null;
+    await waitFor(() => expect(badge()).toHaveAttribute('count', '3'));
+    await userEvent.click(await findByRole(canvasElement, 'button', { expanded: false }));
+    await waitFor(() => expect(badge()).toBeNull());
+  },
+};
 /** A hint on hover and focus, with an arrow. */
-export const WithHint: Story = { args: { hint: 'Questions? Chat with us' } };
+export const WithHint: Story = {
+  args: { hint: 'Questions? Chat with us' },
+  play: async ({ canvasElement, args }) => {
+    const launcher = host<DsChatLauncher>(canvasElement, 'ds-chat-launcher');
+    const tooltip = launcher.shadowRoot?.querySelector<HTMLElement & { open: boolean }>('[placement]');
+    await expect(tooltip?.open).toBe(false);
+    await findByRole(canvasElement, 'button', { name: args.label });
+    // The hint is a ds-tooltip around the launcher's button: the pointer goes to the element it wraps.
+    const wrapped = tooltip?.firstElementChild;
+    if (!wrapped) throw new Error('The hint wraps no element');
+    await userEvent.hover(wrapped);
+    await waitFor(() => expect(tooltip?.open).toBe(true));
+    await expect(await findByRole(canvasElement, 'tooltip')).toHaveTextContent(args.hint);
+  },
+};
 /** A hint on screen the whole time the launcher is closed, like a greeting; it goes away while open. */
 export const HintAlwaysVisible: Story = { args: { hint: 'Hi! Questions? Chat with us', hintTrigger: 'always' } };
 /** The chat platform's bubble tooltip: a light speech bubble, always on screen while closed, in the card colours of the design system. */

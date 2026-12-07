@@ -1,10 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { expect, userEvent } from 'storybook/test';
 import type { IconName } from '../../base/icon-glyphs.ts';
 import type { HeroAvatar, WelcomeHeroAlign, WelcomeHeroHeadingSize } from '../../molecules/welcome-hero/ds-welcome-hero.ts';
 import type { WelcomeCardFill, WelcomeCardLayout } from './ds-welcome-card.ts';
 import { props } from '../../../.storybook/props.ts';
+import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
 import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
 
 interface Args extends BrandGradientArgs {
@@ -78,15 +80,37 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
+/** The start button asks to start (ds-start) and the close button to close the panel (ds-close). */
+const startsAndCloses: Story['play'] = async ({ canvasElement, args }) => {
+  const card = host(canvasElement, 'ds-welcome-card');
+  const onStart = spyOn(card, 'ds-start');
+  const onClose = spyOn(card, 'ds-close');
+  await expect(await findByRole(canvasElement, 'heading', { name: args.heading })).toBeVisible();
+  // The plain layout puts the reply time inside the start button, so its name starts with the label.
+  const start = await findByRole(canvasElement, 'button', { name: new RegExp(`^${args.startLabel}`) });
+  await userEvent.click(start);
+  await expect(onStart).toHaveBeenCalledOnce();
+  await userEvent.click(await findByRole(canvasElement, 'button', { name: 'Close chat' }));
+  await expect(onClose).toHaveBeenCalledOnce();
+};
+
 /** A design system that sets `color.brand.background-gradient-end` turns the background into a gradient. */
-export const Default: Story = {};
+export const Default: Story = { play: startsAndCloses };
 
 /** The chat platform's `normal` card: the hero and one large start button with the reply time inside. */
-export const Plain: Story = { args: { layout: 'plain', icon: 'message-circle', startIcon: 'chat-lines' } };
+export const Plain: Story = {
+  args: { layout: 'plain', icon: 'message-circle', startIcon: 'chat-lines' },
+  play: async (context) => {
+    const { canvasElement, args } = context;
+    await expect(await findByRole(canvasElement, 'button', { name: `${args.startLabel} ${args.replyTime}` })).toBeVisible();
+    await startsAndCloses(context);
+  },
+};
 
 /** The chat platform's `glassy` card, on a solid card: the logo on the brand fill, then the text and a large start button. */
 export const Boxed: Story = {
   args: { layout: 'boxed', align: 'center', icon: 'message-circle', headingSize: 'lg', startIcon: 'chat-lines' },
+  play: startsAndCloses,
 };
 
 /**

@@ -1,7 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { expect, userEvent } from 'storybook/test';
 import { props } from '../../../.storybook/props.ts';
+import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
 import type { GreetDismissPlacement, GreetInputPlacement, GreetMediaAlign, GreetMediaSize, GreetTextAlign } from '../../index.ts';
 
 interface Args {
@@ -36,9 +38,31 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
-export const Default: Story = {};
+/** Its text opens the chat (ds-open); Dismiss asks to hide it (ds-dismiss). */
+export const Default: Story = {
+  play: async ({ canvasElement, args }) => {
+    const greet = host(canvasElement, 'ds-greet-window');
+    const onOpen = spyOn(greet, 'ds-open');
+    const onDismiss = spyOn(greet, 'ds-dismiss');
+    await userEvent.click(await findByRole(canvasElement, 'button', { name: `${args.heading} ${args.text}` }));
+    await expect(onOpen).toHaveBeenCalledOnce();
+    await userEvent.click(await findByRole(canvasElement, 'button', { name: 'Dismiss' }));
+    await expect(onDismiss).toHaveBeenCalledOnce();
+  },
+};
 /** A first-message field, so visitors can start typing straight away. */
-export const WithInput: Story = { args: { input: true } };
+export const WithInput: Story = {
+  args: { input: true },
+  play: async ({ canvasElement }) => {
+    const greet = host(canvasElement, 'ds-greet-window');
+    const onSubmit = spyOn(greet, 'ds-greet-submit');
+    const onDraft = spyOn(greet, 'ds-draft-change');
+    await userEvent.type(await findByRole(canvasElement, 'textbox', { name: 'Message' }), 'Hello{Enter}');
+    await expect(onDraft).toHaveBeenCalledWith({ text: 'Hello' });
+    await expect(onSubmit).toHaveBeenCalledOnce();
+    await expect(onSubmit).toHaveBeenCalledWith({ text: 'Hello' });
+  },
+};
 /**
  * The chat platform's greeting: centred, a larger icon, the close button above the card and the field
  * as its own pill below it, appearing two seconds after the greeting.

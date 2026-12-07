@@ -1,8 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { expect, userEvent, waitFor } from 'storybook/test';
 import type { CropAspect, CropShape } from './ds-image-cropper.ts';
 import { props } from '../../../.storybook/props.ts';
+import { findByRole, host, queryAllByRole, spyOn } from '../../../.storybook/play.ts';
+import type { DsImageCropper } from './ds-image-cropper.ts';
 
 interface Args {
   shape: CropShape;
@@ -60,5 +63,35 @@ export default meta;
 type Story = StoryObj<Args>;
 
 /** Drag the image, or focus the preview and use the arrow keys, + / - and R. */
-export const Default: Story = {};
+export const Default: Story = {
+  play: async ({ canvasElement, args, step }) => {
+    const cropper = host<DsImageCropper>(canvasElement, 'ds-image-cropper');
+    const onCrop = spyOn(cropper, 'ds-crop');
+    const onCancel = spyOn(cropper, 'ds-cancel');
+    const opener = await findByRole(canvasElement, 'button', { name: 'Crop an image' });
+    await step('Apply exports the crop window as a PNG (ds-crop) and closes', async () => {
+      await userEvent.click(opener);
+      const dialog = await findByRole(canvasElement, 'dialog', { name: 'Crop image' });
+      await waitFor(() => expect(dialog.matches(':modal')).toBe(true));
+      const apply = await findByRole(canvasElement, 'button', { name: 'Apply' });
+      await waitFor(() => expect(apply).toBeEnabled());
+      await userEvent.click(apply);
+      await expect(onCrop).toHaveBeenCalledOnce();
+      await expect(onCrop).toHaveBeenCalledWith(
+        expect.objectContaining({ shape: args.shape, width: args.width, dataUrl: expect.stringMatching(/^data:image\/png/) }),
+      );
+      await waitFor(() => expect(cropper.open).toBe(false));
+    });
+    // Escape goes through the native dialog's `cancel` event, which a synthetic key press cannot trigger (the Vitest
+    // browser tests press the real key); the Cancel button sends the same event.
+    await step('Cancel cancels (ds-cancel)', async () => {
+      await userEvent.click(opener);
+      await waitFor(() => expect(cropper.open).toBe(true));
+      const [, cancel] = queryAllByRole(canvasElement, 'button', { name: 'Cancel' });
+      await userEvent.click(cancel);
+      await expect(onCancel).toHaveBeenCalledOnce();
+      await waitFor(() => expect(cropper.open).toBe(false));
+    });
+  },
+};
 export const Circle: Story = { args: { shape: 'circle' } };

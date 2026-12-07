@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { Button } from './button.tsx';
 
 const PlusIcon = () => (
@@ -13,7 +14,8 @@ const stack = { display: 'flex', flexDirection: 'column', gap: 'var(--ds-spacing
 const meta = {
   title: 'Components/Button',
   component: Button,
-  args: { children: 'Button', variant: 'secondary', size: 'medium', disabled: false, fullWidth: false },
+  // `onClick` is the Button's one callback: a spy, so the Actions panel logs it and play functions can assert it.
+  args: { children: 'Button', variant: 'secondary', size: 'medium', disabled: false, fullWidth: false, onClick: fn() },
   argTypes: {
     variant: { control: 'inline-radio', options: ['primary', 'secondary', 'subtle'] },
     size: { control: 'inline-radio', options: ['small', 'medium'] },
@@ -24,7 +26,26 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Playground: Story = {};
+/** Click, then Tab to it and activate it with Enter and Space: three calls of `onClick`. */
+export const Playground: Story = {
+  play: async ({ canvasElement, args, step }) => {
+    const button = within(canvasElement).getByRole('button', { name: 'Button' });
+    await expect(button).toHaveAttribute('type', 'button');
+    await step('Pointer click', async () => {
+      await userEvent.click(button);
+      await expect(args.onClick).toHaveBeenCalledTimes(args.disabled ? 0 : 1);
+    });
+    await step('Keyboard: Tab focuses it, Enter and Space activate it', async () => {
+      if (args.disabled) return;
+      button.blur();
+      await userEvent.tab();
+      await expect(button).toHaveFocus();
+      await userEvent.keyboard('{Enter}');
+      await userEvent.keyboard(' ');
+      await expect(args.onClick).toHaveBeenCalledTimes(3);
+    });
+  },
+};
 
 export const Primary: Story = { args: { variant: 'primary', children: 'Save changes' } };
 export const Secondary: Story = { args: { variant: 'secondary', children: 'Cancel' } };
@@ -58,20 +79,30 @@ export const Sizes: Story = {
   ),
 };
 
+/** Disabled buttons are disabled native buttons: `onClick` is never called, and Tab skips them. */
 export const Disabled: Story = {
-  render: () => (
+  render: ({ onClick }) => (
     <div style={row}>
-      <Button variant="primary" disabled>
+      <Button variant="primary" disabled onClick={onClick}>
         Primary
       </Button>
-      <Button variant="secondary" disabled>
+      <Button variant="secondary" disabled onClick={onClick}>
         Secondary
       </Button>
-      <Button variant="subtle" disabled>
+      <Button variant="subtle" disabled onClick={onClick}>
         Subtle
       </Button>
     </div>
   ),
+  play: async ({ canvasElement, args }) => {
+    const buttons = within(canvasElement).getAllByRole('button');
+    await expect(buttons).toHaveLength(3);
+    for (const button of buttons) await expect(button).toBeDisabled();
+    await userEvent.click(buttons[0], { pointerEventsCheck: 0 });
+    await expect(args.onClick).not.toHaveBeenCalled();
+    await userEvent.tab();
+    await expect(buttons).not.toContain(document.activeElement);
+  },
 };
 
 export const WithIcon: Story = {

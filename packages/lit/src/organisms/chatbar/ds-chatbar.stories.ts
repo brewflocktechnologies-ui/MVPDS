@@ -1,11 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html, nothing } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
+import { expect, userEvent, waitFor } from 'storybook/test';
 import type { IconName } from '../../base/icon-glyphs.ts';
 import type { BadgeTone } from '../../atoms/badge/ds-badge.ts';
 import type { LauncherBadgePlacement } from '../../molecules/chat-launcher/ds-chat-launcher.ts';
 import type { ChatbarAlign, ChatbarFill, ChatbarLayout, ChatbarShape, ChatbarSize, ChatbarTone } from './ds-chatbar.ts';
 import { props } from '../../../.storybook/props.ts';
+import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
 
 interface Args {
   layout: ChatbarLayout;
@@ -86,8 +88,25 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
-export const Bar: Story = {};
-export const BarWithUnread: Story = { args: { unread: 2 } };
+/** A toggle: click and Enter flip it, with aria-expanded and ds-open-change. */
+export const Bar: Story = {
+  play: async ({ canvasElement, args }) => {
+    const onOpenChange = spyOn(host(canvasElement, 'ds-chatbar'), 'ds-open-change');
+    const button = await findByRole(canvasElement, 'button', { name: new RegExp(args.text.replace('?', '\\?')), expanded: false });
+    await userEvent.click(button);
+    await expect(onOpenChange).toHaveBeenLastCalledWith({ open: true });
+    await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));
+    await userEvent.keyboard('{Enter}');
+    await expect(onOpenChange).toHaveBeenLastCalledWith({ open: false });
+  },
+};
+/** The unread count is part of the button's name ("2 unread"). */
+export const BarWithUnread: Story = {
+  args: { unread: 2 },
+  play: async ({ canvasElement }) => {
+    await expect(await findByRole(canvasElement, 'button', { name: /2 unread/ })).toBeVisible();
+  },
+};
 /** A narrow bar: the text stays on one line and ends in an ellipsis; the bar grows a little on hover. */
 export const Truncated: Story = {
   args: { truncate: true, hoverZoom: true, text: 'Questions about pricing, plans or your account? Chat with us' },
@@ -100,6 +119,13 @@ export const Pill: Story = { args: { shape: 'pill', icon: 'chat-lines' } };
 
 export const Card: Story = {
   args: { layout: 'card', text: 'Questions about your plan?', supporting: 'Our team usually replies in a few minutes.' },
+  // The card is one button named by its heading and text.
+  play: async ({ canvasElement, args }) => {
+    const onOpenChange = spyOn(host(canvasElement, 'ds-chatbar'), 'ds-open-change');
+    await userEvent.click(await findByRole(canvasElement, 'button', { name: `${args.text} ${args.supporting}` }));
+    await expect(onOpenChange).toHaveBeenCalledOnce();
+    await expect(onOpenChange).toHaveBeenCalledWith({ open: true });
+  },
 };
 
 /** The chat platform's card: brand fill, centred, an icon on top and a card-coloured button. */
