@@ -92,7 +92,7 @@ type Story = StoryObj<Args>;
 export const Bar: Story = {
   play: async ({ canvasElement, args }) => {
     const onOpenChange = spyOn(host(canvasElement, 'ds-chatbar'), 'ds-open-change');
-    const button = await findByRole(canvasElement, 'button', { name: new RegExp(args.text.replace('?', '\\?')), expanded: false });
+    const button = await findByRole(canvasElement, 'button', { name: new RegExp(args.text.replace('?', String.raw`\?`)), expanded: false });
     await userEvent.click(button);
     await expect(onOpenChange).toHaveBeenLastCalledWith({ open: true });
     await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'true'));

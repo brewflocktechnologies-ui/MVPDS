@@ -220,31 +220,43 @@ function formatShadowColor({ rgba, alphaRaw }: ParsedColor): string {
 
 type Layer = { css: string } | { reason: string };
 
-function parseShadowLayer(parts: CssToken[]): Layer {
-  let inset = false;
-  let color: string | undefined;
-  const lengths: string[] = [];
-  for (let i = 0; i < parts.length; ) {
-    const t = parts[i];
-    if (t.type === 'ident' && t.value.toLowerCase() === 'inset') {
-      if (inset) return { reason: '"inset" given twice' };
-      inset = true;
-      i++;
-    } else if (t.type === 'number' || t.type === 'dimension' || t.type === 'percentage') {
-      // Offsets and spread may be negative; the blur radius (third length) may not.
-      const blur = lengths.length === 2;
-      const length = parseLength(blur ? 'shadow blur' : 'shadow length', { negative: !blur })(t);
-      if (!length.ok) return { reason: length.reason };
-      lengths.push(length.value);
-      i++;
-    } else {
-      if (color) return { reason: `shadow layer has more than one colour ("${t.raw}")` };
-      const read = readColor(parts, i);
-      if ('reason' in read) return read;
-      color = formatShadowColor(read.color);
-      i = read.end;
-    }
+interface ShadowLayerParts {
+  inset: boolean;
+  color?: string;
+  lengths: string[];
+}
+
+/** Reads the part at `i` (inset, a length or the colour) into `layer`; returns the index after it. */
+function readShadowPart(parts: CssToken[], i: number, layer: ShadowLayerParts): { end: number } | { reason: string } {
+  const t = parts[i];
+  if (t.type === 'ident' && t.value.toLowerCase() === 'inset') {
+    if (layer.inset) return { reason: '"inset" given twice' };
+    layer.inset = true;
+    return { end: i + 1 };
   }
+  if (t.type === 'number' || t.type === 'dimension' || t.type === 'percentage') {
+    // Offsets and spread may be negative; the blur radius (third length) may not.
+    const blur = layer.lengths.length === 2;
+    const length = parseLength(blur ? 'shadow blur' : 'shadow length', { negative: !blur })(t);
+    if (!length.ok) return { reason: length.reason };
+    layer.lengths.push(length.value);
+    return { end: i + 1 };
+  }
+  if (layer.color) return { reason: `shadow layer has more than one colour ("${t.raw}")` };
+  const read = readColor(parts, i);
+  if ('reason' in read) return read;
+  layer.color = formatShadowColor(read.color);
+  return { end: read.end };
+}
+
+function parseShadowLayer(parts: CssToken[]): Layer {
+  const layer: ShadowLayerParts = { inset: false, lengths: [] };
+  for (let i = 0; i < parts.length; ) {
+    const step = readShadowPart(parts, i, layer);
+    if ('reason' in step) return step;
+    i = step.end;
+  }
+  const { inset, color, lengths } = layer;
   if (lengths.length < 2 || lengths.length > 4) return { reason: `shadow layer needs 2 to 4 lengths, got ${lengths.length}` };
   if (!color) return { reason: 'shadow layer needs an explicit colour' };
   return { css: [...(inset ? ['inset'] : []), ...lengths, color].join(' ') };

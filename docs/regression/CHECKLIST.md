@@ -29,14 +29,14 @@ Baseline unit test counts (`pnpm test --force`):
 |---|---|---|
 | `@ds/tokens` | 46 | canonical contract, derive rules, identity adapter, frozen format, store (incl. `listSystems`, `removeSystem`), tenant over Default, WCAG for Default × mode |
 | `@ds/platform-client` | 110 | tenant catalogue client: config, fetch and validation, Vite plugin, browser helpers, several systems per tenant, plain-Node loading, real compiled artifacts |
-| `@ds/token-compiler` | 159 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry) |
+| `@ds/token-compiler` | 203 | importers, sanitizer and fuzz, mode generator, 200-seed WCAG corpus, publish gate, byte parity, the reusable vendor converters (rules engine, safe zip reader, registry, Material 3 and Fluent 2 rule tables and their errors, the converter CLI in process), DTCG value conversion, the stylesheet parser |
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
 | `@ds/lit` | 147 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
-| `@ds/embed` | 145 | protocol, config, origin, session, server helpers; then **size-limit** |
+| `@ds/embed` | 226 | protocol, config, origin, session, server helpers, the loader, the launcher widget (panel frame, origin checks, tokens, greeting) and the panel (session exchange, views, overlays, transcript, image crop) in jsdom; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 67 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules, the component contract (incl. the Lit-only chat launcher API), `var()` fallbacks equal to derive rules |
-| `dashboard` | 238 | Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
+| `dashboard` | 281 | route handlers (`/ds`, `/fonts`, `/studio/fonts`, `/embed/v1`), the proxy, robots, request tenant and cookies, storage and embed platform setup, Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
 | **Total** | **1142** | |
 

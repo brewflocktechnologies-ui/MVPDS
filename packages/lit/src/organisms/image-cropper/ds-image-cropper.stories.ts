@@ -2,10 +2,9 @@ import type { Meta, StoryObj } from '@storybook/web-components-vite';
 import { html } from 'lit';
 import { withActions } from 'storybook/actions/decorator';
 import { expect, userEvent, waitFor } from 'storybook/test';
-import type { CropAspect, CropShape } from './ds-image-cropper.ts';
+import type { CropAspect, CropShape, DsImageCropper } from './ds-image-cropper.ts';
 import { props } from '../../../.storybook/props.ts';
 import { findByRole, host, queryAllByRole, spyOn } from '../../../.storybook/play.ts';
-import type { DsImageCropper } from './ds-image-cropper.ts';
 
 interface Args {
   shape: CropShape;

@@ -21,7 +21,7 @@
  */
 import type { CanonicalTokenMap, CanonicalTokenName, ColorMode } from './canonical';
 import type { ContrastSummary } from './contrast';
-import { assertValidSystemId, assertValidVersion } from './ids';
+import { assertValidSystemId } from './ids';
 
 export const SYSTEM_ATTRIBUTE = 'data-ds-system';
 export const MODE_ATTRIBUTE = 'data-ds-mode';

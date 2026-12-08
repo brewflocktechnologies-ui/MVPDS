@@ -672,6 +672,13 @@ class StoryChatWidget extends LitElement {
         @ds-emoji-toggle=${() => this.#toggleEmoji()}></ds-chat-composer>`;
   }
 
+  #renderFooter(): TemplateResult | typeof nothing {
+    const c = this.config;
+    if (!c.poweredBy) return nothing;
+    const by = c.poweredByLink ? html`<a href=${c.poweredByLink} target="_blank" rel="noopener noreferrer">${c.poweredBy}</a>` : c.poweredBy;
+    return html`<ds-chat-footer slot="footer">Powered by ${by}</ds-chat-footer>`;
+  }
+
   protected override render(): TemplateResult {
     const c = this.config;
     return html`<div class="story-widget-stage ${BRAND_GRADIENT_CLASS}">
@@ -693,12 +700,7 @@ class StoryChatWidget extends LitElement {
           : nothing}
         <ds-chat-panel slot="panel" label=${'Chat with ' + c.brand} ?open=${this.open} ?expanded=${this.expanded}>
           ${this.#renderHeader()} ${this.#renderBody()} ${this.#renderOverlay()} ${this.#renderComposer()}
-          ${c.poweredBy
-            ? html`<ds-chat-footer slot="footer"
-                >Powered by
-                ${c.poweredByLink ? html`<a href=${c.poweredByLink} target="_blank" rel="noopener noreferrer">${c.poweredBy}</a>` : c.poweredBy}</ds-chat-footer
-              >`
-            : nothing}
+          ${this.#renderFooter()}
         </ds-chat-panel>
         ${this.#renderTrigger()}
       </ds-chat-widget-layout>

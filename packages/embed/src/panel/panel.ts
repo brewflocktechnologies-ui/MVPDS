@@ -70,7 +70,8 @@ const PRESENCE_TEXT: Record<Exclude<EmbedChat['presence'], 'none'>, string> = { 
 /** A registry icon name from the URL, else `fallback` (logged: the loader checks only the format). */
 function iconOr(name: string, attribute: string, fallback: IconName | ''): IconName | '' {
   if (!name || isIconName(name)) return name as IconName | '';
-  console.error(`[ds-chat] ${attribute} "${name}" is not a registry icon; ${fallback ? `showing "${fallback}"` : 'showing none'}.`);
+  const shown = fallback ? `showing "${fallback}"` : 'showing none';
+  console.error(`[ds-chat] ${attribute} "${name}" is not a registry icon; ${shown}.`);
   return fallback;
 }
 
@@ -398,6 +399,14 @@ function start(params: PanelParams): void {
     }
   };
 
+  const renderFooter = (): TemplateResult | typeof nothing => {
+    if (!chat.poweredBy) return nothing;
+    const by = chat.poweredByLink
+      ? html`<a href=${chat.poweredByLink} target="_blank" rel="noopener noreferrer">${chat.poweredBy}</a>`
+      : chat.poweredBy;
+    return html`<ds-chat-footer slot="footer">Powered by ${by}</ds-chat-footer>`;
+  };
+
   const update = () => {
     const status = STATUS_TEXT[session.state.status];
     const chatting = state.view === 'chat';
@@ -424,14 +433,7 @@ function start(params: PanelParams): void {
                 ></ds-chat-composer>`
               : nothing}
             ${status ? html`<p slot="footer" class="status" role="status">${status}</p>` : nothing}
-            ${chat.poweredBy
-              ? html`<ds-chat-footer slot="footer"
-                  >Powered by
-                  ${chat.poweredByLink
-                    ? html`<a href=${chat.poweredByLink} target="_blank" rel="noopener noreferrer">${chat.poweredBy}</a>`
-                    : chat.poweredBy}</ds-chat-footer
-                >`
-              : nothing}
+            ${renderFooter()}
           </ds-chat-panel>
         </main>
         <ds-confirm-dialog
