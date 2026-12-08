@@ -9,7 +9,8 @@
  *          for another audience or tenant; per-tenant frame-ancestors; no token leaks.
  *   Robustness: double load, a panel that never loads, a sabotaged host page.
  *   Launcher hint and greeting: shown until the chat is opened, then retired.
- *   Keyboard and axe on the launcher, the greeting and the panel.
+ *   Chat window settings (data-brand, data-welcome-*, …): the panel's copy and features.
+ *   Keyboard and axe on the launcher, the greeting and the panel (default and configured).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -848,6 +849,100 @@ test.describe('greeting', () => {
   });
 });
 
+test.describe('chat window settings', () => {
+  // configured.html: data-brand="Acme" data-agent-name="Sarah" data-presence="online", the welcome card's copy, a
+  // consent note, a powered-by footer, attachments, emoji and transcript off, End chat with its own copy.
+  /** Opens configured.html's chat and starts the conversation from its welcome card. */
+  async function openConfigured(page: Page) {
+    await openHost(page, '/configured.html');
+    await page.getByRole('button', { name: 'Chat with Acme' }).click();
+    await expect(panelElement(page)).toBeVisible();
+    const panel = panelContent(page);
+    await panel.getByRole('button', { name: 'Talk to us' }).click();
+    await expect(panel.locator('ds-chat-composer')).not.toHaveAttribute('disabled');
+    return panel;
+  }
+
+  test('the names and the welcome card follow the attributes', async ({ page }) => {
+    await openHost(page, '/configured.html');
+    await page.getByRole('button', { name: 'Chat with Acme' }).click();
+    await expect(page.locator('ds-chat-widget-v1 iframe')).toHaveAttribute('title', 'Chat with Acme');
+    const panel = panelContent(page);
+    await expect(panel.getByRole('heading', { name: 'Welcome to Acme' })).toBeVisible();
+    await expect(panel.locator('ds-welcome-card')).toContainText('Our team replies in minutes.');
+    await expect(panel.locator('ds-welcome-card')).toContainText('Usually replies in 5 minutes');
+    await expect(panel.locator('ds-welcome-card')).toHaveAttribute('layout', 'boxed');
+
+    await panel.getByRole('button', { name: 'Talk to us' }).click();
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'chat');
+    await expect(panel.getByRole('heading', { name: 'Acme', exact: true })).toBeVisible();
+    await expect(panel.locator('ds-chat-header')).toContainText('Sarah · Online');
+    await expect(panel.locator('ds-message-bubble[sender="other"]')).toHaveAttribute('author', 'Sarah');
+  });
+
+  test('the composer, consent note and footer follow the attributes', async ({ page }) => {
+    const panel = await openConfigured(page);
+    const message = panel.getByRole('textbox', { name: 'Message' });
+    await expect(message).toHaveAttribute('placeholder', 'Ask Acme anything');
+    await expect(panel.getByRole('button', { name: 'Attach a file' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Add an emoji' })).toHaveCount(0);
+    await expect(panel.locator('ds-chat-composer')).toHaveAttribute('send-icon', 'arrow-up');
+
+    const link = panel.getByRole('link', { name: 'Acme' });
+    await expect(link).toHaveAttribute('href', 'https://acme.example/about');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+
+    const consent = panel.locator('ds-consent-banner');
+    await expect(consent).toContainText('By chatting you agree to our terms.');
+    await consent.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(consent).toHaveCount(0);
+
+    await message.fill('Hello');
+    await message.press('Enter');
+    await expect(panel.locator('ds-message-bubble[sender="own"]')).toContainText('Hello');
+  });
+
+  test('the options menu has only the enabled items, and End chat uses its own copy', async ({ page }) => {
+    const panel = await openConfigured(page);
+    await panel.getByRole('button', { name: 'Chat options' }).click();
+    const menu = panel.getByRole('menu', { name: 'Chat options' });
+    await expect(menu.getByRole('menuitem')).toHaveCount(1);
+    await expect(menu.getByRole('menuitem', { name: 'End chat' })).toBeVisible();
+
+    await menu.getByRole('menuitem', { name: 'End chat' }).click();
+    // The confirm dialog is named by its confirm label (the panel itself is a dialog named "Acme").
+    const dialog = panel.getByRole('dialog', { name: 'Leave' });
+    await expect(dialog).toContainText('Leave this conversation?');
+    await dialog.getByRole('button', { name: 'Stay' }).click();
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'chat');
+
+    await panel.getByRole('button', { name: 'Chat options' }).click();
+    await panel.getByRole('menuitem', { name: 'End chat' }).click();
+    await panel.getByRole('dialog', { name: 'Leave' }).getByRole('button', { name: 'Leave' }).click();
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'closed');
+  });
+
+  test('without the welcome card the chat opens on the conversation, with focus in the composer', async ({ page, browserName }) => {
+    await openHost(page, '/no-welcome.html'); // data-welcome="false", no expand, transcript or End chat
+    await launcherButton(page).click();
+    const panel = panelContent(page);
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'chat');
+    await expect(panel.locator('ds-welcome-card')).toHaveCount(0);
+    await expect(panel.locator('ds-message-bubble[sender="other"]')).toContainText('How can we help');
+    if (browserName === 'webkit') {
+      // WebKit ignores programmatic focus inside a cross-origin frame without user activation there: the loader
+      // focuses the frame instead (see the keyboard test).
+      const frame = await panelFrame(page);
+      await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(true);
+    } else {
+      await expect(panel.getByRole('textbox', { name: 'Message' })).toBeFocused();
+    }
+    // Nothing in the options menu: no options button; no expand button either.
+    await expect(panel.getByRole('button', { name: 'Chat options' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Expand chat' })).toHaveCount(0);
+  });
+});
+
 test.describe('axe (WCAG 2.2 A/AA)', () => {
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -872,6 +967,22 @@ test.describe('axe (WCAG 2.2 A/AA)', () => {
       await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
       const results = await new AxeBuilder({ page }).include('ds-chat-widget-v1').withTags(tags).analyze();
       expect(results.violations).toEqual([]);
+    });
+
+    test(`the configured chat window has no violations (${mode})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: mode });
+      await openHost(page, '/configured.html');
+      await page.getByRole('button', { name: 'Chat with Acme' }).click();
+      const panel = panelContent(page);
+      await expect(panel.getByRole('heading', { name: 'Welcome to Acme' })).toBeVisible();
+      const welcome = await new AxeBuilder({ page }).include('ds-chat-widget-v1').withTags(tags).analyze();
+      expect(welcome.violations).toEqual([]);
+
+      await panel.getByRole('button', { name: 'Talk to us' }).click();
+      await expect(panel.locator('ds-consent-banner')).toBeVisible();
+      await expect(panel.getByRole('link', { name: 'Acme' })).toBeVisible();
+      const chat = await new AxeBuilder({ page }).include('ds-chat-widget-v1').withTags(tags).analyze();
+      expect(chat.violations).toEqual([]);
     });
   }
 });

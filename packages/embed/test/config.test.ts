@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   assertTokensShape,
   cdnBase,
+  CHAT_DEFAULTS,
+  CHAT_LABEL_MAX_LENGTH,
+  CHAT_NAME_MAX_LENGTH,
+  CHAT_TEXT_MAX_LENGTH,
   GREET_HEADING_MAX_LENGTH,
   GREET_MAX_DELAY_SEC,
   GREET_PLACEHOLDER_MAX_LENGTH,
@@ -13,8 +17,8 @@ const list = (...origins: string[]) => Object.assign([...origins], { contains: (
 
 describe('loader config (data-* attributes)', () => {
   it('reads system, mode and dir, defaulting mode to system', () => {
-    expect(readEmbedConfig({ system: 'acme' })).toEqual({ system: 'acme', mode: 'system', dir: undefined });
-    expect(readEmbedConfig({ system: 'default', mode: 'dark', dir: 'rtl' })).toEqual({ system: 'default', mode: 'dark', dir: 'rtl' });
+    expect(readEmbedConfig({ system: 'acme' })).toEqual({ system: 'acme', mode: 'system', dir: undefined, chat: CHAT_DEFAULTS });
+    expect(readEmbedConfig({ system: 'default', mode: 'dark', dir: 'rtl' })).toEqual({ system: 'default', mode: 'dark', dir: 'rtl', chat: CHAT_DEFAULTS });
   });
 
   it.each([
@@ -174,9 +178,83 @@ describe('CDN layout', () => {
     expect(sessionUrl(base).href).toBe('https://cdn.example/api/embed/session');
     expect(tokensUrl(base, 'acme', '1.2.3', 'tokens.json').href).toBe('https://cdn.example/ds/acme/1.2.3/tokens.json');
     expect(() => tokensUrl(base, 'acme', '../x', 'tokens.css')).toThrow();
-    const url = panelUrl(base, { system: 'acme', version: '1.2.3', mode: 'dark', dir: 'rtl', origin: 'https://shop.example' });
+    const url = panelUrl(base, { system: 'acme', version: '1.2.3', mode: 'dark', dir: 'rtl', origin: 'https://shop.example', chat: CHAT_DEFAULTS });
     expect(url.origin + url.pathname).toBe('https://cdn.example/embed/v1/panel.html');
     expect(Object.fromEntries(url.searchParams)).toEqual({ system: 'acme', version: '1.2.3', mode: 'dark', dir: 'rtl', origin: 'https://shop.example' });
+  });
+});
+
+describe('chat window config (data-brand, data-welcome-*, …)', () => {
+  const chat = (dataset: DOMStringMap) => readEmbedConfig({ system: 'acme', ...dataset }).chat;
+
+  it('defaults to the current panel: every feature on, the built-in copy, no presence, consent or footer', () => {
+    expect(chat({})).toEqual(CHAT_DEFAULTS);
+    expect(chat({ brand: '', placeholder: '  ', welcomeHeading: '' })).toEqual(CHAT_DEFAULTS);
+  });
+
+  it('reads every attribute', () => {
+    const full: DOMStringMap = {
+      brand: ' Acme ', agentName: 'Sarah', presence: 'online', expandable: 'false', transcript: 'false', endChat: '',
+      endChatMessage: 'End it?', endChatConfirmLabel: 'Yes', endChatCancelLabel: 'No', welcome: 'false',
+      welcomeHeading: 'Welcome', welcomeDescription: 'We reply fast.', welcomeStartHeading: 'Talk to us', welcomeStartLabel: 'Start',
+      welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeFill: 'gradient', welcomeAlign: 'center',
+      welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
+      placeholder: 'Ask away', attachments: 'false', emoji: 'false', sendIcon: 'arrow-up', poweredBy: 'Acme',
+      poweredByLink: 'https://acme.example/about',
+    };
+    expect(chat(full)).toEqual({
+      brand: 'Acme', agentName: 'Sarah', presence: 'online', expandable: false, transcript: false, endChat: true,
+      endChatMessage: 'End it?', endChatConfirmLabel: 'Yes', endChatCancelLabel: 'No', welcome: false,
+      welcomeHeading: 'Welcome', welcomeDescription: 'We reply fast.', welcomeStartHeading: 'Talk to us', welcomeStartLabel: 'Start',
+      welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeFill: 'gradient', welcomeAlign: 'center',
+      welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
+      placeholder: 'Ask away', attachments: false, emoji: false, sendIcon: 'arrow-up', poweredBy: 'Acme',
+      poweredByLink: 'https://acme.example/about',
+    });
+  });
+
+  it.each([
+    [{ presence: 'idle' }, /data-presence/],
+    [{ welcomeLayout: 'glassy' }, /data-welcome-layout/],
+    [{ welcomeFill: 'image' }, /data-welcome-fill/],
+    [{ welcomeAlign: 'end' }, /data-welcome-align/],
+    [{ welcomeHeadingSize: 'xl' }, /data-welcome-heading-size/],
+    [{ sendIcon: 'arrow' }, /data-send-icon/],
+    [{ welcome: 'no' }, /data-welcome/],
+    [{ attachments: '0' }, /data-attachments/],
+    [{ welcomeIcon: '<svg>' }, /data-welcome-icon/],
+    [{ welcomeStartIcon: 'Send Icon' }, /data-welcome-start-icon/],
+    [{ brand: 'x'.repeat(CHAT_NAME_MAX_LENGTH + 1) }, /data-brand/],
+    [{ agentName: 'x'.repeat(CHAT_NAME_MAX_LENGTH + 1) }, /data-agent-name/],
+    [{ endChatConfirmLabel: 'x'.repeat(CHAT_LABEL_MAX_LENGTH + 1) }, /data-end-chat-confirm-label/],
+    [{ consent: 'x'.repeat(CHAT_TEXT_MAX_LENGTH + 1) }, /data-consent/],
+    [{ poweredByLink: 'javascript:alert(1)' }, /data-powered-by-link/],
+    [{ poweredByLink: 'http://acme.example/' }, /https only/],
+    [{ poweredByLink: '/about' }, /absolute URL/],
+  ])('rejects %o', (dataset, error) => {
+    expect(() => chat(dataset as DOMStringMap)).toThrow(error);
+  });
+
+  it('allows an http powered-by link on localhost', () => {
+    expect(chat({ poweredByLink: 'http://localhost:5174/about' }).poweredByLink).toBe('http://localhost:5174/about');
+  });
+
+  it('puts only the changed settings in the panel URL, and the panel reads them back', () => {
+    const base = new URL('https://cdn.example/');
+    const settings = chat({ brand: 'Acme', welcome: 'false', presence: 'busy', poweredByLink: 'https://acme.example/' });
+    const url = panelUrl(base, { system: 'acme', version: '1.2.3', mode: 'light', origin: 'https://shop.example', chat: settings });
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      system: 'acme', version: '1.2.3', mode: 'light', origin: 'https://shop.example',
+      brand: 'Acme', welcome: 'false', presence: 'busy', poweredByLink: 'https://acme.example/',
+    });
+    expect(readPanelParams({ search: url.search, ancestorOrigins: list('https://shop.example') }).chat).toEqual(settings);
+  });
+
+  it('validates a hand-made panel URL like the attributes', () => {
+    const search = '?system=acme&version=1.2.3&mode=light&origin=https%3A%2F%2Fshop.example';
+    expect(() => readPanelParams({ search: `${search}&poweredByLink=javascript%3Aalert(1)` })).toThrow(/data-powered-by-link/);
+    expect(() => readPanelParams({ search: `${search}&welcomeLayout=glassy` })).toThrow(/data-welcome-layout/);
+    expect(() => readPanelParams({ search: `${search}&brand=${'x'.repeat(CHAT_NAME_MAX_LENGTH + 1)}` })).toThrow(/data-brand/);
   });
 });
 
@@ -190,6 +268,7 @@ describe('panel params', () => {
       mode: 'light',
       dir: undefined,
       origin: 'https://shop.example',
+      chat: CHAT_DEFAULTS,
     });
     expect(() => readPanelParams({ search, ancestorOrigins: list('https://evil.example') })).toThrow(/parent origin/);
   });

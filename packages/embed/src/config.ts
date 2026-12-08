@@ -34,6 +34,8 @@ export interface EmbedConfig {
   hint?: EmbedHint;
   /** The greeting above the launcher (`data-greet` and `data-greet-*`); absent without a text or heading. */
   greeting?: EmbedGreeting;
+  /** The chat window (the panel): `data-brand`, `data-welcome-*`, … (see `EmbedChat`). */
+  chat: EmbedChat;
 }
 
 /**
@@ -92,6 +94,89 @@ export const GREET_PLACEHOLDER_MAX_LENGTH = 80;
 /** Longest greeting delay, in seconds. */
 export const GREET_MAX_DELAY_SEC = 60;
 
+/**
+ * The chat window (the panel), from the loader's `data-*` attributes; the keys are their dataset
+ * names (`agentName` is `data-agent-name`). Copy and features only: its look is the design
+ * system's. Absent or empty attributes take `CHAT_DEFAULTS`.
+ */
+export interface EmbedChat {
+  /** Header heading and panel name; the launcher becomes "Chat with …". */
+  brand: string;
+  /** Author of the agent's messages, and the header's status. */
+  agentName: string;
+  /** The agent's status dot and text in the header. */
+  presence: 'none' | 'online' | 'away' | 'busy' | 'offline';
+  expandable: boolean;
+  /** "Download transcript" in the chat options menu. */
+  transcript: boolean;
+  /** "End chat" in the chat options menu, confirmed in a dialog. */
+  endChat: boolean;
+  endChatMessage: string;
+  endChatConfirmLabel: string;
+  endChatCancelLabel: string;
+  /** The welcome card; off, opening goes straight to the conversation. */
+  welcome: boolean;
+  /** Empty: "Hi <first name> 👋" from the session, or "Hi there 👋". */
+  welcomeHeading: string;
+  welcomeDescription: string;
+  welcomeStartHeading: string;
+  welcomeStartLabel: string;
+  welcomeReplyTime: string;
+  welcomeLayout: 'card' | 'plain' | 'boxed';
+  welcomeFill: 'bands' | 'gradient';
+  welcomeAlign: 'start' | 'center';
+  /** Registry icon name for the logo place; empty: none. */
+  welcomeIcon: string;
+  welcomeHeadingSize: 'md' | 'sm' | 'lg';
+  welcomeStartIcon: string;
+  /** A consent note above the conversation; empty: none. */
+  consent: string;
+  placeholder: string;
+  attachments: boolean;
+  emoji: boolean;
+  sendIcon: 'send' | 'arrow-up';
+  /** "Powered by …" footer; empty: none. */
+  poweredBy: string;
+  /** Link for the powered-by name (https, http only on localhost); empty: plain text. */
+  poweredByLink: string;
+}
+
+export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
+  brand: 'Chat',
+  agentName: 'Support',
+  presence: 'none',
+  expandable: true,
+  transcript: true,
+  endChat: true,
+  endChatMessage: 'Are you sure you want to end this chat?',
+  endChatConfirmLabel: 'End chat',
+  endChatCancelLabel: 'Cancel',
+  welcome: true,
+  welcomeHeading: '',
+  welcomeDescription: 'Ask us anything, or share your feedback.',
+  welcomeStartHeading: 'Start a conversation',
+  welcomeStartLabel: 'Send us a message',
+  welcomeReplyTime: '',
+  welcomeLayout: 'card',
+  welcomeFill: 'bands',
+  welcomeAlign: 'start',
+  welcomeIcon: '',
+  welcomeHeadingSize: 'md',
+  welcomeStartIcon: 'send',
+  consent: '',
+  placeholder: 'Write a message…',
+  attachments: true,
+  emoji: true,
+  sendIcon: 'send',
+  poweredBy: '',
+  poweredByLink: '',
+};
+
+/** Longest names and button labels, and longest messages, in characters. */
+export const CHAT_NAME_MAX_LENGTH = 60;
+export const CHAT_LABEL_MAX_LENGTH = 40;
+export const CHAT_TEXT_MAX_LENGTH = 200;
+
 /** What the panel gets in its URL. */
 export interface PanelParams {
   system: string;
@@ -100,6 +185,8 @@ export interface PanelParams {
   dir?: Direction;
   /** Origin of the host page, the only parent the panel talks to. */
   origin: string;
+  /** The chat window's settings (only those that differ from `CHAT_DEFAULTS` are in the URL). */
+  chat: EmbedChat;
 }
 
 export const EMBED_PATH = 'embed/v1/';
@@ -168,26 +255,33 @@ function readSeconds(dataset: DOMStringMap, key: string, attribute: string, fall
 
 const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-function readImage(dataset: DOMStringMap): string | undefined {
-  const value = (dataset.greetImage ?? '').trim();
+/** An absolute https URL (http only on localhost); absent or empty: `undefined`. */
+function readUrl(dataset: DOMStringMap, key: string, attribute: string): string | undefined {
+  const value = (dataset[key] ?? '').trim();
   if (!value) return undefined;
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw new Error(`[ds-chat] invalid data-greet-image "${value}" (an absolute URL)`);
+    throw new Error(`[ds-chat] invalid ${attribute} "${value}" (an absolute URL)`);
   }
-  if (!isSecureOrLocal(url)) throw new Error(`[ds-chat] invalid data-greet-image "${value}" (https only, except localhost)`);
+  if (!isSecureOrLocal(url)) throw new Error(`[ds-chat] invalid ${attribute} "${value}" (https only, except localhost)`);
   return url.href;
+}
+
+/** A registry icon name (the format only; the panel and the widget check the registry); empty: `fallback`. */
+function readIconName(dataset: DOMStringMap, key: string, attribute: string, fallback: string): string {
+  const icon = readText(dataset, key, attribute, GREET_HEADING_MAX_LENGTH) || fallback;
+  if (icon && !ICON_NAME.test(icon)) throw new Error(`[ds-chat] invalid ${attribute} "${icon}" (a registry icon name)`);
+  return icon;
 }
 
 function readGreeting(dataset: DOMStringMap): EmbedGreeting | undefined {
   const heading = readText(dataset, 'greetHeading', 'data-greet-heading', GREET_HEADING_MAX_LENGTH);
   const text = readText(dataset, 'greet', 'data-greet', GREET_TEXT_MAX_LENGTH);
   if (!heading && !text) return undefined;
-  const icon = readText(dataset, 'greetIcon', 'data-greet-icon', GREET_HEADING_MAX_LENGTH) || 'sparkles';
-  if (!ICON_NAME.test(icon)) throw new Error(`[ds-chat] invalid data-greet-icon "${icon}" (a registry icon name)`);
-  const image = readImage(dataset);
+  const icon = readIconName(dataset, 'greetIcon', 'data-greet-icon', 'sparkles');
+  const image = readUrl(dataset, 'greetImage', 'data-greet-image');
   return {
     heading,
     text,
@@ -207,9 +301,51 @@ function readGreeting(dataset: DOMStringMap): EmbedGreeting | undefined {
   };
 }
 
+/** Trimmed text with a default for absent or empty. */
+const readCopy = (dataset: DOMStringMap, key: keyof EmbedChat, attribute: string, max: number) =>
+  readText(dataset, key, attribute, max) || (CHAT_DEFAULTS[key] as string);
+
 /**
- * Reads `data-system`, `data-mode`, `data-dir`, the hint (`data-hint`, `data-hint-*`) and the
- * greeting (`data-greet`, `data-greet-*`) from the loader's script element.
+ * Reads the chat window's `data-*` attributes (see `EmbedChat`). The panel runs it again on its URL
+ * query, whose keys are the same dataset names, so a hand-made panel URL is checked the same way.
+ */
+export function readChat(dataset: DOMStringMap): EmbedChat {
+  return {
+    brand: readCopy(dataset, 'brand', 'data-brand', CHAT_NAME_MAX_LENGTH),
+    agentName: readCopy(dataset, 'agentName', 'data-agent-name', CHAT_NAME_MAX_LENGTH),
+    presence: readChoice(dataset, 'presence', 'data-presence', ['none', 'online', 'away', 'busy', 'offline']),
+    expandable: readFlag(dataset, 'expandable', 'data-expandable', true),
+    transcript: readFlag(dataset, 'transcript', 'data-transcript', true),
+    endChat: readFlag(dataset, 'endChat', 'data-end-chat', true),
+    endChatMessage: readCopy(dataset, 'endChatMessage', 'data-end-chat-message', CHAT_TEXT_MAX_LENGTH),
+    endChatConfirmLabel: readCopy(dataset, 'endChatConfirmLabel', 'data-end-chat-confirm-label', CHAT_LABEL_MAX_LENGTH),
+    endChatCancelLabel: readCopy(dataset, 'endChatCancelLabel', 'data-end-chat-cancel-label', CHAT_LABEL_MAX_LENGTH),
+    welcome: readFlag(dataset, 'welcome', 'data-welcome', true),
+    welcomeHeading: readCopy(dataset, 'welcomeHeading', 'data-welcome-heading', GREET_HEADING_MAX_LENGTH),
+    welcomeDescription: readCopy(dataset, 'welcomeDescription', 'data-welcome-description', CHAT_TEXT_MAX_LENGTH),
+    welcomeStartHeading: readCopy(dataset, 'welcomeStartHeading', 'data-welcome-start-heading', GREET_PLACEHOLDER_MAX_LENGTH),
+    welcomeStartLabel: readCopy(dataset, 'welcomeStartLabel', 'data-welcome-start-label', CHAT_NAME_MAX_LENGTH),
+    welcomeReplyTime: readCopy(dataset, 'welcomeReplyTime', 'data-welcome-reply-time', GREET_PLACEHOLDER_MAX_LENGTH),
+    welcomeLayout: readChoice(dataset, 'welcomeLayout', 'data-welcome-layout', ['card', 'plain', 'boxed']),
+    welcomeFill: readChoice(dataset, 'welcomeFill', 'data-welcome-fill', ['bands', 'gradient']),
+    welcomeAlign: readChoice(dataset, 'welcomeAlign', 'data-welcome-align', ['start', 'center']),
+    welcomeIcon: readIconName(dataset, 'welcomeIcon', 'data-welcome-icon', ''),
+    welcomeHeadingSize: readChoice(dataset, 'welcomeHeadingSize', 'data-welcome-heading-size', ['md', 'sm', 'lg']),
+    welcomeStartIcon: readIconName(dataset, 'welcomeStartIcon', 'data-welcome-start-icon', 'send'),
+    consent: readCopy(dataset, 'consent', 'data-consent', CHAT_TEXT_MAX_LENGTH),
+    placeholder: readCopy(dataset, 'placeholder', 'data-placeholder', GREET_PLACEHOLDER_MAX_LENGTH),
+    attachments: readFlag(dataset, 'attachments', 'data-attachments', true),
+    emoji: readFlag(dataset, 'emoji', 'data-emoji', true),
+    sendIcon: readChoice(dataset, 'sendIcon', 'data-send-icon', ['send', 'arrow-up']),
+    poweredBy: readCopy(dataset, 'poweredBy', 'data-powered-by', CHAT_NAME_MAX_LENGTH),
+    poweredByLink: readUrl(dataset, 'poweredByLink', 'data-powered-by-link') ?? '',
+  };
+}
+
+/**
+ * Reads `data-system`, `data-mode`, `data-dir`, the hint (`data-hint`, `data-hint-*`), the
+ * greeting (`data-greet`, `data-greet-*`) and the chat window (`EmbedChat`) from the loader's
+ * script element.
  */
 export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
   const system = dataset.system ?? '';
@@ -218,7 +354,7 @@ export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
   if (!colorModePreferences.includes(mode)) throw new Error(`[ds-chat] invalid data-mode "${mode}"`);
   const hint = readHint(dataset);
   const greeting = readGreeting(dataset);
-  return { system, mode, dir: readDirection(dataset.dir), ...(hint ? { hint } : {}), ...(greeting ? { greeting } : {}) };
+  return { system, mode, dir: readDirection(dataset.dir), ...(hint ? { hint } : {}), ...(greeting ? { greeting } : {}), chat: readChat(dataset) };
 }
 
 /** The CDN base: two levels above the loader (`<base>/embed/v1/loader.js`). https only, except localhost. */
@@ -246,6 +382,9 @@ export function panelUrl(base: URL, params: PanelParams): URL {
   url.searchParams.set('mode', params.mode);
   if (params.dir) url.searchParams.set('dir', params.dir);
   url.searchParams.set('origin', params.origin);
+  for (const key of Object.keys(CHAT_DEFAULTS) as (keyof EmbedChat)[]) {
+    if (params.chat[key] !== CHAT_DEFAULTS[key]) url.searchParams.set(key, String(params.chat[key]));
+  }
   return url;
 }
 
@@ -289,7 +428,7 @@ export function readPanelParams(context: PanelContext): PanelParams {
   assertValidOrigin(origin);
   const parent = parentOrigin(context);
   if (parent !== undefined && parent !== origin) throw new Error(`[ds-chat] parent origin ${parent} is not ${origin}`);
-  return { system, version, mode, dir: readDirection(query.get('dir')), origin };
+  return { system, version, mode, dir: readDirection(query.get('dir')), origin, chat: readChat(Object.fromEntries(query)) };
 }
 
 /**

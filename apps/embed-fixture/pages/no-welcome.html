@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A host page whose chat has no welcome card and no options menu or expand button, to check the panel opens straight on the conversation." />
+    <title>Embed fixture: no welcome card</title>
+    <script src="./host-auth.js"></script>
+    <script
+      src="http://localhost:5175/embed/v1/loader.js"
+      data-system="acme"
+      data-mode="system"
+      data-dir="ltr"
+      data-welcome="false"
+      data-expandable="false"
+      data-transcript="false"
+      data-end-chat="false"
+      async
+    ></script>
+  </head>
+  <body>
+    <main>
+      <h1>No welcome card host</h1>
+      <p>Opening the chat goes straight to the conversation.</p>
+    </main>
+  </body>
+</html>

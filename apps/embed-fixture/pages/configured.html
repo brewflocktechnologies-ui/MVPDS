@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A host page that sets the chat window's copy and features through the loader's data-* attributes, to check the panel follows them." />
+    <title>Embed fixture: chat window settings</title>
+    <script src="./host-auth.js"></script>
+    <script
+      src="http://localhost:5175/embed/v1/loader.js"
+      data-system="acme"
+      data-mode="system"
+      data-dir="ltr"
+      data-brand="Acme"
+      data-agent-name="Sarah"
+      data-presence="online"
+      data-transcript="false"
+      data-end-chat-message="Leave this conversation?"
+      data-end-chat-confirm-label="Leave"
+      data-end-chat-cancel-label="Stay"
+      data-welcome-heading="Welcome to Acme"
+      data-welcome-description="Our team replies in minutes."
+      data-welcome-start-label="Talk to us"
+      data-welcome-reply-time="Usually replies in 5 minutes"
+      data-welcome-layout="boxed"
+      data-welcome-align="center"
+      data-welcome-icon="sparkles"
+      data-consent="By chatting you agree to our terms."
+      data-placeholder="Ask Acme anything"
+      data-attachments="false"
+      data-emoji="false"
+      data-send-icon="arrow-up"
+      data-powered-by="Acme"
+      data-powered-by-link="https://acme.example/about"
+      async
+    ></script>
+  </head>
+  <body>
+    <main>
+      <h1>Chat window settings host</h1>
+      <p>The chat window's names, welcome card, composer, footer and menu come from the loader's attributes.</p>
+    </main>
+  </body>
+</html>

@@ -165,6 +165,7 @@ interface WidgetConfig extends BrandGradientArgs {
   sendIcon: ComposerSendIcon;
   maxLength: number;
   poweredBy: string;
+  poweredByLink: string;
   endChatMessage: string;
   endChatConfirmLabel: string;
   endChatCancelLabel: string;
@@ -264,6 +265,7 @@ const defaults: WidgetConfig = {
   sendIcon: 'send',
   maxLength: 0,
   poweredBy: 'Acme',
+  poweredByLink: 'https://example.com/',
   endChatMessage: 'Are you sure you want to end this chat?',
   endChatConfirmLabel: 'End chat',
   endChatCancelLabel: 'Cancel',
@@ -691,7 +693,12 @@ class StoryChatWidget extends LitElement {
           : nothing}
         <ds-chat-panel slot="panel" label=${'Chat with ' + c.brand} ?open=${this.open} ?expanded=${this.expanded}>
           ${this.#renderHeader()} ${this.#renderBody()} ${this.#renderOverlay()} ${this.#renderComposer()}
-          ${c.poweredBy ? html`<ds-chat-footer slot="footer">Powered by <a href="#">${c.poweredBy}</a></ds-chat-footer>` : nothing}
+          ${c.poweredBy
+            ? html`<ds-chat-footer slot="footer"
+                >Powered by
+                ${c.poweredByLink ? html`<a href=${c.poweredByLink} target="_blank" rel="noopener noreferrer">${c.poweredBy}</a>` : c.poweredBy}</ds-chat-footer
+              >`
+            : nothing}
         </ds-chat-panel>
         ${this.#renderTrigger()}
       </ds-chat-widget-layout>
@@ -965,6 +972,7 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   maxLength: { name: 'Maximum length', control: { type: 'number', min: 0, max: 2000, step: 50 }, description: '0: no limit.', table: { category: COMPOSER } },
 
   poweredBy: { name: 'Powered by', control: 'text', description: 'Empty: no footer.', table: { category: FOOTER } },
+  poweredByLink: { name: 'Powered by link', control: 'text', description: 'Opens in a new tab. Empty: the name as plain text.', if: { arg: 'poweredBy' }, table: { category: FOOTER } },
   endChatMessage: { name: 'End chat message', control: 'text', if: onEndChat, table: { category: FOOTER } },
   endChatConfirmLabel: { name: 'End chat confirm', control: 'text', if: onEndChat, table: { category: FOOTER } },
   endChatCancelLabel: { name: 'End chat cancel', control: 'text', if: onEndChat, table: { category: FOOTER } },

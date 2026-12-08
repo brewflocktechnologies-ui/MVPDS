@@ -29,12 +29,11 @@ import { getSystemMode, resolveMode, watchSystemMode } from '@ds/engine';
 import { applyEmbedTokens, EMBED_ROOT_CLASS } from '@ds/engine/embed';
 import { DsChatLauncher, DsGreetWindow, isIconName, ScopedElementsMixin, type IconName, type OpenChangeDetail } from '@ds/lit';
 import type { CanonicalTokenMap, ColorMode } from '@ds/tokens';
-import { panelUrl, type EmbedConfig } from './config';
+import { CHAT_DEFAULTS, panelUrl, type EmbedConfig } from './config';
 import { envelope, isAuthToken, listen, parsePanelMessage, type LoaderMessage, type PanelMessage, type PanelSize } from './protocol';
 
 export const WIDGET_TAG = 'ds-chat-widget-v1';
 export const PANEL_READY_TIMEOUT_MS = 8000;
-const LABEL = 'Chat';
 
 /** Passed to the host's `getToken()`. `refresh`: the last token was rejected or is about to expire, so don't return a cached one. */
 export interface TokenRequest {
@@ -174,7 +173,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
         ${this.panelSrc
           ? html`<iframe
               class="panel"
-              title=${LABEL}
+              title=${this.#label}
               src=${this.panelSrc}
               data-size=${this.panelSize}
               ?hidden=${!(this.open && this.panelReady)}
@@ -190,7 +189,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     const hint = this.hintRetired ? undefined : this.options.hint;
     return html`<${launcher}
       class="launcher"
-      .label=${LABEL}
+      .label=${this.#label}
       .open=${this.open}
       .hint=${hint?.text ?? ''}
       .hintTrigger=${hint?.trigger ?? 'hover'}
@@ -250,10 +249,16 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     void this.#open();
   }
 
+  /** The launcher's and the frame's name: "Chat", or "Chat with <brand>" (`data-brand`). */
+  get #label(): string {
+    const { brand } = this.options.chat;
+    return brand === CHAT_DEFAULTS.brand ? brand : `Chat with ${brand}`;
+  }
+
   /** Later mode changes go over the protocol: changing `src` would reload the conversation. */
   #createPanelSrc(): string {
-    const { system, version, dir, base } = this.options;
-    return panelUrl(new URL(base), { system, version, mode: this.mode, dir, origin: location.origin }).href;
+    const { system, version, dir, base, chat } = this.options;
+    return panelUrl(new URL(base), { system, version, mode: this.mode, dir, origin: location.origin, chat }).href;
   }
 
   #post(message: LoaderMessage): void {

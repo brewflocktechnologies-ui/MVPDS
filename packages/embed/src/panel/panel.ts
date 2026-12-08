@@ -19,16 +19,22 @@
  * message typed in the host page's greeting (`greet-message`) skips the welcome
  * card and is sent once the session is authenticated.
  *
+ * Its copy and features come from the loader's `data-*` attributes, passed in
+ * the URL (`params.chat`, see `EmbedChat`): the brand and agent names, the
+ * agent's presence, expand, the options menu items, the end-chat dialog's copy,
+ * the welcome card (or none), a consent note, the composer's placeholder and
+ * tools, and a "Powered by" footer.
+ *
  * The conversation is local until the chat backend lands; the composer is
  * enabled only while the session is authenticated (`./session`). Signed out,
  * the panel says "Sign-in required".
  */
 import '@ds/lit/define';
-import type { CropDetail, DsChatComposer, DsChatStatus, DsWelcomeCard, ExpandDetail, MessageSender } from '@ds/lit';
+import { isIconName, type CropDetail, type DsChatComposer, type DsChatStatus, type DsWelcomeCard, type ExpandDetail, type IconName, type MessageSender } from '@ds/lit';
 import { applySelection } from '@ds/engine';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { cdnBase, readPanelParams, sessionUrl, tokensUrl, type PanelParams } from '../config';
+import { cdnBase, CHAT_DEFAULTS, readPanelParams, sessionUrl, tokensUrl, type EmbedChat, type PanelParams } from '../config';
 import { loadSystemFonts } from '../fonts';
 import { envelope, listen, parseLoaderMessage, type LoaderMessage, type PanelMessage } from '../protocol';
 import { PanelSession, type AuthState } from './session';
@@ -48,7 +54,6 @@ type View = 'welcome' | 'chat' | 'closed';
 type Overlay = '' | 'options' | 'attach' | 'emoji';
 
 // Placeholder conversation content until the chat backend lands.
-const AGENT = 'Support';
 const GREETING = 'Hi! How can we help you today?';
 const REPLIES = ['Track my order', 'Talk to a person'];
 /** Pictures larger than this are refused before they are read. */
@@ -59,6 +64,15 @@ const STATUS_TEXT: Record<AuthState['status'], string> = {
   authenticated: '',
   unauthenticated: 'Sign-in required',
 };
+
+const PRESENCE_TEXT: Record<Exclude<EmbedChat['presence'], 'none'>, string> = { online: 'Online', away: 'Away', busy: 'Busy', offline: 'Offline' };
+
+/** A registry icon name from the URL, else `fallback` (logged: the loader checks only the format). */
+function iconOr(name: string, attribute: string, fallback: IconName | ''): IconName | '' {
+  if (!name || isIconName(name)) return name as IconName | '';
+  console.error(`[ds-chat] ${attribute} "${name}" is not a registry icon; ${fallback ? `showing "${fallback}"` : 'showing none'}.`);
+  return fallback;
+}
 
 const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -95,6 +109,10 @@ function readImage(file: File): Promise<string> {
 }
 
 function start(params: PanelParams): void {
+  const { chat } = params;
+  const welcomeIcon = iconOr(chat.welcomeIcon, 'data-welcome-icon', '');
+  const welcomeStartIcon = iconOr(chat.welcomeStartIcon, 'data-welcome-start-icon', CHAT_DEFAULTS.welcomeStartIcon as IconName) || 'send';
+  const optionsMenu = chat.transcript || chat.endChat;
   const state = {
     view: 'welcome' as View,
     messages: [] as ChatMessage[],
@@ -103,6 +121,7 @@ function start(params: PanelParams): void {
     expanded: false,
     confirmOpen: false,
     cropSrc: '',
+    consentDismissed: false,
   };
   let nextId = 0;
   /** The first message the visitor typed in the greeting on the host page, until `deliverGreet` hands it on. */
@@ -183,11 +202,15 @@ function start(params: PanelParams): void {
     void moveFocusIn();
   };
 
-  const startChat = () => {
+  const seedConversation = () => {
     if (!state.messages.length) {
-      push({ sender: 'other', author: AGENT, text: GREETING });
+      push({ sender: 'other', author: chat.agentName, text: GREETING });
       state.replies = REPLIES;
     }
+  };
+
+  const startChat = () => {
+    seedConversation();
     setView('chat');
   };
 
@@ -208,7 +231,9 @@ function start(params: PanelParams): void {
     state.replies = [];
     // The welcome view has no header, so no collapse control: it always shows in the regular frame.
     if (state.expanded) setExpanded(false);
-    setView('welcome');
+    // Without the welcome card (`data-welcome="false"`), a new chat starts straight away.
+    if (chat.welcome) setView('welcome');
+    else startChat();
   };
 
   const toggleOverlay = (overlay: Exclude<Overlay, ''>) => {
@@ -272,6 +297,13 @@ function start(params: PanelParams): void {
   });
 
   // A menu asks to close on a choice (its `ds-close` comes before `ds-select`), so it is already gone here.
+  /** Hides the consent note for this conversation; focus, on its close button, moves to the conversation. */
+  const dismissConsent = () => {
+    state.consentDismissed = true;
+    update();
+    document.querySelector<HTMLElement>('ds-message-list')?.focus();
+  };
+
   const onOptionsSelect = (value: string) => {
     if (value === 'transcript') downloadTranscript();
     else if (value === 'end') {
@@ -283,13 +315,15 @@ function start(params: PanelParams): void {
 
   const renderHeader = (chatting: boolean): TemplateResult => html`<ds-chat-header
     slot="header"
-    heading="Chat"
-    expandable
+    heading=${chat.brand}
+    status=${chatting && chat.presence !== 'none' ? `${chat.agentName} · ${PRESENCE_TEXT[chat.presence]}` : ''}
+    presence=${chatting && chat.presence !== 'none' ? chat.presence : ''}
+    ?expandable=${chat.expandable}
     ?expanded=${state.expanded}
     @ds-expand-toggle=${(e: CustomEvent<ExpandDetail>) => setExpanded(e.detail.expanded)}
     @ds-close=${() => post(params, { type: 'close' })}
   >
-    ${chatting
+    ${chatting && optionsMenu
       ? html`<ds-icon-button
           slot="actions"
           class="options"
@@ -307,8 +341,17 @@ function start(params: PanelParams): void {
       case 'welcome': {
         const name = visitorName()?.split(/\s+/)[0];
         return html`<ds-welcome-card
-          heading=${name ? `Hi ${name} 👋` : 'Hi there 👋'}
-          description="Ask us anything, or share your feedback."
+          heading=${chat.welcomeHeading || (name ? `Hi ${name} 👋` : 'Hi there 👋')}
+          description=${chat.welcomeDescription}
+          start-heading=${chat.welcomeStartHeading}
+          start-label=${chat.welcomeStartLabel}
+          reply-time=${chat.welcomeReplyTime}
+          layout=${chat.welcomeLayout}
+          fill=${chat.welcomeFill}
+          align=${chat.welcomeAlign}
+          icon=${welcomeIcon}
+          heading-size=${chat.welcomeHeadingSize}
+          start-icon=${welcomeStartIcon}
           @ds-start=${startChat}
           @ds-close=${() => post(params, { type: 'close' })}
         ></ds-welcome-card>`;
@@ -317,6 +360,9 @@ function start(params: PanelParams): void {
         return html`<ds-chat-status state="closed" @ds-start-new=${restart}></ds-chat-status>`;
       default:
         return html`<ds-message-list class="messages" label="Conversation">
+          ${chat.consent && !state.consentDismissed
+            ? html`<ds-consent-banner @ds-dismiss=${dismissConsent}><span>${chat.consent}</span></ds-consent-banner>`
+            : nothing}
           ${repeat(
             state.messages,
             (m) => m.id,
@@ -333,8 +379,8 @@ function start(params: PanelParams): void {
       case 'options':
         return html`<ds-menu slot="header-overlay" open label="Chat options" @ds-close=${closeOverlay}
           @ds-select=${(e: CustomEvent<{ value: string }>) => onOptionsSelect(e.detail.value)}>
-          <ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>
-          <ds-menu-item value="end"><ds-icon slot="icon" name="power"></ds-icon>End chat</ds-menu-item>
+          ${chat.transcript ? html`<ds-menu-item value="transcript"><ds-icon slot="icon" name="download"></ds-icon>Download transcript</ds-menu-item>` : nothing}
+          ${chat.endChat ? html`<ds-menu-item value="end"><ds-icon slot="icon" name="power"></ds-icon>End chat</ds-menu-item>` : nothing}
         </ds-menu>`;
       case 'attach':
         return html`<ds-menu slot="overlay" open label="Attach" @ds-close=${closeOverlay}
@@ -357,7 +403,7 @@ function start(params: PanelParams): void {
     const chatting = state.view === 'chat';
     render(
       html`<main class="panel" data-auth=${session.state.status} data-view=${state.view}>
-          <ds-chat-panel open fill label="Chat">
+          <ds-chat-panel open fill label=${chat.brand}>
             ${state.view === 'welcome' ? nothing : renderHeader(chatting)} ${renderBody()} ${renderOverlay()}
             ${chatting && state.replies.length && signedIn()
               ? html`<ds-quick-replies slot="composer" class="replies" .replies=${state.replies}
@@ -367,9 +413,10 @@ function start(params: PanelParams): void {
               ? html`<ds-chat-composer
                   slot="composer"
                   ?disabled=${!signedIn()}
-                  placeholder=${status || 'Write a message…'}
-                  attachments
-                  emoji
+                  placeholder=${status || chat.placeholder}
+                  send-icon=${chat.sendIcon}
+                  ?attachments=${chat.attachments}
+                  ?emoji=${chat.emoji}
                   ?emoji-open=${state.overlay === 'emoji'}
                   @ds-send=${(e: CustomEvent<{ text: string }>) => send(e.detail.text)}
                   @ds-attach=${() => toggleOverlay('attach')}
@@ -377,13 +424,22 @@ function start(params: PanelParams): void {
                 ></ds-chat-composer>`
               : nothing}
             ${status ? html`<p slot="footer" class="status" role="status">${status}</p>` : nothing}
+            ${chat.poweredBy
+              ? html`<ds-chat-footer slot="footer"
+                  >Powered by
+                  ${chat.poweredByLink
+                    ? html`<a href=${chat.poweredByLink} target="_blank" rel="noopener noreferrer">${chat.poweredBy}</a>`
+                    : chat.poweredBy}</ds-chat-footer
+                >`
+              : nothing}
           </ds-chat-panel>
         </main>
         <ds-confirm-dialog
           ?open=${state.confirmOpen}
-          heading="End chat"
-          message="Are you sure you want to end this chat?"
-          confirm-label="End chat"
+          heading=${chat.endChatConfirmLabel}
+          message=${chat.endChatMessage}
+          confirm-label=${chat.endChatConfirmLabel}
+          cancel-label=${chat.endChatCancelLabel}
           @ds-cancel=${() => {
             state.confirmOpen = false;
             update();
@@ -442,6 +498,11 @@ function start(params: PanelParams): void {
     post(params, { type: 'close' });
   });
 
+  // Without the welcome card the panel opens on the conversation (focus moves in when it opens).
+  if (!chat.welcome) {
+    seedConversation();
+    state.view = 'chat';
+  }
   update();
   document.body.append(fileInput);
   post(params, { type: 'ready' });
