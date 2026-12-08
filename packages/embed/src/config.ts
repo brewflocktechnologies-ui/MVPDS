@@ -32,6 +32,8 @@ export interface EmbedConfig {
   dir?: Direction;
   /** The launcher's hint (`data-hint` and `data-hint-*`); absent without `data-hint`. */
   hint?: EmbedHint;
+  /** The greeting above the launcher (`data-greet` and `data-greet-*`); absent without a text or heading. */
+  greeting?: EmbedGreeting;
 }
 
 /**
@@ -53,6 +55,42 @@ export interface EmbedHint {
 
 /** Longest hint, in characters: a short greeting, not a message. */
 export const HINT_MAX_LENGTH = 120;
+
+/**
+ * The greeting, from the loader's `data-greet-*` attributes: the same names and values as the
+ * attributes of `ds-greet-window`. Its look comes from the design system's tokens. It opens `delay`
+ * seconds after the widget loads and retires when the visitor opens the chat, dismisses it or sends
+ * a message.
+ */
+export interface EmbedGreeting {
+  heading: string;
+  text: string;
+  /** Seconds after the widget loads before the greeting opens. */
+  delay: number;
+  /** Registry icon name (checked against the registry by the widget). */
+  icon: string;
+  /** An image for the media slot instead of the icon (https, http only on localhost). */
+  image?: string;
+  mediaSize: 'md' | 'sm' | 'lg';
+  mediaAlign: 'start' | 'center' | 'end';
+  mediaMotion: 'none' | 'pulse' | 'bounce' | 'float' | 'wiggle';
+  textAlign: 'start' | 'center' | 'end';
+  dismissPlacement: 'inside' | 'outside';
+  /** Adds a first-message field. */
+  input: boolean;
+  inputLayout: 'joined' | 'separated';
+  inputPlacement: 'inside' | 'below';
+  /** Seconds after the greeting opens before the field appears. */
+  inputDelay: number;
+  placeholder: string;
+}
+
+/** Longest greeting heading, text and placeholder, in characters. */
+export const GREET_HEADING_MAX_LENGTH = 120;
+export const GREET_TEXT_MAX_LENGTH = 200;
+export const GREET_PLACEHOLDER_MAX_LENGTH = 80;
+/** Longest greeting delay, in seconds. */
+export const GREET_MAX_DELAY_SEC = 60;
 
 /** What the panel gets in its URL. */
 export interface PanelParams {
@@ -108,14 +146,79 @@ function readHint(dataset: DOMStringMap): EmbedHint | undefined {
   };
 }
 
-/** Reads `data-system`, `data-mode`, `data-dir` and the hint (`data-hint`, `data-hint-*`) from the loader's script element. */
+/** Trimmed text, at most `max` characters (absent: `fallback`). */
+function readText(dataset: DOMStringMap, key: string, attribute: string, max: number, fallback = ''): string {
+  const value = dataset[key];
+  if (value === undefined) return fallback;
+  const text = value.trim();
+  if (text.length > max) throw new Error(`[ds-chat] ${attribute} is longer than ${max} characters`);
+  return text;
+}
+
+/** Seconds, from 0 to `GREET_MAX_DELAY_SEC` (absent or empty: `fallback`). */
+function readSeconds(dataset: DOMStringMap, key: string, attribute: string, fallback: number): number {
+  const value = dataset[key];
+  if (value === undefined || value.trim() === '') return fallback;
+  const seconds = Number(value);
+  if (!Number.isFinite(seconds) || seconds < 0 || seconds > GREET_MAX_DELAY_SEC) {
+    throw new Error(`[ds-chat] invalid ${attribute} "${value}" (seconds, 0 to ${GREET_MAX_DELAY_SEC})`);
+  }
+  return seconds;
+}
+
+const ICON_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+function readImage(dataset: DOMStringMap): string | undefined {
+  const value = (dataset.greetImage ?? '').trim();
+  if (!value) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`[ds-chat] invalid data-greet-image "${value}" (an absolute URL)`);
+  }
+  if (!isSecureOrLocal(url)) throw new Error(`[ds-chat] invalid data-greet-image "${value}" (https only, except localhost)`);
+  return url.href;
+}
+
+function readGreeting(dataset: DOMStringMap): EmbedGreeting | undefined {
+  const heading = readText(dataset, 'greetHeading', 'data-greet-heading', GREET_HEADING_MAX_LENGTH);
+  const text = readText(dataset, 'greet', 'data-greet', GREET_TEXT_MAX_LENGTH);
+  if (!heading && !text) return undefined;
+  const icon = readText(dataset, 'greetIcon', 'data-greet-icon', GREET_HEADING_MAX_LENGTH) || 'sparkles';
+  if (!ICON_NAME.test(icon)) throw new Error(`[ds-chat] invalid data-greet-icon "${icon}" (a registry icon name)`);
+  const image = readImage(dataset);
+  return {
+    heading,
+    text,
+    delay: readSeconds(dataset, 'greetDelay', 'data-greet-delay', 2),
+    icon,
+    ...(image ? { image } : {}),
+    mediaSize: readChoice(dataset, 'greetMediaSize', 'data-greet-media-size', ['md', 'sm', 'lg']),
+    mediaAlign: readChoice(dataset, 'greetMediaAlign', 'data-greet-media-align', ['start', 'center', 'end']),
+    mediaMotion: readChoice(dataset, 'greetMediaMotion', 'data-greet-media-motion', ['none', 'pulse', 'bounce', 'float', 'wiggle']),
+    textAlign: readChoice(dataset, 'greetTextAlign', 'data-greet-text-align', ['start', 'center', 'end']),
+    dismissPlacement: readChoice(dataset, 'greetDismissPlacement', 'data-greet-dismiss-placement', ['inside', 'outside']),
+    input: readFlag(dataset, 'greetInput', 'data-greet-input', false),
+    inputLayout: readChoice(dataset, 'greetInputLayout', 'data-greet-input-layout', ['joined', 'separated']),
+    inputPlacement: readChoice(dataset, 'greetInputPlacement', 'data-greet-input-placement', ['inside', 'below']),
+    inputDelay: readSeconds(dataset, 'greetInputDelay', 'data-greet-input-delay', 0),
+    placeholder: readText(dataset, 'greetPlaceholder', 'data-greet-placeholder', GREET_PLACEHOLDER_MAX_LENGTH) || 'Write your message…',
+  };
+}
+
+/**
+ * Reads `data-system`, `data-mode`, `data-dir`, the hint (`data-hint`, `data-hint-*`) and the
+ * greeting (`data-greet`, `data-greet-*`) from the loader's script element.
+ */
 export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
   const system = dataset.system ?? '';
   assertValidSystemId(system);
   const mode = (dataset.mode || 'system') as ColorModePreference;
   if (!colorModePreferences.includes(mode)) throw new Error(`[ds-chat] invalid data-mode "${mode}"`);
   const hint = readHint(dataset);
-  return { system, mode, dir: readDirection(dataset.dir), ...(hint ? { hint } : {}) };
+  const greeting = readGreeting(dataset);
+  return { system, mode, dir: readDirection(dataset.dir), ...(hint ? { hint } : {}), ...(greeting ? { greeting } : {}) };
 }
 
 /** The CDN base: two levels above the loader (`<base>/embed/v1/loader.js`). https only, except localhost. */

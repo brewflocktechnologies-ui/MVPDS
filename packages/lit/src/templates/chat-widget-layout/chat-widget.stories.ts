@@ -43,6 +43,7 @@ import type {
   WelcomeHeroHeadingSize,
   WidgetCorner,
 } from '../../index.ts';
+import { iconNames } from '../../index.ts';
 import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
 import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
 
@@ -822,14 +823,20 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
     if: { arg: 'trigger', eq: 'chatcard' },
     table: { category: GREET },
   },
-  greetDelay: { name: 'Delay (s)', control: { type: 'range', min: 0, max: 10, step: 0.5 }, if: onGreet, table: { category: GREET } },
+  greetDelay: {
+    name: 'Delay (s)',
+    control: { type: 'range', min: 0, max: 60, step: 0.5 },
+    description: 'Seconds before the greeting opens (the embed: `data-greet-delay`, 0 to 60).',
+    if: onGreet,
+    table: { category: GREET },
+  },
   greetHeading: { name: 'Heading', control: 'text', if: onGreet, table: { category: GREET } },
   greetText: { name: 'Text', control: 'text', if: onGreet, table: { category: GREET } },
   greetIcon: {
     name: 'Icon',
     control: 'select',
-    options: ['sparkles', 'message-circle', 'message-square', 'chat-lines', 'help-circle', 'heart', 'phone'],
-    description: 'Registry icon above the heading. For your own image or SVG, use Upload image.',
+    options: iconNames,
+    description: 'Registry icon above the heading (the embed: `data-greet-icon`). For your own image or SVG, use Upload image.',
     if: onGreet,
     table: { category: GREET },
   },
@@ -864,7 +871,7 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   },
   greetInputDelay: {
     name: 'Reply field delay (s)',
-    control: { type: 'range', min: 0, max: 10, step: 0.5 },
+    control: { type: 'range', min: 0, max: 60, step: 0.5 },
     description: 'Seconds after the greeting opens before the field appears. Text typed there and not sent starts the composer.',
     if: onGreetInput,
     table: { category: GREET },

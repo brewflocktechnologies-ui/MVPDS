@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { assertTokensShape, cdnBase, HINT_MAX_LENGTH, panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
+import {
+  assertTokensShape,
+  cdnBase,
+  GREET_HEADING_MAX_LENGTH,
+  GREET_MAX_DELAY_SEC,
+  GREET_PLACEHOLDER_MAX_LENGTH,
+  GREET_TEXT_MAX_LENGTH,
+  HINT_MAX_LENGTH,
+  panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
 
 const list = (...origins: string[]) => Object.assign([...origins], { contains: (o: string) => origins.includes(o), item: (i: number) => origins[i] ?? null }) as unknown as DOMStringList;
 
@@ -60,6 +68,93 @@ describe('loader config (data-* attributes)', () => {
       size: 'md',
       outline: true,
       elevation: 'high',
+    });
+  });
+
+  it.each([
+    [{ greet: 'Hi', greetMediaMotion: 'wave' }],
+    [{ greet: 'Hi', greetMediaSize: 'xl' }],
+    [{ greet: 'Hi', greetMediaAlign: 'left' }],
+    [{ greet: 'Hi', greetTextAlign: 'justify' }],
+    [{ greet: 'Hi', greetDismissPlacement: 'top' }],
+    [{ greet: 'Hi', greetInput: 'yes' }],
+    [{ greet: 'Hi', greetInputLayout: 'integrated' }],
+    [{ greet: 'Hi', greetInputPlacement: 'above' }],
+    [{ greet: 'Hi', greetDelay: '-1' }],
+    [{ greet: 'Hi', greetDelay: 'soon' }],
+    [{ greet: 'Hi', greetDelay: String(GREET_MAX_DELAY_SEC + 1) }],
+    [{ greet: 'Hi', greetInputDelay: 'Infinity' }],
+    [{ greet: 'Hi', greetIcon: 'Sparkles' }],
+    [{ greet: 'Hi', greetIcon: '../x' }],
+    [{ greet: 'Hi', greetImage: 'javascript:alert(1)' }],
+    [{ greet: 'Hi', greetImage: 'http://example.com/a.png' }],
+    [{ greet: 'Hi', greetImage: 'images/a.png' }],
+    [{ greet: 'x'.repeat(GREET_TEXT_MAX_LENGTH + 1) }],
+    [{ greetHeading: 'x'.repeat(GREET_HEADING_MAX_LENGTH + 1) }],
+    [{ greet: 'Hi', greetPlaceholder: 'x'.repeat(GREET_PLACEHOLDER_MAX_LENGTH + 1) }],
+  ])('rejects the greeting %j', (greeting) => {
+    expect(() => readEmbedConfig({ system: 'acme', ...greeting } as DOMStringMap)).toThrow(/data-greet/);
+  });
+
+  it('reads the greeting from data-greet and data-greet-*, with the greet window defaults', () => {
+    expect(readEmbedConfig({ system: 'acme' }).greeting).toBeUndefined();
+    expect(readEmbedConfig({ system: 'acme', greet: '  ', greetHeading: '' }).greeting).toBeUndefined();
+    const defaults = {
+      heading: '',
+      text: 'Need help?',
+      delay: 2,
+      icon: 'sparkles',
+      mediaSize: 'md',
+      mediaAlign: 'start',
+      mediaMotion: 'none',
+      textAlign: 'start',
+      dismissPlacement: 'inside',
+      input: false,
+      inputLayout: 'joined',
+      inputPlacement: 'inside',
+      inputDelay: 0,
+      placeholder: 'Write your message…',
+    };
+    expect(readEmbedConfig({ system: 'acme', greet: ' Need help? ' }).greeting).toEqual(defaults);
+    expect(readEmbedConfig({ system: 'acme', greetHeading: 'Welcome' }).greeting).toEqual({ ...defaults, heading: 'Welcome', text: '' });
+    const dataset = {
+      system: 'acme',
+      greet: 'Need help with your order?',
+      greetHeading: 'Welcome 👋',
+      greetDelay: '3.5',
+      greetIcon: 'chat',
+      greetImage: 'https://cdn.example.com/hi.gif',
+      greetMediaSize: 'lg',
+      greetMediaAlign: 'center',
+      greetMediaMotion: 'wiggle',
+      greetTextAlign: 'center',
+      greetDismissPlacement: 'outside',
+      greetInput: '',
+      greetInputLayout: 'separated',
+      greetInputPlacement: 'below',
+      greetInputDelay: '1',
+      greetPlaceholder: 'Ask us anything',
+    };
+    expect(readEmbedConfig(dataset).greeting).toEqual({
+      heading: 'Welcome 👋',
+      text: 'Need help with your order?',
+      delay: 3.5,
+      icon: 'chat',
+      image: 'https://cdn.example.com/hi.gif',
+      mediaSize: 'lg',
+      mediaAlign: 'center',
+      mediaMotion: 'wiggle',
+      textAlign: 'center',
+      dismissPlacement: 'outside',
+      input: true,
+      inputLayout: 'separated',
+      inputPlacement: 'below',
+      inputDelay: 1,
+      placeholder: 'Ask us anything',
+    });
+    expect(readEmbedConfig({ system: 'acme', greet: 'Hi', greetDelay: '0', greetImage: 'http://localhost:5174/a.png' }).greeting).toMatchObject({
+      delay: 0,
+      image: 'http://localhost:5174/a.png',
     });
   });
 });

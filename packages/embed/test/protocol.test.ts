@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { envelope, isAuthToken, listen, parseLoaderMessage, parsePanelMessage, PROTOCOL, PROTOCOL_VERSION } from '../src/protocol';
+import { envelope, GREET_MESSAGE_MAX_LENGTH, isAuthToken, listen, parseLoaderMessage, parsePanelMessage, PROTOCOL, PROTOCOL_VERSION } from '../src/protocol';
 
 describe('protocol schema', () => {
   it('round-trips every message type', () => {
@@ -13,6 +13,8 @@ describe('protocol schema', () => {
     expect(parsePanelMessage(envelope({ type: 'auth-refresh' }))).toEqual({ type: 'auth-refresh' });
     expect(parsePanelMessage(envelope({ type: 'visitor-message' }))).toEqual({ type: 'visitor-message' });
     expect(parseLoaderMessage(envelope({ type: 'auth-unavailable' }))).toEqual({ type: 'auth-unavailable' });
+    expect(parseLoaderMessage(envelope({ type: 'greet-message', text: 'Where is my order?' }))).toEqual({ type: 'greet-message', text: 'Where is my order?' });
+    expect(parseLoaderMessage(envelope({ type: 'greet-message', text: 'x'.repeat(GREET_MESSAGE_MAX_LENGTH) }))).toBeDefined();
   });
 
   it('stamps the protocol name and version', () => {
@@ -36,6 +38,11 @@ describe('protocol schema', () => {
     ['a token with whitespace', { protocol: PROTOCOL, version: 1, type: 'auth', token: 'a b' }],
     ['a non-string token', { protocol: PROTOCOL, version: 1, type: 'auth', token: 42 }],
     ['a panel-only type', { protocol: PROTOCOL, version: 1, type: 'ready' }],
+    ['a greet message without text', { protocol: PROTOCOL, version: 1, type: 'greet-message' }],
+    ['a blank greet message', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: '   ' }],
+    ['a non-string greet message', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: 42 }],
+    ['a too long greet message', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: 'x'.repeat(GREET_MESSAGE_MAX_LENGTH + 1) }],
+    ['a greet message with an extra field', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: 'Hi', send: true }],
   ])('the panel rejects %s', (_case, data) => {
     expect(parseLoaderMessage(data)).toBeUndefined();
   });
@@ -45,6 +52,7 @@ describe('protocol schema', () => {
     ['a pixel size', { protocol: PROTOCOL, version: 1, type: 'resize', size: 384 }],
     ['pixel fields', { protocol: PROTOCOL, version: 1, type: 'resize', inlineSize: 384, blockSize: 576 }],
     ['a loader-only type', { protocol: PROTOCOL, version: 1, type: 'auth', token: 'x' }],
+    ['a loader-only greet message', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: 'Hi' }],
     ['a refresh carrying a token', { protocol: PROTOCOL, version: 1, type: 'auth-refresh', token: 'x' }],
   ])('the loader rejects %s', (_case, data) => {
     expect(parsePanelMessage(data)).toBeUndefined();

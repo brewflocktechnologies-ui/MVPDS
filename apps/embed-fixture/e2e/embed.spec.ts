@@ -8,7 +8,8 @@
  *          backend, rejected when expired (then refreshed), mis-bound, tampered or
  *          for another audience or tenant; per-tenant frame-ancestors; no token leaks.
  *   Robustness: double load, a panel that never loads, a sabotaged host page.
- *   Keyboard and axe on the launcher and the panel.
+ *   Launcher hint and greeting: shown until the chat is opened, then retired.
+ *   Keyboard and axe on the launcher, the greeting and the panel.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -804,6 +805,49 @@ test.describe('launcher hint', () => {
   });
 });
 
+test.describe('greeting', () => {
+  // greet.html: data-greet-heading="Need help with your order?" data-greet-delay="0" data-greet-input
+  const HEADING = 'Need help with your order?';
+  const greeting = (page: Page) => page.getByRole('region', { name: HEADING });
+
+  test('the close button retires it for the page view, and focus moves to the launcher', async ({ page }) => {
+    await openHost(page, '/greet.html');
+    await expect(greeting(page)).toBeVisible();
+
+    await greeting(page).getByRole('button', { name: 'Dismiss' }).click();
+    await expect(greeting(page)).toHaveCount(0);
+    await expect(launcherButton(page)).toBeFocused();
+
+    await launcherButton(page).click();
+    await expect(panelElement(page)).toBeVisible();
+    await panelContent(page).getByRole('button', { name: 'Close chat' }).click();
+    await expect(panelElement(page)).toBeHidden();
+    await expect(greeting(page)).toHaveCount(0);
+  });
+
+  test('activating it opens the chat, and it does not come back after the panel closes', async ({ page }) => {
+    await openHost(page, '/greet.html');
+    await greeting(page).getByRole('button', { name: HEADING }).click();
+    await expect(panelElement(page)).toBeVisible();
+    await expect(greeting(page)).toHaveCount(0);
+
+    await panelContent(page).getByRole('button', { name: 'Close chat' }).click();
+    await expect(panelElement(page)).toBeHidden();
+    await expect(greeting(page)).toHaveCount(0);
+  });
+
+  test('a first message typed in it opens the conversation with that message sent', async ({ page }) => {
+    await openHost(page, '/greet.html');
+    const field = greeting(page).getByRole('textbox', { name: 'Message' });
+    await field.fill('Where is my parcel?');
+    await field.press('Enter');
+
+    await expect(panelElement(page)).toBeVisible();
+    await expect(greeting(page)).toHaveCount(0);
+    await expect(panelContent(page).locator('ds-message-bubble[sender="own"]')).toContainText('Where is my parcel?');
+  });
+});
+
 test.describe('axe (WCAG 2.2 A/AA)', () => {
   const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -820,6 +864,14 @@ test.describe('axe (WCAG 2.2 A/AA)', () => {
       // The panel document itself was analysed (axe runs inside the frame).
       expect(open.passes.some((rule) => rule.id === 'color-contrast')).toBe(true);
       expect(open.passes.some((rule) => rule.id === 'frame-title')).toBe(true);
+    });
+
+    test(`the greeting has no violations (${mode})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: mode });
+      await openHost(page, '/greet.html');
+      await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
+      const results = await new AxeBuilder({ page }).include('ds-chat-widget-v1').withTags(tags).analyze();
+      expect(results.violations).toEqual([]);
     });
   }
 });

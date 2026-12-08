@@ -4,15 +4,29 @@ import { withActions } from 'storybook/actions/decorator';
 import { expect, userEvent } from 'storybook/test';
 import { props } from '../../../.storybook/props.ts';
 import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
-import type { GreetDismissPlacement, GreetInputPlacement, GreetMediaAlign, GreetMediaSize, GreetTextAlign } from '../../index.ts';
+import { attentionMotions, iconNames } from '../../index.ts';
+import type {
+  AttentionMotion,
+  GreetDismissPlacement,
+  GreetInputLayout,
+  GreetInputPlacement,
+  GreetMediaAlign,
+  GreetMediaSize,
+  GreetTextAlign,
+  IconName,
+} from '../../index.ts';
 
 interface Args {
   open: boolean;
   heading: string;
   text: string;
   input: boolean;
+  inputLayout?: GreetInputLayout;
   inputPlacement?: GreetInputPlacement;
   inputDelay?: number;
+  placeholder?: string;
+  icon?: IconName;
+  mediaMotion?: AttentionMotion;
   mediaAlign?: GreetMediaAlign;
   mediaSize?: GreetMediaSize;
   textAlign?: GreetTextAlign;
@@ -24,10 +38,15 @@ const meta = {
   component: 'ds-greet-window',
   args: { open: true, heading: 'Need help with your order?', text: 'We are online and happy to help.', input: false },
   argTypes: {
+    icon: { control: 'select', options: iconNames, description: 'Registry icon shown when the `media` slot is empty.' },
+    mediaMotion: { control: 'select', options: attentionMotions, description: 'Plays a few times when the greeting opens; never under reduced motion.' },
     mediaAlign: { control: 'inline-radio', options: ['start', 'center', 'end'] },
     mediaSize: { control: 'inline-radio', options: ['sm', 'md', 'lg'] },
     textAlign: { control: 'inline-radio', options: ['start', 'center', 'end'] },
-    inputPlacement: { control: 'inline-radio', options: ['inside', 'below'] },
+    inputLayout: { control: 'inline-radio', options: ['joined', 'separated'], if: { arg: 'input' } },
+    inputPlacement: { control: 'inline-radio', options: ['inside', 'below'], if: { arg: 'input' } },
+    inputDelay: { control: { type: 'range', min: 0, max: 60, step: 0.5 }, if: { arg: 'input' } },
+    placeholder: { control: 'text', if: { arg: 'input' } },
     dismissPlacement: { control: 'inline-radio', options: ['inside', 'outside'] },
   },
   parameters: { actions: { handles: ['ds-open', 'ds-dismiss', 'ds-greet-submit', 'ds-draft-change'] } },

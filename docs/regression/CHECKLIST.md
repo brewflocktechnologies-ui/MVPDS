@@ -33,20 +33,20 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
 | `@ds/lit` | 147 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
-| `@ds/embed` | 96 | protocol, config, origin, session, server helpers; then **size-limit** |
+| `@ds/embed` | 123 | protocol, config, origin, session, server helpers; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
 | `@ds/conformance` | 67 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules, the component contract (incl. the Lit-only chat launcher API), `var()` fallbacks equal to derive rules |
 | `dashboard` | 238 | Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
-| **Total** | **1093** | |
+| **Total** | **1120** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
 | Bundle | Budget | Baseline |
 |---|---|---|
-| `loader.js` | ≤ 15 kB | 1.66 kB |
-| Launcher chunk (incl. Lit) | ≤ 35 kB | 25.59 kB |
-| Panel | informational | 58.13 kB |
+| `loader.js` | ≤ 15 kB | 2.26 kB |
+| Launcher chunk (incl. Lit) | ≤ 35 kB | 29.46 kB |
+| Panel | informational | 62.39 kB |
 
 ## Phase 2: Packaging (independent of each other; may run in parallel after Phase 1)
 
@@ -62,7 +62,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 |---|---|---|---|---|
 | 3.1 | Lab: theming + AT-13 parity matrix (Default, a published tenant and its variant × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs, Theme selector) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **70 passed** |
 | 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub, Google and Microsoft onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery), update and delete of a tenant and a design system, zip import of a design tool export | `pnpm dashboard:e2e` | 3100–3102 | **69 passed** |
-| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP, launcher hint; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **120 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
+| 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP, launcher hint, greeting; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **120 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:
 - A failure is first re-run **alone** (the single test, with `--retries=0`) to separate a load-related flake from a regression. Report both runs. A test that fails twice is a regression.

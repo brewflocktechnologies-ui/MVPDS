@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A host page whose chat launcher has a greeting with a first-message field, to check the greeting opens the chat, retires and hands its message to the panel." />
+    <title>Embed fixture: greeting</title>
+    <script src="./host-auth.js"></script>
+    <script
+      src="http://localhost:5175/embed/v1/loader.js"
+      data-system="acme"
+      data-mode="system"
+      data-dir="ltr"
+      data-greet="We are online and happy to help."
+      data-greet-heading="Need help with your order?"
+      data-greet-delay="0"
+      data-greet-input
+      async
+    ></script>
+  </head>
+  <body>
+    <main>
+      <h1>Greeting host</h1>
+      <p>A greeting opens above the chat launcher until the chat is opened or the greeting is dismissed.</p>
+    </main>
+  </body>
+</html>

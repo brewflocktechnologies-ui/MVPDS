@@ -15,7 +15,9 @@
  * expand, message list, composer with emoji and image attachments cropped in
  * `ds-image-cropper`) → closed (`ds-chat-status`, after `ds-confirm-dialog`
  * confirms "End chat") → welcome again. The host's backend already identified
- * the visitor (the session's `name`), so there is no pre-chat form.
+ * the visitor (the session's `name`), so there is no pre-chat form. A first
+ * message typed in the host page's greeting (`greet-message`) skips the welcome
+ * card and is sent once the session is authenticated.
  *
  * The conversation is local until the chat backend lands; the composer is
  * enabled only while the session is authenticated (`./session`). Signed out,
@@ -103,6 +105,8 @@ function start(params: PanelParams): void {
     cropSrc: '',
   };
   let nextId = 0;
+  /** The first message the visitor typed in the greeting on the host page, until `deliverGreet` hands it on. */
+  let pendingGreet = '';
 
   const session = new PanelSession({
     endpoint: sessionUrl(cdnBase(location.href)),
@@ -111,6 +115,7 @@ function start(params: PanelParams): void {
     requestToken: (refresh) => post(params, { type: refresh ? 'auth-refresh' : 'token-request' }),
     onChange: (auth) => {
       update();
+      if (pendingGreet) deliverGreet();
       if (auth.status === 'authenticated' && composerFocusPending && document.hasFocus()) void moveFocusIn();
     },
   });
@@ -156,6 +161,19 @@ function start(params: PanelParams): void {
     push({ sender: 'own', author: visitorName() ?? 'You', text, image });
     state.replies = [];
     update();
+  };
+
+  // Sent once the session is authenticated; signed out, it waits in the composer.
+  const deliverGreet = () => {
+    if (signedIn()) {
+      const text = pendingGreet;
+      pendingGreet = '';
+      send(text);
+    } else if (session.state.status === 'unauthenticated') {
+      const composer = document.querySelector<DsChatComposer>('ds-chat-composer');
+      if (composer) composer.value = pendingGreet;
+      pendingGreet = '';
+    }
   };
 
   const setView = (view: View) => {
@@ -404,6 +422,12 @@ function start(params: PanelParams): void {
         break;
       case 'auth-unavailable':
         session.unavailable();
+        break;
+      case 'greet-message':
+        // Straight into the conversation, past the welcome card, as if the visitor had typed it here.
+        if (state.view !== 'chat') startChat();
+        pendingGreet = message.text.trim();
+        deliverGreet();
         break;
     }
   });

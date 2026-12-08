@@ -26,7 +26,8 @@ export type LoaderMessage =
   | { type: 'open' } // the panel was opened: move focus in
   | { type: 'mode'; mode: ColorMode } // resolved colour mode changed
   | { type: 'auth'; token: string } // session token: a short-lived, origin-bound JWT from the host's getToken()
-  | { type: 'auth-unavailable' }; // the host has no token for this visitor (signed out, or getToken failed)
+  | { type: 'auth-unavailable' } // the host has no token for this visitor (signed out, or getToken failed)
+  | { type: 'greet-message'; text: string }; // the visitor's first message, typed in the greeting on the host page
 
 /** Panel → loader. */
 export type PanelMessage =
@@ -45,6 +46,10 @@ type Schema<M extends { type: string }> = { [T in M['type']]: Record<Exclude<key
 /** Bearer token (a JWT, opaque to the loader): printable ASCII, no whitespace, bounded. */
 export const isAuthToken = (value: unknown): value is string => typeof value === 'string' && /^[\x21-\x7e]{1,8192}$/.test(value);
 const isMode: FieldCheck = (v) => v === 'light' || v === 'dark';
+/** Longest first message typed in the greeting, in characters. */
+export const GREET_MESSAGE_MAX_LENGTH = 2000;
+/** A non-blank string of at most `GREET_MESSAGE_MAX_LENGTH` characters. */
+const isGreetText: FieldCheck = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= GREET_MESSAGE_MAX_LENGTH;
 const isPanelSize: FieldCheck = (v) => panelSizes.includes(v as PanelSize);
 
 const loaderSchema: Schema<LoaderMessage> = {
@@ -52,6 +57,7 @@ const loaderSchema: Schema<LoaderMessage> = {
   mode: { mode: isMode },
   auth: { token: isAuthToken },
   'auth-unavailable': {},
+  'greet-message': { text: isGreetText },
 };
 
 const panelSchema: Schema<PanelMessage> = {

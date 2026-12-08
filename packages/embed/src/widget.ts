@@ -16,13 +16,18 @@
  * - No inline styles: the panel's size is a `data-size` class styled here.
  * - The launcher's hint (`data-hint`, `data-hint-*`) shows until the visitor
  *   first opens the chat; it stays hidden after the panel closes again.
+ * - The greeting (`data-greet`, `data-greet-*`) opens above the launcher
+ *   `delay` seconds after load. It retires for the page view when the visitor
+ *   opens the chat (from the launcher or the greeting), dismisses it (focus
+ *   returns to the launcher) or sends a message. A first message typed in it
+ *   opens the chat and goes to the panel (`greet-message`) once it is ready.
  */
 import { css, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { property, query, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
 import { getSystemMode, resolveMode, watchSystemMode } from '@ds/engine';
 import { applyEmbedTokens, EMBED_ROOT_CLASS } from '@ds/engine/embed';
-import { DsChatLauncher, ScopedElementsMixin, type OpenChangeDetail } from '@ds/lit';
+import { DsChatLauncher, DsGreetWindow, isIconName, ScopedElementsMixin, type IconName, type OpenChangeDetail } from '@ds/lit';
 import type { CanonicalTokenMap, ColorMode } from '@ds/tokens';
 import { panelUrl, type EmbedConfig } from './config';
 import { envelope, isAuthToken, listen, parsePanelMessage, type LoaderMessage, type PanelMessage, type PanelSize } from './protocol';
@@ -49,7 +54,7 @@ export interface WidgetOptions extends EmbedConfig {
 }
 
 export class DsChatWidget extends ScopedElementsMixin(LitElement) {
-  static override readonly scopedElements = { 'ds-chat-launcher': DsChatLauncher };
+  static override readonly scopedElements = { 'ds-chat-launcher': DsChatLauncher, 'ds-greet-window': DsGreetWindow };
   static override readonly styles = css`
     :host {
       display: contents;
@@ -87,6 +92,10 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     .dock > .panel[data-size='large'] {
       inline-size: calc(var(--ds-spacing-xxxl) * 20);
     }
+    /* A closed greeting is invisible: its box must not catch clicks meant for the page. */
+    .dock > .greet:not([open]) {
+      pointer-events: none;
+    }
     [hidden] {
       display: none !important;
     }
@@ -102,12 +111,21 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   @state() private accessor panelSize: PanelSize = 'regular';
   /** The visitor has opened the chat (or sent a message): the hint is retired. */
   @state() private accessor hintRetired = false;
+  /** The greeting's delay has passed. */
+  @state() private accessor greetingDue = false;
+  /** The visitor has opened the chat, dismissed the greeting or sent a message: the greeting is gone for this page view. */
+  @state() private accessor greetingRetired = false;
 
   @query('iframe') private accessor frame!: HTMLIFrameElement | null;
   @query('.dock > .launcher') private accessor launcher!: DsChatLauncher | null;
 
   #panelOrigin = '';
   #readyTimer: ReturnType<typeof setTimeout> | undefined;
+  #greetingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A first message typed in the greeting, posted to the panel once it is ready. */
+  #pendingGreet = '';
+  /** `data-greet-icon` if it is a registry icon, else the greeting's default. */
+  #greetingIcon: IconName = 'sparkles';
   readonly #cleanup: (() => void)[] = [];
   /** Numbers the panel's token requests, so only the latest answer reaches it. */
   #tokenRequests = 0;
@@ -122,6 +140,14 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       listen({ origin: this.#panelOrigin, source: () => this.frame?.contentWindow }, parsePanelMessage, (message) => this.#onPanelMessage(message)),
     );
     this.addEventListener('keydown', this.#onKeydown);
+    const { greeting } = this.options;
+    if (greeting) {
+      if (isIconName(greeting.icon)) this.#greetingIcon = greeting.icon;
+      else console.error(`[ds-chat] data-greet-icon "${greeting.icon}" is not a registry icon; showing "sparkles".`);
+    }
+    if (greeting && !this.greetingRetired && !this.greetingDue) {
+      this.#greetingTimer = setTimeout(() => (this.greetingDue = true), greeting.delay * 1000);
+    }
   }
 
   override disconnectedCallback(): void {
@@ -129,6 +155,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     for (const stop of this.#cleanup.splice(0)) stop();
     this.removeEventListener('keydown', this.#onKeydown);
     clearTimeout(this.#readyTimer);
+    clearTimeout(this.#greetingTimer);
   }
 
   protected override willUpdate(changed: PropertyValues): void {
@@ -153,7 +180,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
               ?hidden=${!(this.open && this.panelReady)}
             ></iframe>`
           : nothing}
-        ${this.#renderLauncher()}
+        ${this.#renderGreeting()} ${this.#renderLauncher()}
       </div>
     </div>`;
   }
@@ -176,6 +203,51 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       .hintElevation=${hint?.elevation ?? 'medium'}
       @ds-open-change=${this.#onOpenChange}
     ></${launcher}>`;
+  }
+
+  #renderGreeting(): TemplateResult | typeof nothing {
+    const greeting = this.options.greeting;
+    if (!greeting || this.greetingRetired) return nothing;
+    const greet = this.scopedTag('ds-greet-window');
+    return html`<${greet}
+      class="greet"
+      .open=${this.greetingDue && !this.open}
+      .heading=${greeting.heading}
+      .text=${greeting.text}
+      .icon=${this.#greetingIcon}
+      .mediaSize=${greeting.mediaSize}
+      .mediaAlign=${greeting.mediaAlign}
+      .mediaMotion=${greeting.mediaMotion}
+      .textAlign=${greeting.textAlign}
+      .dismissPlacement=${greeting.dismissPlacement}
+      .input=${greeting.input}
+      .inputLayout=${greeting.inputLayout}
+      .inputPlacement=${greeting.inputPlacement}
+      .inputDelay=${greeting.inputDelay}
+      .placeholder=${greeting.placeholder}
+      @ds-open=${this.#onGreetingOpen}
+      @ds-dismiss=${this.#onGreetingDismiss}
+      @ds-greet-submit=${this.#onGreetingSubmit}
+      >${greeting.image ? html`<img slot="media" src=${greeting.image} alt="" />` : nothing}</${greet}
+    >`;
+  }
+
+  #onGreetingOpen(event: Event): void {
+    event.stopPropagation();
+    void this.#open();
+  }
+
+  #onGreetingDismiss(event: Event): void {
+    event.stopPropagation();
+    this.greetingRetired = true;
+    // The close button goes with the greeting: focus moves to the launcher instead of the page.
+    this.launcher?.focus();
+  }
+
+  #onGreetingSubmit(event: CustomEvent<{ text: string }>): void {
+    event.stopPropagation();
+    this.#pendingGreet = event.detail.text;
+    void this.#open();
   }
 
   /** Later mode changes go over the protocol: changing `src` would reload the conversation. */
@@ -204,12 +276,26 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   async #open(): Promise<void> {
     this.open = true;
     this.hintRetired = true; // the hint led the visitor here; it does not come back when the panel closes
+    this.#retireGreeting();
     if (this.panelReady) {
       await this.#focusPanel();
+      this.#sendPendingGreet();
       return;
     }
     this.panelSrc ??= this.#createPanelSrc();
     this.#readyTimer ??= setTimeout(() => this.#panelFailed(), PANEL_READY_TIMEOUT_MS);
+  }
+
+  #retireGreeting(): void {
+    this.greetingRetired = true;
+    clearTimeout(this.#greetingTimer);
+  }
+
+  /** Hands the first message typed in the greeting to the panel (which is ready). */
+  #sendPendingGreet(): void {
+    if (!this.#pendingGreet) return;
+    this.#post({ type: 'greet-message', text: this.#pendingGreet });
+    this.#pendingGreet = '';
   }
 
   #close(): void {
@@ -241,6 +327,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
         this.panelReady = true;
         this.#post({ type: 'mode', mode: this.mode }); // in case it changed while the panel loaded
         if (this.open) await this.#focusPanel();
+        this.#sendPendingGreet();
         break;
       case 'resize':
         this.panelSize = message.size;
@@ -250,6 +337,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
         break;
       case 'visitor-message':
         this.hintRetired = true;
+        this.#retireGreeting();
         break;
       case 'token-request':
       case 'auth-refresh':
