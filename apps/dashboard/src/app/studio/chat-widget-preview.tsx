@@ -13,7 +13,7 @@
  * Editing a field shows the part it changes (`focus`): the greeting, the welcome card, the
  * conversation or the closed trigger. `replay` starts the visit again.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { cn } from '@ds/react';
 import { DesignSystemProvider } from '@ds/engine/react';
 import { CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, type EmbedWidget } from '@ds/embed/config';
@@ -548,7 +548,7 @@ const cornerClass: Record<NonNullable<EmbedWidget['layout']>['corner'], string> 
 };
 
 /** The widget docked in the page's corner: the window or the greeting next to the trigger. */
-function Dock({ widget, visit, greeting, sample }: Readonly<{ widget: EmbedWidget; visit: Visit; greeting?: Greeting; sample: boolean }>) {
+function Dock({ widget, visit, greeting, sample, zoom }: Readonly<{ widget: EmbedWidget; visit: Visit; greeting?: Greeting; sample: boolean; /** Over the page's zoom. */ zoom: number }>) {
   const { layout = LAYOUT_DEFAULTS, chat } = widget;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // As the embed: Escape closes a popup first, then the chat (dialogs and menus handle their own).
@@ -559,6 +559,7 @@ function Dock({ widget, visit, greeting, sample }: Readonly<{ widget: EmbedWidge
   return (
     <div
       className={cn('pointer-events-none absolute inset-xxl flex justify-end gap-m *:pointer-events-auto', cornerClass[layout.corner])}
+      style={zoom === 1 ? undefined : { zoom }}
       data-testid="chat-preview-dock"
       data-corner={layout.corner}
       onKeyDown={onKeyDown}
@@ -643,9 +644,9 @@ function Chatbar({ widget, visit, card }: Readonly<{ widget: EmbedWidget; visit:
 }
 
 /** A stand-in for the tenant's own site, drawn with its design system's neutral tokens. */
-function HostPage({ device }: Readonly<{ device: PreviewDevice }>) {
+function HostPage({ device, zoom }: Readonly<{ device: PreviewDevice; /** Over the frame's zoom, as the widget's. */ zoom: number }>) {
   return (
-    <div className="flex flex-col gap-xl p-l text-foreground-1" aria-hidden="true">
+    <div className="flex flex-col gap-xl p-l text-foreground-1" style={zoom === 1 ? undefined : { zoom }} aria-hidden="true">
       <div className="flex items-center justify-between gap-m">
         <span className="font-semibold">Your company</span>
         {device === 'desktop' ? (
@@ -687,12 +688,73 @@ interface ChatWidgetPreviewProps {
   replay: number;
   mode: ColorMode;
   device: PreviewDevice;
-  /** Zoom, 0.5 to 1.5. */
-  zoom: number;
+  /** Zoom, 0.5 to 1.5, or `fit`: as large as fits the window's height, up to 100 %. */
+  zoom: number | 'fit';
+  /** The zoom in use (what `fit` came to). */
+  onScale?: (scale: number) => void;
 }
 
-export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, replay, mode, device, zoom }: Readonly<ChatWidgetPreviewProps>) {
+/** The smallest scale the widget is drawn at in the preview, however small its page. */
+const WIDGET_MIN = 0.75;
+
+/**
+ * The smallest zoom `fit` goes down to. Low: the widget and the sample page are drawn at
+ * WIDGET_MIN however small the frame, so even a short window shows the whole preview legibly.
+ */
+const MIN_FIT = 0.25;
+
+/**
+ * The zoom at which the whole frame fits in the window below its top, so it is in view all the
+ * time (the page is pinned to the window and only the form scrolls), less the room under it. Only the preview is scaled (CSS `zoom` on its
+ * frame): the widget on a site never is. Undefined until measured (on the server too), measured
+ * before the first paint in the browser.
+ */
+function useFitScale(frameRef: RefObject<HTMLDivElement | null>, on: boolean): number | undefined {
+  const [scale, setScale] = useState<number>();
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!on || !frame) return;
+    // The page pinned to the window (a wide one: only the form scrolls) holds the frame where it is.
+    let pinned: HTMLElement | null = frame.parentElement;
+    while (pinned && getComputedStyle(pinned).position !== 'fixed') pinned = pinned.parentElement;
+    const shell = frame.parentElement!;
+    const measure = () => {
+      const rect = frame.getBoundingClientRect();
+      const natural = rect.height / (Number(getComputedStyle(frame).zoom) || 1);
+      // Pinned, the frame never moves: below its top. Otherwise (a narrow window: the preview below
+      // the form, the page scrolling) the whole window's height.
+      const top = pinned ? rect.top : 0;
+      const shellStyle = getComputedStyle(shell);
+      // Under the frame: the shell's padding and border, and as much again as a margin.
+      const below = 2 * (Number.parseFloat(shellStyle.paddingBlockEnd) + Number.parseFloat(shellStyle.borderBlockEndWidth));
+      const fit = Math.min(1, Math.max(MIN_FIT, (innerHeight - top - below) / natural));
+      setScale((s) => (s !== undefined && Math.abs(s - fit) < 0.005 ? s : Math.round(fit * 100) / 100));
+    };
+    measure();
+    // The notes above the frame come and go; the window resizes.
+    const observer = new ResizeObserver(measure);
+    observer.observe(pinned ?? shell);
+    addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      removeEventListener('resize', measure);
+    };
+  }, [frameRef, on]);
+  return scale;
+}
+
+export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, replay, mode, device, zoom, onScale }: Readonly<ChatWidgetPreviewProps>) {
   const systems = useMemo(() => [system], [system]);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const fitted = useFitScale(frameRef, zoom === 'fit');
+  // Hidden until fit is measured, so a reload never flashes the preview at full size first.
+  const scale = zoom === 'fit' ? fitted : zoom;
+  useEffect(() => {
+    if (scale !== undefined) onScale?.(scale);
+  }, [scale, onScale]);
+  // The widget is drawn at WIDGET_MIN at least, larger than a page scaled further down, so its copy
+  // stays legible; its window shrinks to the page's height as on a short screen.
+  const widgetZoom = scale !== undefined && scale < WIDGET_MIN ? Math.round((WIDGET_MIN / scale) * 100) / 100 : 1;
   const card = (widget.layout ?? LAYOUT_DEFAULTS).trigger === 'chatcard';
   const showSample = !widget.greeting && focus?.area === 'greeting';
   // The embed never shows the greeting with the chat card: the card takes its place.
@@ -711,8 +773,9 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
       ) : null}
       <div className="overflow-auto rounded-surface border-thin border-stroke-2 bg-background-3 p-m">
         <div
-          className={cn('mx-auto flex flex-col overflow-hidden rounded-surface border-thin border-stroke-2 shadow-8', device === 'mobile' ? 'max-w-sm' : 'w-full')}
-          style={{ zoom }}
+          className={cn('mx-auto flex flex-col overflow-hidden rounded-surface border-thin border-stroke-2 shadow-8', device === 'mobile' ? 'max-w-sm' : 'w-full', scale === undefined && 'invisible')}
+          ref={frameRef}
+          style={scale === undefined ? undefined : { zoom: scale }}
           data-testid="chat-preview-frame"
           data-device={device}
         >
@@ -727,8 +790,8 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
           <DesignSystemProvider scope="local" systems={systems} system={system.manifest.id} mode={mode}>
             {/* Tall enough for the window at its full size above the trigger, as on a laptop screen. */}
             <div className="relative h-200 bg-surface-canvas">
-              <HostPage device={device} />
-              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} />
+              <HostPage device={device} zoom={widgetZoom} />
+              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} zoom={widgetZoom} />
             </div>
           </DesignSystemProvider>
         </div>

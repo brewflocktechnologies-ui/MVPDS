@@ -119,7 +119,7 @@ test('a Studio admin allows the site and issues a secret; the site embeds the ch
 });
 
 test('the Studio’s Chat widget snippet drives the real widget: the hint, the greeting and the chat window', async ({ page: studio, browser }) => {
-  await studio.goto(`${host(TENANT)}/studio?tab=chat`);
+  await studio.goto(`${host(TENANT)}/studio/customisation`);
   const fill = async (key: string, value: string) => {
     const field = await widgetField(studio, key);
     if ((await field.evaluate((el) => el.tagName)) === 'SELECT') await field.selectOption(value);
@@ -239,7 +239,7 @@ test('the Studio’s Chat widget snippet drives the real widget: the hint, the g
 });
 
 test('the Studio’s chat card drives the real widget: the card in the start corner, no greeting, the chat opened from its call to action, then the bar', async ({ page: studio, browser }) => {
-  await studio.goto(`${host(TENANT)}/studio?tab=chat`);
+  await studio.goto(`${host(TENANT)}/studio/customisation`);
   await submit(studio, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
   const settings: Record<string, string> = {
     trigger: 'chatcard',

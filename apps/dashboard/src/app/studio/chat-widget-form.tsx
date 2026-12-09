@@ -1,14 +1,14 @@
 'use client';
 
 /**
- * The Chat widget tab, laid out as the old chat widget customisation form: its tabs (Appearance,
+ * The Customisation page's form (/studio/customisation), laid out as the old chat widget customisation form: its tabs (Appearance,
  * Layout, Messages, Features, Forms, Code Snippet, Quick Share, Notifications), the Appearance
  * accordions and their section cards, every old control in its old place (`chat-widget-catalog.ts`).
  *
  * - Settings the embed reads from its loader's `data-*` attributes are editable; the preview reads
  *   them with the loader's own `readWidget`, and saving validates them again on the server.
- * - Looks are the design system's tokens: shown with the tenant's published values, edited on the
- *   Design system tab.
+ * - Looks are the design system's tokens: shown with the tenant's published values, edited in the
+ *   Studio.
  * - The rest is shown disabled, with the reason (the chat backend, image uploads, a component
  *   option the embed does not expose, or not carried over).
  *
@@ -40,6 +40,7 @@ import { colorModes, type ColorMode, type DesignSystem } from '@ds/tokens';
 import { resetWidgetAction, saveWidgetAction } from './actions';
 import { chatWidgetCatalog, type CatalogRow, type CatalogSection, type CatalogStatus, type OldControl } from './chat-widget-catalog';
 import { ChatWidgetPreview, previewAreaOf, previewDevices, type PreviewArea, type PreviewDevice } from './chat-widget-preview';
+import { CodeBlock } from './code-block';
 import { CheckboxField, controlClass, Field, FormStatus } from './ui';
 import { useFormAction } from './use-form-action';
 
@@ -153,7 +154,7 @@ const statusText: Record<Exclude<CatalogStatus, 'note'>, { badge: string; note: 
 
 /**
  * The catalogue as the Studio shows it for now: without the looks the design system's tokens
- * control (edited on the Design system tab). A row with settings keeps them; a section left
+ * control (edited in the Studio). A row with settings keeps them; a section left
  * without rows is not shown. The catalogue itself still places every old config path.
  */
 const studioCatalog = chatWidgetCatalog.map((tab) => ({
@@ -218,7 +219,10 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
     if (matchMedia('(prefers-color-scheme: dark)').matches) setMode('dark');
   }, []);
   const [device, setDevice] = useState<PreviewDevice>('desktop');
-  const [zoom, setZoom] = useState(1);
+  // Fit by default: the whole preview in view, scaled down as one (the widget on a site never is).
+  const [zoom, setZoom] = useState<number | 'fit'>('fit');
+  // What fit came to; unknown until the preview is measured.
+  const [scale, setScale] = useState<number>();
   const hydrated = useHydrated();
   const save = useFormAction(saveWidgetAction);
   const reset = useFormAction(resetWidgetAction);
@@ -239,7 +243,11 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
     setFocus((f) => ({ area: previewAreaOf(key), n: (f?.n ?? 0) + 1 }));
   };
   const sampleGreeting = useMemo(() => sampleGreetingOf(values), [values]);
-  const zoomBy = (step: number) => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(z as (typeof ZOOMS)[number]) + step))]!);
+  // From fit (any scale), the next step out or in.
+  const at = scale ?? 1;
+  const zoomOut = () => setZoom([...ZOOMS].reverse().find((z) => z < at - 0.001) ?? ZOOMS[0]);
+  const zoomIn = () => setZoom(ZOOMS.find((z) => z > at + 0.001) ?? ZOOMS.at(-1)!);
+  const percent = scale === undefined ? '' : `${Math.round(scale * 100)}%`;
 
   const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     const ids = studioCatalog.map((t) => t.id);
@@ -256,8 +264,9 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
   const rowContext: RowContext = { values, errors: save.errors, onChange: set, snippet };
 
   return (
-    <div className="grid gap-xl lg:grid-cols-5">
-      <div className="flex min-w-0 flex-col gap-l lg:col-span-2">
+    // Wide: one row as tall as the page's pinned area; only the form column scrolls.
+    <div className="grid gap-xl lg:min-h-0 lg:flex-1 lg:grid-cols-5 lg:grid-rows-1">
+      <div className="flex min-w-0 flex-col gap-l lg:col-span-2 lg:overflow-y-auto lg:pe-s lg:pb-xxl" data-testid="chat-widget-scroll">
         <form ref={save.formRef} action={save.action} onSubmit={save.onSubmit} className="flex flex-col gap-l" aria-label="Chat widget">
           {hydrated ? (
             <div role="tablist" aria-label="Customisation" className="flex flex-wrap gap-xs border-b-thin border-stroke-2 pb-s">
@@ -335,7 +344,8 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
         </form>
       </div>
 
-      <div className="flex min-w-0 flex-col gap-m self-start lg:sticky lg:top-20 lg:col-span-3">
+      {/* Scrolls only if the window is too short for even the smallest fit, so nothing is out of reach. */}
+      <div className="flex min-w-0 flex-col gap-m lg:col-span-3 lg:min-h-0 lg:overflow-y-auto" data-testid="chat-preview-column">
         <div className="flex flex-wrap items-center gap-m">
           <p className="me-auto text-400 font-semibold">Live preview</p>
           <Button
@@ -352,13 +362,22 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
           <ToggleGroup label="Colour mode" options={colorModes} labels={modeLabels} value={mode} onChange={setMode} testid="chat-preview-mode" />
           <ToggleGroup label="Device" options={previewDevices} labels={deviceLabels} value={device} onChange={setDevice} testid="chat-preview-device" />
           <div className="flex items-center gap-xs" role="group" aria-label="Zoom">
-            <Button size="small" onClick={() => zoomBy(-1)} disabled={zoom === ZOOMS[0]} aria-label="Zoom out" data-testid="chat-preview-zoom-out">
+            <Button size="small" onClick={zoomOut} disabled={scale === undefined || scale <= ZOOMS[0]} aria-label="Zoom out" data-testid="chat-preview-zoom-out">
               −
             </Button>
-            <Button size="small" variant="subtle" onClick={() => setZoom(1)} aria-label={`${Math.round(zoom * 100)}%, reset zoom`} data-testid="chat-preview-zoom">
-              {Math.round(zoom * 100)}%
+            <Button
+              size="small"
+              variant="subtle"
+              onClick={() => setZoom('fit')}
+              // The name starts with the visible text (WCAG 2.5.3).
+              aria-label={zoom === 'fit' ? `Fit ${percent}`.trimEnd() + ': the preview fits the window' : `${percent}: fit to the window`}
+              aria-pressed={zoom === 'fit'}
+              data-fit={zoom === 'fit' ? '' : undefined}
+              data-testid="chat-preview-zoom"
+            >
+              {zoom === 'fit' ? `Fit ${percent}`.trimEnd() : percent}
             </Button>
-            <Button size="small" onClick={() => zoomBy(1)} disabled={zoom === ZOOMS.at(-1)} aria-label="Zoom in" data-testid="chat-preview-zoom-in">
+            <Button size="small" onClick={zoomIn} disabled={scale === undefined || scale >= ZOOMS.at(-1)!} aria-label="Zoom in" data-testid="chat-preview-zoom-in">
               +
             </Button>
           </div>
@@ -380,6 +399,7 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
           mode={mode}
           device={device}
           zoom={zoom}
+          onScale={setScale}
         />
       </div>
     </div>
@@ -435,11 +455,9 @@ function Row({ row, context }: Readonly<{ row: CatalogRow; context: RowContext }
       <div className="flex flex-col gap-s">
         <p className="text-300 text-foreground-2">
           Paste this before the closing body tag of every page that shows the chat. It carries the saved settings (save to update it); allow each site&apos;s origin and issue a secret on the
-          Design system tab&apos;s Embed card.
+          Studio&apos;s Embed card.
         </p>
-        <pre className="overflow-x-auto rounded-surface border-thin border-stroke-2 bg-background-2 p-m font-monospace text-200 whitespace-pre-wrap" data-testid="chat-widget-snippet">
-          <code>{context.snippet}</code>
-        </pre>
+        <CodeBlock code={context.snippet} label="the snippet" testid="chat-widget-snippet" />
       </div>
     );
   }

@@ -1,5 +1,5 @@
 /**
- * The tenant's chat widget settings (the Studio's Chat widget tab): the trigger and corner, the
+ * The tenant's chat widget settings (the Customisation page, /studio/customisation): the trigger and corner, the
  * launcher, its hint, the chat bar, the greeting and the chat window, as `@ds/embed` reads them from the loader's `data-*`
  * attributes. They reach the widget only through the snippet, so the Studio validates them
  * with the loader's own readers and writes them back as `data-*` attributes.
@@ -35,7 +35,7 @@ const groups: readonly (readonly [string, Readonly<Record<string, unknown>>])[] 
 ];
 
 /**
- * The form fields of the Chat widget tab: the loader's dataset names (`hintTone` is
+ * The form fields of the Customisation page: the loader's dataset names (`hintTone` is
  * `data-hint-tone`). The greeting image is not here: images are not customisable yet.
  */
 export const WIDGET_FIELDS: readonly string[] = [

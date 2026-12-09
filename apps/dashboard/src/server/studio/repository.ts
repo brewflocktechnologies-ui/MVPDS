@@ -70,7 +70,7 @@ export interface EmbedSettings {
   allowedOrigins: string[];
   /** Active keys: several at once, so a secret can be rotated without downtime. */
   keys: EmbedKeyRecord[];
-  /** The chat widget's customisation (Chat widget tab), written into the snippet; absent: the defaults. */
+  /** The chat widget's customisation (the Customisation page), written into the snippet; absent: the defaults. */
   widget?: EmbedWidget;
 }
 

@@ -47,6 +47,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               <NavLink href="/">Overview</NavLink>
               <NavLink href="/settings">Settings</NavLink>
               {studioTenant ? <NavLink href="/studio">Studio</NavLink> : null}
+              {studioTenant ? <NavLink href="/studio/customisation">Customisation</NavLink> : null}
             </nav>
           </header>
           <main className="mx-auto flex max-w-300 flex-col gap-xxl px-xxl py-xxxl">{children}</main>

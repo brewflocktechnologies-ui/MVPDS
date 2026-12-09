@@ -20,41 +20,60 @@ const snippet = (page: Page) => page.getByTestId('chat-widget-snippet');
 const save = (page: Page) => submit(page, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
 
 async function openChatTab(page: Page, id: string) {
-  await page.goto(`${host(id)}/studio?tab=chat`);
+  await page.goto(`${host(id)}/studio/customisation`);
   await page.waitForFunction(() => customElements.get('ds-chat-panel') !== undefined);
 }
 
-test('the Studio has two tabs: the design system and the chat widget', async ({ page }) => {
+test('the chat widget has its own page, Customisation, beside the Studio in the main navigation', async ({ page }) => {
   await onboard(page, 'tyrell', 'Tyrell');
   await page.goto(`${host('tyrell')}/studio`);
-  const tabs = page.getByRole('navigation', { name: 'Studio sections' });
-  await expect(tabs.getByRole('link', { name: 'Design system' })).toHaveAttribute('aria-current', 'page');
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await expect(nav.getByRole('link', { name: 'Studio' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Design System Studio', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Start a draft' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Chat widget', level: 2 })).toHaveCount(0);
-  await expect(page.getByTestId('embed-customise-link')).toHaveAttribute('href', '/studio?tab=chat');
+  await expect(page.getByRole('form', { name: 'Chat widget' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Studio sections' })).toHaveCount(0);
+  await expect(page.getByTestId('embed-customise-link')).toHaveAttribute('href', '/studio/customisation');
 
-  await tabs.getByRole('link', { name: 'Chat widget' }).click();
-  await expect(page).toHaveURL(/\/studio\?tab=chat$/);
-  await expect(tabs.getByRole('link', { name: 'Chat widget' })).toHaveAttribute('aria-current', 'page');
-  await expect(tabs.getByRole('link', { name: 'Design system' })).not.toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('heading', { name: 'Chat widget', level: 2 })).toBeVisible();
+  await nav.getByRole('link', { name: 'Customisation' }).click();
+  await expect(page).toHaveURL(/\/studio\/customisation$/);
+  await expect(nav.getByRole('link', { name: 'Customisation' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.getByRole('link', { name: 'Studio' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Chat widget Customisation', level: 1 })).toBeVisible();
+  await expect(page).toHaveTitle(/^Chat widget Customisation/);
   await expect(page.getByRole('heading', { name: 'Start a draft' })).toHaveCount(0);
   await expect(page.getByRole('form', { name: 'Chat widget' })).toBeVisible();
   await expect(snippet(page)).toHaveText(BARE);
 
-  // An unknown tab is the design system tab.
+  // The old tab's address still leads there; an unknown tab is the Studio.
+  await page.goto(`${host('tyrell')}/studio?tab=chat`);
+  await expect(page).toHaveURL(/\/studio\/customisation$/);
   await page.goto(`${host('tyrell')}/studio?tab=nope`);
-  await expect(page.getByTestId('studio-tab-design')).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Design System Studio', level: 1 })).toBeVisible();
+});
 
-  // On a variant, the design tab keeps ?system=; the chat tab is the tenant's (one widget for all its systems).
-  await page.goto(`${host('tyrell')}/studio`);
-  const create = page.getByTestId('new-system-form');
-  await create.getByTestId('new-system-name').fill('night');
-  await create.getByTestId('new-system-label').fill('Night');
-  await create.getByTestId('new-system-submit').click();
-  await expect(page).toHaveURL(/\?system=tyrell--night$/);
-  await expect(page.getByTestId('studio-tab-design')).toHaveAttribute('href', '/studio?system=tyrell--night');
-  await expect(page.getByTestId('studio-tab-chat')).toHaveAttribute('href', '/studio?tab=chat');
+test('the preview is served hidden and shown only once fitted, so a reload never flashes it at full size', async ({ page }) => {
+  await onboard(page, 'fitted-preview', 'Fitted Preview');
+  // Sent to the loopback address with the Host header: Node does not resolve *.localhost on every machine.
+  const port = new URL(host('fitted-preview')).port;
+  const html = await (await page.request.get(`http://127.0.0.1:${port}/studio/customisation`, { headers: { host: `fitted-preview.localhost:${port}` } })).text();
+  expect(html).toMatch(/class="[^"]*\binvisible\b[^"]*" data-testid="chat-preview-frame"/);
+  await openChatTab(page, 'fitted-preview');
+  await expect(page.getByTestId('chat-preview-frame')).toBeVisible();
+  await expect(page.getByTestId('chat-preview-zoom')).toHaveText(/^Fit \d+%$/);
+
+  // Only the form scrolls: the page itself does not, and the heading and the preview stay where they are.
+  const heading = page.getByRole('heading', { name: 'Chat widget Customisation', level: 1 });
+  const frame = page.getByTestId('chat-preview-frame');
+  const tops = async () => [await heading.evaluate((el) => el.getBoundingClientRect().top), await frame.evaluate((el) => el.getBoundingClientRect().top)];
+  const before = await tops();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+  const form = page.getByTestId('chat-widget-scroll');
+  expect(await form.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+  await form.hover();
+  await page.mouse.wheel(0, 600);
+  await expect.poll(() => form.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await tops()).toEqual(before);
 });
 
 test('the preview follows every edit live on a sample page, in light and dark, desktop and mobile, before anything is saved', async ({ page }) => {
@@ -174,15 +193,43 @@ test('the preview follows every edit live on a sample page, in light and dark, d
   await preview.getByRole('textbox', { name: 'Message' }).press('Escape');
   await expect(window).toHaveCount(0);
 
-  // Zoom, as on the old preview's toolbar.
+  // Zoom: Fit by default, the whole preview in the window's height (scaled as one, below 100 %).
+  const zoomButton = page.getByTestId('chat-preview-zoom');
+  const frame = page.getByTestId('chat-preview-frame');
+  const frameZoom = () => frame.evaluate((el) => Number(getComputedStyle(el).zoom));
+  await expect(zoomButton).toHaveText(/^Fit \d+%$/);
+  await expect(zoomButton).toHaveAttribute('aria-pressed', 'true');
+  const fit = await frameZoom();
+  expect(fit).toBeGreaterThan(0.4);
+  expect(fit).toBeLessThan(1);
+  const bottom = await frame.evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await expect(zoomButton).toHaveText(`Fit ${Math.round(fit * 100)}%`);
+  // The widget is drawn at 75 % at least, larger than a page scaled below that.
+  const dockZoom = () => page.getByTestId('chat-preview-dock').evaluate((el) => Number(getComputedStyle(el).zoom));
+  if (fit < 0.75) expect(fit * (await dockZoom())).toBeCloseTo(0.75, 1);
+  else expect(await dockZoom()).toBe(1);
+  // The demo page is drawn as large as the widget.
+  expect(await page.getByTestId('chat-preview-frame').getByText('Your website').evaluate((el) => Number(getComputedStyle(el.parentElement!.parentElement!).zoom))).toBe(await dockZoom());
+  // A shorter window fits a smaller preview.
+  await page.setViewportSize({ width: 1280, height: 700 });
+  await expect.poll(frameZoom).toBeLessThan(fit);
+  expect((await frameZoom()) * (await dockZoom())).toBeCloseTo(0.75, 1);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(frameZoom).toBe(fit);
+  // The steps go on from the fitted size; the middle button fits again.
   await page.getByTestId('chat-preview-zoom-in').click();
-  await expect(page.getByTestId('chat-preview-zoom')).toHaveText('110%');
-  await expect.poll(() => page.getByTestId('chat-preview-frame').evaluate((el) => getComputedStyle(el).zoom)).toBe('1.1');
+  await expect(zoomButton).toHaveAttribute('aria-pressed', 'false');
+  const zoomIn = page.getByTestId('chat-preview-zoom-in');
+  for (let i = 0; i < 6 && (await zoomIn.isEnabled()); i++) await zoomIn.click();
+  await expect(zoomButton).toHaveText('150%');
+  await expect(page.getByTestId('chat-preview-zoom-in')).toBeDisabled();
+  await expect.poll(frameZoom).toBe(1.5);
   await page.getByTestId('chat-preview-zoom-out').click();
   await page.getByTestId('chat-preview-zoom-out').click();
-  await expect(page.getByTestId('chat-preview-zoom')).toHaveText('90%');
-  await page.getByTestId('chat-preview-zoom').click();
-  await expect(page.getByTestId('chat-preview-zoom')).toHaveText('100%');
+  await expect(zoomButton).toHaveText('110%');
+  await zoomButton.click();
+  await expect(zoomButton).toHaveText(`Fit ${Math.round(fit * 100)}%`);
 
   // Replay: a new visit, the hint back and the greeting after its delay.
   await (await field(page, 'greetDelay')).fill('0');
@@ -413,6 +460,21 @@ test('reset clears the widget only: the origins, the secrets and the design syst
   await expect(page.getByTestId('embed-snippet')).toHaveText(BARE);
 });
 
+test('a snippet is copied with the copy button in its corner, and the button says so', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await onboard(page, 'copier', 'Copier');
+  await openChatTab(page, 'copier');
+  await page.getByTestId('chat-widget-tab-snippet').click();
+  const copy = page.getByTestId('chat-widget-snippet-copy');
+  await expect(copy).toHaveAccessibleName('Copy: the snippet');
+  await copy.click();
+  await expect(copy).toHaveAccessibleName('Copied: the snippet');
+  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await snippet(page).textContent());
+  // Back to Copy after a moment.
+  await expect(copy).toHaveAccessibleName('Copy: the snippet', { timeout: 5000 });
+});
+
 test('text that looks like markup is escaped in the snippet, and nothing runs', async ({ page }) => {
   await onboard(page, 'initrode', 'Initrode');
   await openChatTab(page, 'initrode');
@@ -473,7 +535,9 @@ test('a tenant changes its own widget only: another tenant’s settings and snip
   await expect(snippet(page)).toHaveText(BARE);
 
   // A host that is no tenant's has no Studio and no actions.
-  const response = await page.request.get(`http://unknown.localhost:${new URL(host('massive')).port}/studio?tab=chat`);
+  // Sent to the loopback address with the Host header: Node does not resolve *.localhost on every machine.
+  const port = new URL(host('massive')).port;
+  const response = await page.request.get(`http://127.0.0.1:${port}/studio/customisation`, { headers: { host: `unknown.localhost:${port}` } });
   expect(response.status()).toBe(404);
 });
 
@@ -481,7 +545,7 @@ test('the Chat widget form works without JavaScript, by POST', async ({ browser,
   await onboard(page, 'nojs-chat', 'No JS Chat');
   const context = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'light' });
   const noJs = await context.newPage();
-  await noJs.goto(`${host('nojs-chat')}/studio?tab=chat`);
+  await noJs.goto(`${host('nojs-chat')}/studio/customisation`);
   const form = noJs.getByRole('form', { name: 'Chat widget' });
   // Without script there are no tabs: every tab's fields are in the page, and the accordions are native.
   await form.getByTestId('chat-widget-brand').fill('No JS');
@@ -491,8 +555,8 @@ test('the Chat widget form works without JavaScript, by POST', async ({ browser,
   await expect(form.getByTestId('chat-widget-panel-notifications')).toBeVisible();
   await form.getByRole('button', { name: 'Save chat widget' }).click();
   await expect(noJs.getByRole('form', { name: 'Chat widget' }).getByRole('status')).toHaveText(/saved/);
-  expect(new URL(noJs.url()).search).toBe('?tab=chat');
-  await noJs.goto(`${host('nojs-chat')}/studio?tab=chat`);
+  expect(new URL(noJs.url()).pathname).toBe('/studio/customisation');
+  await noJs.goto(`${host('nojs-chat')}/studio/customisation`);
   await expect(noJs.getByTestId('chat-widget-snippet')).toContainText('data-brand="No JS"');
   await expect(noJs.getByTestId('chat-widget-snippet')).toContainText('data-emoji="false"');
   // Flags left checked are not sent as off.

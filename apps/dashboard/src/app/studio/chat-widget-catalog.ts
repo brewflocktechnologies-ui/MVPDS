@@ -5,7 +5,7 @@
  *
  * - `keys`: settings the embed reads from the snippet's `data-*` (editable; `WIDGET_FIELDS` names);
  * - `tokens`: canonical tokens of the tenant's design system (shown with their published values,
- *   edited on the Design system tab);
+ *   edited in the Studio);
  * - `status`: why it cannot be edited here: `component` (the Lit component has the option, the
  *   embed does not expose it yet), `backend` (needs the chat backend), `image` (needs an upload
  *   store; the panel's CSP allows only its own images), `dropped` (not carried over, see `note`),

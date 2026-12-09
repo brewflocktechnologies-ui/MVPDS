@@ -316,7 +316,7 @@ export function parseKeyId(form: FormData): Parsed<string> {
 // ------------------------------------------------------------------ chat widget
 
 /**
- * The Chat widget tab's settings, checked by the loader's own readers (`readWidget`), so the
+ * The Customisation page's settings, checked by the loader's own readers (`readWidget`), so the
  * Studio accepts exactly what the widget accepts. Fields absent from the form take their
  * defaults; for a flag the form sends `false` before its checkbox, so the last value wins.
  */
