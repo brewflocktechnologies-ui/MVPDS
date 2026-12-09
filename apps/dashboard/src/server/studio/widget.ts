@@ -1,0 +1,95 @@
+/**
+ * The tenant's chat widget settings (the Studio's Chat widget tab): the trigger and corner, the
+ * launcher, its hint, the chat bar, the greeting and the chat window, as `@ds/embed` reads them from the loader's `data-*`
+ * attributes. They reach the widget only through the snippet, so the Studio validates them
+ * with the loader's own readers and writes them back as `data-*` attributes.
+ */
+import {
+  CHAT_DEFAULTS,
+  CHATBAR_DEFAULTS,
+  embedAttributes,
+  GREET_DEFAULTS,
+  HINT_DEFAULTS,
+  LAUNCHER_DEFAULTS,
+  LAYOUT_DEFAULTS,
+  readWidget,
+  type EmbedWidget,
+} from '@ds/embed/config';
+
+/** The settings a tenant that never saved any gets: no hint, no greeting, the default trigger, launcher, chat bar and chat window. */
+export const defaultWidget = (): EmbedWidget => ({
+  layout: { ...LAYOUT_DEFAULTS },
+  launcher: { ...LAUNCHER_DEFAULTS },
+  chatbar: { ...CHATBAR_DEFAULTS },
+  chat: { ...CHAT_DEFAULTS },
+});
+
+const prefixed = (prefix: string, key: string) => (prefix ? `${prefix}${key[0]!.toUpperCase()}${key.slice(1)}` : key);
+
+/** The groups whose every setting is a `<prefix><Key>` dataset name (the layout's have no prefix). */
+const groups: readonly (readonly [string, Readonly<Record<string, unknown>>])[] = [
+  ['', LAYOUT_DEFAULTS],
+  ['hint', HINT_DEFAULTS],
+  ['launcher', LAUNCHER_DEFAULTS],
+  ['chatbar', CHATBAR_DEFAULTS],
+];
+
+/**
+ * The form fields of the Chat widget tab: the loader's dataset names (`hintTone` is
+ * `data-hint-tone`). The greeting image is not here: images are not customisable yet.
+ */
+export const WIDGET_FIELDS: readonly string[] = [
+  'hint',
+  ...groups.flatMap(([prefix, defaults]) => Object.keys(defaults).map((k) => prefixed(prefix, k))),
+  'greetHeading',
+  'greet',
+  ...Object.keys(GREET_DEFAULTS).map((k) => prefixed('greet', k)),
+  ...Object.keys(CHAT_DEFAULTS),
+];
+
+/** The flags among them: a checkbox submits nothing when off, so the form sends `false` explicitly. */
+export const WIDGET_FLAGS: readonly string[] = [
+  ...groups.flatMap(([prefix, defaults]) => Object.entries(defaults).filter(([, v]) => typeof v === 'boolean').map(([k]) => prefixed(prefix, k))),
+  ...Object.entries(GREET_DEFAULTS).filter(([, v]) => typeof v === 'boolean').map(([k]) => prefixed('greet', k)),
+  ...Object.entries(CHAT_DEFAULTS).filter(([, v]) => typeof v === 'boolean').map(([k]) => k),
+];
+
+/** The stored settings as the readers see them again, or the defaults (a stale or hand-edited file never breaks the Studio). */
+export function storedWidget(widget: EmbedWidget | undefined): EmbedWidget {
+  if (!widget) return defaultWidget();
+  try {
+    return readWidget(Object.fromEntries(embedAttributes(widget).map(([name, value]) => [datasetKey(name), value])));
+  } catch {
+    return defaultWidget();
+  }
+}
+
+/** `data-agent-name` → `agentName`. */
+export const datasetKey = (attribute: string) => attribute.replace(/^data-/, '').replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+
+/** The form's values for `widget`, by dataset name (what `readWidget` reads back to the same settings). */
+export function widgetValues(widget: EmbedWidget): Record<string, string> {
+  const values: Record<string, string> = {};
+  const { layout, hint, launcher, chatbar, greeting, chat } = widget;
+  for (const [key, value] of Object.entries({ ...LAYOUT_DEFAULTS, ...layout })) values[key] = String(value);
+  for (const [key, value] of Object.entries({ ...LAUNCHER_DEFAULTS, ...launcher })) values[prefixed('launcher', key)] = String(value);
+  for (const [key, value] of Object.entries({ ...CHATBAR_DEFAULTS, ...chatbar })) values[prefixed('chatbar', key)] = String(value);
+  for (const [key, value] of Object.entries({ ...HINT_DEFAULTS, ...hint })) values[key === 'text' ? 'hint' : prefixed('hint', key)] = String(value);
+  if (!hint) values.hint = '';
+  for (const [key, value] of Object.entries({ ...GREET_DEFAULTS, heading: '', text: '', ...greeting })) {
+    if (key === 'image') continue;
+    values[key === 'text' ? 'greet' : prefixed('greet', key)] = String(value);
+  }
+  for (const [key, value] of Object.entries(chat)) values[key] = String(value);
+  return values;
+}
+
+/** `&`, `"`, `<` and `>` escaped: a value can never end the attribute or open a tag. */
+export const escapeAttribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+
+/** The loader tag for `system` with `widget`'s attributes (one per line when there are any). */
+export function widgetSnippet(origin: string, system: string, widget: EmbedWidget): string {
+  const head = `<script src="${origin}/embed/v1/loader.js" data-system="${escapeAttribute(system)}"`;
+  const attributes = embedAttributes(widget).map(([name, value]) => `  ${name}="${escapeAttribute(value)}"`);
+  return attributes.length ? `${head}\n${attributes.join('\n')}\n  async></script>` : `${head} async></script>`;
+}

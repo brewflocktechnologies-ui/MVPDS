@@ -178,6 +178,8 @@ test('the embed: one tenant, one set of origins and keys; the variant system ope
   const session = shop.waitForResponse((r) => r.url() === `${E2E_PLATFORM_ORIGIN}/api/embed/session`);
   await shop.goto(HOST_ORIGIN);
   await shop.getByRole('button', { name: 'Chat' }).click();
+  // The panel opens on the welcome card; its start button goes to the conversation.
+  await shop.frameLocator('ds-chat-widget-v1 iframe').getByRole('button', { name: 'Send us a message' }).click();
   await expect(shop.frameLocator('ds-chat-widget-v1 iframe').locator('ds-chat-composer')).not.toHaveAttribute('disabled');
   const response = await session;
   expect(response.status()).toBe(200);

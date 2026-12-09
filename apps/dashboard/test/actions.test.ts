@@ -99,6 +99,8 @@ describe('access', () => {
       actions.deleteTenantAction(idle, form({})),
       actions.renameSystemAction(idle, form({})),
       actions.deleteSystemAction(idle, form({})),
+      actions.saveWidgetAction(idle, form({ brand: 'Acme' })),
+      actions.resetWidgetAction(),
     ];
     for (const call of calls) await expect(call).rejects.toThrow('NEXT_NOT_FOUND');
     expect(await draft()).toBeUndefined();
@@ -133,6 +135,8 @@ describe('access', () => {
     expect(await actions.addEmbedOriginAction(idle, form({ origin: 'https://shop.example.com' }))).toEqual(refused);
     expect(await actions.startFromSeedAction(idle, form(seedFields))).toEqual(refused);
     expect(await actions.publishAction(idle, form({ bump: 'minor' }))).toEqual(refused);
+    expect(await actions.saveWidgetAction(idle, form({ brand: 'Acme' }))).toEqual(refused);
+    expect(await actions.resetWidgetAction()).toEqual(refused);
     expect(await ctx.repository.getEmbedSettings('initech')).toEqual({ allowedOrigins: [], keys: [] });
     expect(await draft()).toBeUndefined();
 
@@ -335,6 +339,85 @@ describe('validation', () => {
     expect(await actions.removeEmbedOriginAction(idle, form({ origin: 'https://shop.example.com' }))).toMatchObject({ status: 'success' });
     state.host = 'unknown.localhost:3100';
     await expect(actions.issueEmbedKeyAction()).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+});
+
+describe('chat widget', () => {
+  const widgetOf = async (id: string) => (await ctx.repository.getEmbedSettings(id)).widget;
+
+  it('saves the settings, read back as the loader reads them', async () => {
+    const saved = await actions.saveWidgetAction(idle, form({ brand: 'Acme', hint: 'Need help?', greet: 'Hello', presence: 'online' }));
+    expect(saved).toMatchObject({ status: 'success', message: expect.stringMatching(/saved/) });
+    const widget = await widgetOf('initech');
+    expect(widget?.chat).toMatchObject({ brand: 'Acme', presence: 'online', agentName: 'Support' });
+    expect(widget?.hint?.text).toBe('Need help?');
+    expect(widget?.greeting?.text).toBe('Hello');
+  });
+
+  it('a partial save: missing groups and fields take their defaults', async () => {
+    await actions.saveWidgetAction(idle, form({ brand: 'Acme' }));
+    const { CHAT_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS } = await import('@ds/embed/config');
+    expect(await widgetOf('initech')).toEqual({ layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS, chat: { ...CHAT_DEFAULTS, brand: 'Acme' } });
+  });
+
+  it('an invalid value is a field error and nothing is saved', async () => {
+    await actions.saveWidgetAction(idle, form({ brand: 'Before' }));
+    const result = await actions.saveWidgetAction(idle, form({ brand: 'After', poweredByLink: 'http://acme.example' }));
+    expect(result).toMatchObject({ status: 'error', fieldErrors: { poweredByLink: expect.stringMatching(/https only/) } });
+    expect((await widgetOf('initech'))?.chat.brand).toBe('Before');
+  });
+
+  it('reset clears the widget only: origins, keys, the tenant and its published system are untouched', async () => {
+    await actions.addEmbedOriginAction(idle, form({ origin: 'https://shop.example.com' }));
+    await actions.issueEmbedKeyAction();
+    await actions.issueEmbedKeyAction();
+    await actions.startFromTemplateAction(idle, form({ preset: 'default' }));
+    expect(await actions.publishAction(idle, form({ bump: 'minor' }))).toMatchObject({ status: 'success' });
+    await actions.saveWidgetAction(idle, form({ brand: 'Acme', hint: 'Hi' }));
+
+    const before = await ctx.repository.getEmbedSettings('initech');
+    const tenantBefore = await ctx.tenants.forHost(tenant.host);
+    const currentBefore = await ctx.store.getCurrent('initech');
+    expect(before.widget).toBeDefined();
+
+    expect(await actions.resetWidgetAction()).toMatchObject({ status: 'success', message: expect.stringMatching(/defaults/) });
+    const after = await ctx.repository.getEmbedSettings('initech');
+    expect(after).toEqual({ allowedOrigins: before.allowedOrigins, keys: before.keys });
+    expect(after.keys).toHaveLength(2);
+    expect(await ctx.tenants.forHost(tenant.host)).toEqual(tenantBefore);
+    expect(await ctx.store.getCurrent('initech')).toBe(currentBefore);
+    expect(currentBefore).toBe('1.0.0');
+  });
+
+  it("acts on the Host's tenant only: a forged tenant or system field changes nothing of another tenant", async () => {
+    // globex is a seed tenant of the test Studio (helpers.ts), on globex.localhost.
+    state.host = 'globex.localhost:3100';
+    await actions.saveWidgetAction(idle, form({ brand: 'Globex' }));
+    const globexBefore = await ctx.repository.getEmbedSettings('globex');
+
+    state.host = 'initech.localhost:3100';
+    expect(await actions.saveWidgetAction(idle, form({ brand: 'Initech', tenant: 'globex', system: 'globex' }))).toMatchObject({ status: 'success' });
+    expect((await widgetOf('initech'))?.chat.brand).toBe('Initech');
+    expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
+    expect(await actions.resetWidgetAction()).toMatchObject({ status: 'success' });
+    expect(await widgetOf('initech')).toBeUndefined();
+    expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
+
+    // The admin host acts on its own tenant, never on one named in the form.
+    state.host = ADMIN_HOST;
+    await actions.saveWidgetAction(idle, form({ brand: 'Admin', tenant: 'globex' }));
+    await actions.resetWidgetAction();
+    expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
+    expect(await widgetOf('initech')).toBeUndefined();
+
+    // An unregistered Host gets a 404 and changes nothing.
+    for (const host of ['unknown.localhost:3100', '127.0.0.1:3100', 'attacker.example']) {
+      state.host = host;
+      await expect(actions.saveWidgetAction(idle, form({ brand: 'Evil' })), host).rejects.toThrow('NEXT_NOT_FOUND');
+      await expect(actions.resetWidgetAction(), host).rejects.toThrow('NEXT_NOT_FOUND');
+    }
+    expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
+    expect((globexBefore.widget as { chat: { brand: string } }).chat.brand).toBe('Globex');
   });
 });
 

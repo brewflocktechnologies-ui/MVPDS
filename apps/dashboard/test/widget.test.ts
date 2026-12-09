@@ -1,0 +1,272 @@
+/**
+ * The Chat widget tab's server side: the form is validated by the loader's own readers,
+ * the stored settings become the snippet's data-* attributes (escaped, defaults left out),
+ * and saving or resetting them touches nothing else of the tenant's embed settings.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { CHAT_DEFAULTS, CHATBAR_DEFAULTS, GREET_DEFAULTS, HINT_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, readWidget, type EmbedWidget } from '@ds/embed/config';
+import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
+import { parseWidget } from '../src/server/studio/validation';
+import { datasetKey, defaultWidget, escapeAttribute, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
+import { initech, tempStudio } from './helpers';
+
+const ORIGIN = 'https://platform.example.com';
+
+function form(fields: Record<string, string | string[]>): FormData {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(fields)) for (const v of Array.isArray(value) ? value : [value]) data.append(name, v);
+  return data;
+}
+
+/** The form a browser submits for `values`: every flag sends `false`, then `true` when checked. */
+function submitted(values: Record<string, string>): FormData {
+  const data = new FormData();
+  for (const key of WIDGET_FIELDS) {
+    const value = values[key] ?? '';
+    if (WIDGET_FLAGS.includes(key)) {
+      data.append(key, 'false');
+      if (value === 'true') data.append(key, 'true');
+    } else data.append(key, value);
+  }
+  return data;
+}
+
+const parsed = (fields: FormData): EmbedWidget => {
+  const result = parseWidget(fields);
+  if (!result.ok) throw new Error(JSON.stringify(result.state));
+  return result.value;
+};
+
+/** The snippet's attributes, read back the way an HTML parser would (values unescaped). */
+function attributesOf(snippet: string): Record<string, string> {
+  const unescape = (v: string) => v.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  return Object.fromEntries([...snippet.matchAll(/\s([a-z-]+)="([^"]*)"/g)].map(([, name, value]) => [name!, unescape(value!)]));
+}
+
+describe('parseWidget (the loader readers decide)', () => {
+  it('reads a full form, the same as the loader reads the same attributes', () => {
+    const values = {
+      ...widgetValues(defaultWidget()),
+      brand: 'Acme',
+      presence: 'online',
+      expandable: 'false',
+      hint: 'Need help?',
+      hintTone: 'brand',
+      hintArrow: 'false',
+      launcherSize: 'lg',
+      launcherShape: 'square',
+      launcherHideOnOpen: 'true',
+      launcherAttention: 'pulse',
+      greetHeading: 'Welcome',
+      greet: 'Questions?',
+      greetDelay: '4.5',
+      greetInput: 'true',
+      poweredBy: 'Acme',
+      poweredByLink: 'https://acme.example/about',
+    };
+    const widget = parsed(submitted(values));
+    expect(widget).toEqual(readWidget(values));
+    expect(widget.chat).toMatchObject({ brand: 'Acme', presence: 'online', expandable: false, poweredByLink: 'https://acme.example/about' });
+    expect(widget.hint).toMatchObject({ text: 'Need help?', tone: 'brand', arrow: false });
+    expect(widget.launcher).toEqual({ ...LAUNCHER_DEFAULTS, size: 'lg', shape: 'square', hideOnOpen: true, attention: 'pulse' });
+    expect(widget.greeting).toMatchObject({ heading: 'Welcome', text: 'Questions?', delay: 4.5, input: true });
+  });
+
+  it('a partial save gives every missing group and field its default', () => {
+    const groups = { layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS };
+    expect(parsed(form({ brand: 'Acme' }))).toEqual({ ...groups, chat: { ...CHAT_DEFAULTS, brand: 'Acme' } });
+    // Hint choices without a hint text, greeting choices without a heading or text: no hint, no greeting.
+    expect(parsed(form({ hintTone: 'brand', greetMediaSize: 'lg' }))).toEqual({ ...groups, chat: CHAT_DEFAULTS });
+    const onlyHint = parsed(form({ hint: 'Hi' }));
+    expect(onlyHint).toEqual({ ...groups, hint: { text: 'Hi', ...HINT_DEFAULTS }, chat: CHAT_DEFAULTS });
+    const onlyGreeting = parsed(form({ greet: 'Hello' }));
+    expect(onlyGreeting).toEqual({ ...groups, greeting: { heading: '', text: 'Hello', ...GREET_DEFAULTS }, chat: CHAT_DEFAULTS });
+    // The chat bar's settings apply whatever the trigger (they are used once it is the bar or the card).
+    expect(parsed(form({ trigger: 'chatcard', chatbarText: 'Talk to us' }))).toMatchObject({ layout: { ...LAYOUT_DEFAULTS, trigger: 'chatcard' }, chatbar: { ...CHATBAR_DEFAULTS, text: 'Talk to us' } });
+    // One launcher setting: the others keep their defaults.
+    expect(parsed(form({ launcherRing: 'hover' })).launcher).toEqual({ ...LAUNCHER_DEFAULTS, ring: 'hover' });
+    // Empty text takes the default copy.
+    expect(parsed(form({ brand: '   ', placeholder: '' })).chat).toEqual(CHAT_DEFAULTS);
+  });
+
+  it('a checkbox: the hidden false, then true when checked (the last value wins)', () => {
+    expect(parsed(form({ attachments: ['false', 'true'] })).chat.attachments).toBe(true);
+    expect(parsed(form({ attachments: 'false' })).chat.attachments).toBe(false);
+  });
+
+  it('rejects what the loader rejects, on the field', () => {
+    const cases: [Record<string, string>, string, RegExp][] = [
+      [{ presence: 'asleep' }, 'presence', /invalid data-presence "asleep"/],
+      [{ hint: 'x', hintTone: 'loud' }, 'hintTone', /invalid data-hint-tone/],
+      [{ launcherSize: 'xl' }, 'launcherSize', /invalid data-launcher-size "xl"/],
+      [{ launcherHideOnOpen: 'maybe' }, 'launcherHideOnOpen', /true or false/],
+      [{ greet: 'x', greetMediaMotion: 'spin' }, 'greetMediaMotion', /invalid data-greet-media-motion/],
+      [{ brand: 'x'.repeat(61) }, 'brand', /data-brand is longer than 60/],
+      [{ hint: 'x'.repeat(121) }, 'hint', /data-hint is longer than 120/],
+      [{ endChatConfirmLabel: 'x'.repeat(41) }, 'endChatConfirmLabel', /longer than 40/],
+      [{ poweredByLink: 'javascript:alert(1)' }, 'poweredByLink', /invalid data-powered-by-link/],
+      [{ poweredByLink: 'http://acme.example' }, 'poweredByLink', /https only/],
+      [{ poweredByLink: 'not a url' }, 'poweredByLink', /an absolute URL/],
+      [{ welcomeIcon: 'Bad Icon' }, 'welcomeIcon', /a registry icon name/],
+      [{ greet: 'x', greetDelay: '61' }, 'greetDelay', /seconds, 0 to 60/],
+      [{ greet: 'x', greetInputDelay: '-1' }, 'greetInputDelay', /seconds, 0 to 60/],
+      [{ expandable: 'maybe' }, 'expandable', /true or false/],
+    ];
+    for (const [fields, field, message] of cases) {
+      const result = parseWidget(form(fields));
+      expect(result.ok, field).toBe(false);
+      if (!result.ok) {
+        expect(result.state.status).toBe('error');
+        expect(result.state.fieldErrors?.[field], field).toMatch(message);
+        expect(result.state.fieldErrors?.[field], field).not.toMatch(/\[ds-chat\]/);
+      }
+    }
+  });
+
+  it('allows an http link on localhost only', () => {
+    expect(parsed(form({ poweredByLink: 'http://localhost:5174/about' })).chat.poweredByLink).toBe('http://localhost:5174/about');
+  });
+
+  it('ignores fields that are not settings (a tenant id is never read from the form)', () => {
+    expect(parsed(form({ tenant: 'globex', system: 'globex', greetImage: 'https://evil.example/x.png', greet: 'Hi' })).greeting).not.toHaveProperty('image');
+  });
+
+  it('datasetKey is the dataset name of an attribute', () => {
+    expect(datasetKey('data-agent-name')).toBe('agentName');
+    expect(datasetKey('data-greet-input-delay')).toBe('greetInputDelay');
+    expect(datasetKey('data-hint')).toBe('hint');
+    expect(datasetKey('data-launcher-hide-on-open')).toBe('launcherHideOnOpen');
+  });
+});
+
+describe('widgetSnippet', () => {
+  it('is the bare loader tag for the defaults, also when every default is submitted explicitly', () => {
+    const bare = `<script src="${ORIGIN}/embed/v1/loader.js" data-system="acme" async></script>`;
+    expect(widgetSnippet(ORIGIN, 'acme', defaultWidget())).toBe(bare);
+    expect(widgetSnippet(ORIGIN, 'acme', parsed(submitted(widgetValues(defaultWidget()))))).toBe(bare);
+  });
+
+  it('adds exactly the changed attributes, and drops one set back to its default', () => {
+    const one = widgetSnippet(ORIGIN, 'acme', parsed(form({ agentName: 'Sarah' })));
+    expect(one).toBe(`<script src="${ORIGIN}/embed/v1/loader.js" data-system="acme"\n  data-agent-name="Sarah"\n  async></script>`);
+    expect(widgetSnippet(ORIGIN, 'acme', parsed(form({ agentName: CHAT_DEFAULTS.agentName })))).not.toContain('data-agent-name');
+  });
+
+  it('escapes values so text can never end an attribute or open a tag', () => {
+    const hostile = {
+      brand: '"><script>alert(1)</script>',
+      consent: "a & b ' onload='x </pre>",
+      greet: '<img src=x onerror=alert(1)>',
+      hint: '" data-system="evil',
+    };
+    const snippet = widgetSnippet(ORIGIN, 'acme', parsed(form(hostile)));
+    expect(snippet).not.toMatch(/<script>|<img|<\/pre>/);
+    expect(snippet.match(/<script /g)).toHaveLength(1);
+    expect(snippet).toContain('data-brand="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
+    expect(snippet).toContain('a &amp; b');
+    const attributes = attributesOf(snippet);
+    expect(attributes['data-system']).toBe('acme');
+    expect(attributes['data-brand']).toBe(hostile.brand);
+    expect(attributes['data-consent']).toBe(hostile.consent);
+    expect(attributes['data-greet']).toBe(hostile.greet);
+    expect(attributes['data-hint']).toBe(hostile.hint);
+    expect(escapeAttribute('&amp;')).toBe('&amp;amp;');
+  });
+
+  it('round-trips: the snippet\'s attributes read back to the saved settings', () => {
+    const saved = parsed(form({ brand: 'Acme', hint: 'Need help?', hintPlacement: 'top', launcherShape: 'rounded', launcherHoverDots: 'true', greetHeading: 'Hi', greetInput: 'true', welcome: 'false' }));
+    expect(widgetSnippet(ORIGIN, 'acme', saved)).toContain('data-launcher-hover-dots="true"');
+    const dataset = Object.fromEntries(Object.entries(attributesOf(widgetSnippet(ORIGIN, 'acme', saved))).filter(([n]) => n.startsWith('data-')).map(([n, v]) => [datasetKey(n), v]));
+    expect(readWidget(dataset)).toEqual(saved);
+  });
+});
+
+describe('storedWidget and widgetValues', () => {
+  it('absent settings are the defaults; a stored widget reads back as itself', () => {
+    expect(storedWidget(undefined)).toEqual(defaultWidget());
+    const saved = parsed(form({ brand: 'Acme', hint: 'Hi', greet: 'Hello' }));
+    expect(storedWidget(saved)).toEqual(saved);
+    expect(readWidget(widgetValues(saved))).toEqual(saved);
+  });
+
+  it('settings stored before a group or a setting existed keep them, with the defaults for the rest', () => {
+    // Saved before the trigger, the chat bar, the launcher's icons and the composer limit existed.
+    const { welcomeClamp: _clamp, maxLength: _max, ...olderChat } = { ...CHAT_DEFAULTS, brand: 'Acme' };
+    const older = { hint: { text: 'Hi', ...HINT_DEFAULTS }, launcher: { size: 'lg', shape: 'circle', ring: 'none', hideOnOpen: false, hoverDots: false, attention: 'none' }, chat: olderChat } as unknown as EmbedWidget;
+    expect(storedWidget(older)).toEqual({
+      layout: LAYOUT_DEFAULTS,
+      hint: older.hint,
+      launcher: { ...LAUNCHER_DEFAULTS, size: 'lg' },
+      chatbar: CHATBAR_DEFAULTS,
+      chat: { ...CHAT_DEFAULTS, brand: 'Acme' },
+    });
+    expect(widgetValues(storedWidget(older))).toMatchObject({ trigger: 'launcher', launcherSize: 'lg', launcherIcon: '', chatbarText: CHATBAR_DEFAULTS.text, maxLength: '0', brand: 'Acme' });
+  });
+
+  it('a hand-edited, invalid file falls back to the defaults instead of breaking the Studio', () => {
+    const broken = { chat: { ...CHAT_DEFAULTS, presence: 'asleep' } } as unknown as EmbedWidget;
+    expect(storedWidget(broken)).toEqual(defaultWidget());
+  });
+});
+
+describe('embed settings: the widget', () => {
+  let ctx: ReturnType<typeof tempStudio>;
+  afterEach(() => ctx?.cleanup());
+  const tenant = { ...initech, systemId: 'initech' };
+
+  it('saves and resets the widget only: origins and keys are untouched', async () => {
+    ctx = tempStudio();
+    const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: false });
+    await service.addOrigin(tenant, 'https://shop.example.com');
+    await service.issueKey(tenant);
+    await service.issueKey(tenant);
+    const before = await service.get(tenant);
+
+    const widget = parsed(form({ brand: 'Acme', hint: 'Hi' }));
+    await service.saveWidget(tenant, widget);
+    const saved = await service.get(tenant);
+    expect(saved.widget).toEqual(widget);
+    expect({ allowedOrigins: saved.allowedOrigins, keys: saved.keys }).toEqual(before);
+
+    // Changing an origin keeps the widget.
+    await service.addOrigin(tenant, 'https://www.example.com');
+    expect((await service.get(tenant)).widget).toEqual(widget);
+    await service.removeOrigin(tenant, 'https://www.example.com');
+
+    await service.resetWidget(tenant);
+    const reset = await service.get(tenant);
+    expect(reset).toEqual(before);
+    expect(reset).not.toHaveProperty('widget');
+  });
+
+  it('settings equal to the defaults are stored as none', async () => {
+    ctx = tempStudio();
+    const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: false });
+    await service.saveWidget(tenant, parsed(form({ brand: 'Acme' })));
+    await service.saveWidget(tenant, defaultWidget());
+    expect(await service.get(tenant)).not.toHaveProperty('widget');
+  });
+
+  it('an older settings file without a widget reads as the defaults', async () => {
+    ctx = tempStudio();
+    const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: false });
+    await service.addOrigin(tenant, 'https://shop.example.com');
+    const settings = await service.get(tenant);
+    expect(settings.widget).toBeUndefined();
+    expect(storedWidget(settings.widget)).toEqual(defaultWidget());
+  });
+
+  it('concurrent saves and origin changes are serialised: none is lost', async () => {
+    ctx = tempStudio();
+    const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: false });
+    const widget = parsed(form({ brand: 'Acme' }));
+    await Promise.all([
+      ...Array.from({ length: 4 }, (_, i) => service.addOrigin(tenant, `https://shop${i}.example.com`)),
+      service.saveWidget(tenant, widget),
+      ...Array.from({ length: 4 }, (_, i) => service.addOrigin(tenant, `https://store${i}.example.com`)),
+    ]);
+    const settings = await service.get(tenant);
+    expect(settings.allowedOrigins).toHaveLength(8);
+    expect(settings.widget).toEqual(widget);
+  });
+});

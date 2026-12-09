@@ -11,7 +11,7 @@
  * The full browser behaviour (focus, layout, keyboard) is the embed-fixture
  * e2e (AT-14, AT-15).
  */
-import type { DsChatLauncher, DsGreetWindow } from '@ds/lit';
+import type { DsChatbar, DsChatLauncher, DsGreetWindow } from '@ds/lit';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { readEmbedConfig } from '../src/config';
 import { mountChatWidget } from '../src/launcher';
@@ -341,6 +341,73 @@ describe('session tokens', () => {
 });
 
 describe('hint and greeting', () => {
+  it('passes data-launcher-* to the launcher, and focuses a launcher hidden while open once it is back', async () => {
+    const widget = await mount(
+      options({ launcherSize: 'lg', launcherShape: 'rounded', launcherRing: 'hover', launcherHideOnOpen: '', launcherHoverDots: '', launcherAttention: 'bounce' }),
+    );
+    const launcher = launcherOf(widget);
+    expect([launcher.size, launcher.shape, launcher.ring, launcher.hideOnOpen, launcher.hoverDots, launcher.attention]).toEqual(['lg', 'rounded', 'hover', true, true, 'bounce']);
+    const { panel } = await openPanel(widget);
+    // hide-on-open hides only [open]: the launcher must be shown again before focus moves to it.
+    let shownWhenFocused: boolean | undefined;
+    vi.spyOn(launcher, 'focus').mockImplementation(function (this: DsChatLauncher) {
+      shownWhenFocused = !this.hasAttribute('open');
+    });
+    await fromPanel(widget, panel, { type: 'close' });
+    expect(shownWhenFocused).toBe(true);
+  });
+
+  it('keeps the launcher’s defaults without data-launcher-*', async () => {
+    const widget = await mount();
+    const launcher = launcherOf(widget);
+    expect([launcher.size, launcher.shape, launcher.ring, launcher.hideOnOpen, launcher.hoverDots, launcher.attention]).toEqual(['md', 'circle', 'none', false, false, 'none']);
+    expect([launcher.icon, launcher.openIcon]).toEqual(['', 'close']);
+    expect(shadow(widget).querySelector('.chatbar')).toBeNull();
+    expect(shadow(widget).querySelector('.dock')!.getAttribute('data-corner')).toBe('end');
+  });
+
+  it('passes the launcher’s icons', async () => {
+    const launcher = launcherOf(await mount(options({ launcherIcon: 'help-circle', launcherOpenIcon: 'chevron-down' })));
+    expect([launcher.icon, launcher.openIcon]).toEqual(['help-circle', 'chevron-down']);
+  });
+
+  it('falls back to the launcher’s own glyph for a data-launcher-icon outside the registry', async () => {
+    expect(launcherOf(await mount(options({ launcherIcon: 'no-such-icon' }))).icon).toBe('');
+    expect(errors).toHaveBeenCalledWith('[ds-chat] data-launcher-icon "no-such-icon" is not a registry icon; showing the default.');
+  });
+
+  it('docks in the corner of data-corner', async () => {
+    const widget = await mount(options({ corner: 'top-start' }));
+    expect(shadow(widget).querySelector('.dock')!.getAttribute('data-corner')).toBe('top-start');
+  });
+
+  it('shows the chat bar instead of the launcher (data-trigger="chatbar"), without the hint, and opens the chat from it', async () => {
+    const widget = await mount(
+      options({ trigger: 'chatbar', hint: 'Questions?', chatbarText: 'Talk to us', chatbarShape: 'pill', chatbarFill: 'gradient', chatbarIcon: 'sparkles', chatbarHideOnOpen: '', chatbarTruncate: '', chatbarHoverZoom: '', chatbarFlat: '' }),
+    );
+    expect(launcherOf(widget)).toBeNull();
+    const bar = shadow(widget).querySelector<DsChatbar>('.chatbar')!;
+    expect(bar.layout).toBe('bar');
+    expect(bar.textContent).toBe('Talk to us');
+    expect([bar.shape, bar.fill, bar.icon, bar.hideOnOpen, bar.truncate, bar.hoverZoom, bar.flat]).toEqual(['pill', 'gradient', 'sparkles', true, true, true, true]);
+    expect(shadow(widget).textContent).not.toContain('Questions?');
+    bar.dispatchEvent(new CustomEvent('ds-open-change', { detail: { open: true }, bubbles: true, composed: true }));
+    await settle(widget);
+    expect(bar.open).toBe(true);
+    expect(frameOf(widget)).not.toBeNull();
+  });
+
+  it('shows the chat card (data-trigger="chatcard") with its copy, and never the greeting', async () => {
+    const widget = await mount(
+      options({ trigger: 'chatcard', chatbarText: 'Need help?', chatbarCardText: 'We reply in minutes.', chatbarCta: 'Ask us', chatbarTone: 'brand', chatbarAlign: 'center', greet: 'Hello', greetDelay: '0' }),
+    );
+    const card = shadow(widget).querySelector<DsChatbar>('.chatbar')!;
+    expect([card.layout, card.ctaLabel, card.tone, card.align]).toEqual(['card', 'Ask us', 'brand', 'center']);
+    expect(card.querySelector('[slot="text"]')!.textContent).toBe('We reply in minutes.');
+    await settle(widget);
+    expect(greetingOf(widget)).toBeNull();
+  });
+
   it('shows the hint until the chat is first opened, not again after it closes', async () => {
     const widget = await mount(options({ hint: 'Questions?', hintTone: 'brand' }));
     expect(launcherOf(widget).hint).toBe('Questions?');

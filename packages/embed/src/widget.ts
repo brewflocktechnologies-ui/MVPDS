@@ -14,6 +14,13 @@
  *   panel; Escape (in the page or the panel) closes it and focus returns to
  *   the launcher.
  * - No inline styles: the panel's size is a `data-size` class styled here.
+ * - The trigger (`data-trigger`) is the launcher, the chat bar or the chat
+ *   card (`ds-chatbar`, from `data-chatbar-*`; the card collapses to the bar
+ *   once the chat has been opened and closed). `data-corner` docks the widget
+ *   in a bottom or top corner.
+ * - The launcher's size, shape, ring, hover dots, attention motion, icons and
+ *   hide-on-open come from `data-launcher-*`; the hint goes with the launcher
+ *   only, and the greeting never shows with the chat card.
  * - The launcher's hint (`data-hint`, `data-hint-*`) shows until the visitor
  *   first opens the chat; it stays hidden after the panel closes again.
  * - The greeting (`data-greet`, `data-greet-*`) opens above the launcher
@@ -27,7 +34,7 @@ import { property, query, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
 import { getSystemMode, resolveMode, watchSystemMode } from '@ds/engine';
 import { applyEmbedTokens, EMBED_ROOT_CLASS } from '@ds/engine/embed';
-import { DsChatLauncher, DsGreetWindow, isIconName, ScopedElementsMixin, type IconName, type OpenChangeDetail } from '@ds/lit';
+import { DsChatbar, DsChatLauncher, DsGreetWindow, isIconName, ScopedElementsMixin, type IconName, type OpenChangeDetail } from '@ds/lit';
 import type { CanonicalTokenMap, ColorMode } from '@ds/tokens';
 import { CHAT_DEFAULTS, panelUrl, type EmbedConfig } from './config';
 import { envelope, isAuthToken, listen, parsePanelMessage, type LoaderMessage, type PanelMessage, type PanelSize } from './protocol';
@@ -53,7 +60,7 @@ export interface WidgetOptions extends EmbedConfig {
 }
 
 export class DsChatWidget extends ScopedElementsMixin(LitElement) {
-  static override readonly scopedElements = { 'ds-chat-launcher': DsChatLauncher, 'ds-greet-window': DsGreetWindow };
+  static override readonly scopedElements = { 'ds-chat-launcher': DsChatLauncher, 'ds-chatbar': DsChatbar, 'ds-greet-window': DsGreetWindow };
   static override readonly styles = css`
     :host {
       display: contents;
@@ -70,6 +77,15 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       justify-content: flex-end;
       gap: var(--ds-spacing-m);
       pointer-events: none;
+    }
+    .dock[data-corner='start'],
+    .dock[data-corner='top-start'] {
+      align-items: flex-start;
+    }
+    /* Top corners: the trigger at the top, the greeting and the panel below it. */
+    .dock[data-corner='top-end'],
+    .dock[data-corner='top-start'] {
+      flex-direction: column-reverse;
     }
     .dock > * {
       flex-shrink: 0;
@@ -116,7 +132,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   @state() private accessor greetingRetired = false;
 
   @query('iframe') private accessor frame!: HTMLIFrameElement | null;
-  @query('.dock > .launcher') private accessor launcher!: DsChatLauncher | null;
+  /** The trigger: the launcher, or the chat bar / card. */
+  @query('.dock > .trigger') private accessor launcher!: DsChatLauncher | DsChatbar | null;
 
   #panelOrigin = '';
   #readyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -125,6 +142,9 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   #pendingGreet = '';
   /** `data-greet-icon` if it is a registry icon, else the greeting's default. */
   #greetingIcon: IconName = 'sparkles';
+  /** `data-launcher-icon` / `data-chatbar-icon` if a registry icon, else none (the trigger's own glyph). */
+  #launcherIcon: IconName | '' = '';
+  #chatbarIcon: IconName | '' = '';
   readonly #cleanup: (() => void)[] = [];
   /** Numbers the panel's token requests, so only the latest answer reaches it. */
   #tokenRequests = 0;
@@ -139,7 +159,9 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       listen({ origin: this.#panelOrigin, source: () => this.frame?.contentWindow }, parsePanelMessage, (message) => this.#onPanelMessage(message)),
     );
     this.addEventListener('keydown', this.#onKeydown);
-    const { greeting } = this.options;
+    const greeting = this.#greeting;
+    this.#launcherIcon = this.#registryIcon(this.options.launcher.icon, 'data-launcher-icon');
+    this.#chatbarIcon = this.#registryIcon(this.options.chatbar.icon, 'data-chatbar-icon');
     if (greeting) {
       if (isIconName(greeting.icon)) this.#greetingIcon = greeting.icon;
       else console.error(`[ds-chat] data-greet-icon "${greeting.icon}" is not a registry icon; showing "sparkles".`);
@@ -157,6 +179,17 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     clearTimeout(this.#greetingTimer);
   }
 
+  /** The greeting, unless the trigger is the chat card (the card is the first view and takes its place). */
+  get #greeting() {
+    return this.options.layout.trigger === 'chatcard' ? undefined : this.options.greeting;
+  }
+
+  #registryIcon(icon: string, attribute: string): IconName | '' {
+    if (!icon || isIconName(icon)) return icon as IconName | '';
+    console.error(`[ds-chat] ${attribute} "${icon}" is not a registry icon; showing the default.`);
+    return '';
+  }
+
   protected override willUpdate(changed: PropertyValues): void {
     if (changed.has('mode') || changed.has('options')) {
       applyEmbedTokens(this.renderRoot as ShadowRoot, this.options.tokens[this.mode], this.mode);
@@ -169,7 +202,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   protected override render(): TemplateResult {
     return html`<div class=${EMBED_ROOT_CLASS} dir=${this.options.dir ?? nothing}>
-      <div class="dock">
+      <div class="dock" data-corner=${this.options.layout.corner}>
         ${this.panelSrc
           ? html`<iframe
               class="panel"
@@ -185,12 +218,22 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   }
 
   #renderLauncher(): TemplateResult {
+    if (this.options.layout.trigger !== 'launcher') return this.#renderChatbar();
     const launcher = this.scopedTag('ds-chat-launcher');
     const hint = this.hintRetired ? undefined : this.options.hint;
+    const { size, shape, ring, hideOnOpen, hoverDots, attention, openIcon } = this.options.launcher;
     return html`<${launcher}
-      class="launcher"
+      class="trigger launcher"
       .label=${this.#label}
       .open=${this.open}
+      .size=${size}
+      .shape=${shape}
+      .ring=${ring}
+      .hideOnOpen=${hideOnOpen}
+      .hoverDots=${hoverDots}
+      .attention=${attention}
+      .icon=${this.#launcherIcon}
+      .openIcon=${openIcon}
       .hint=${hint?.text ?? ''}
       .hintTrigger=${hint?.trigger ?? 'hover'}
       .hintPlacement=${hint?.placement ?? 'start'}
@@ -204,8 +247,33 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     ></${launcher}>`;
   }
 
+  /** The chat bar, or the chat card (which collapses to the bar by itself once the chat has been opened and closed). */
+  #renderChatbar(): TemplateResult {
+    const chatbar = this.scopedTag('ds-chatbar');
+    const { text, cardText, cta, size, shape, tone, align, fill, flat, hideOnOpen, truncate, hoverZoom } = this.options.chatbar;
+    const card = this.options.layout.trigger === 'chatcard';
+    return html`<${chatbar}
+      class="trigger chatbar"
+      layout=${card ? 'card' : 'bar'}
+      .open=${this.open}
+      .ctaLabel=${cta}
+      .icon=${this.#chatbarIcon}
+      .size=${size}
+      .shape=${shape}
+      .tone=${tone}
+      .align=${align}
+      .fill=${fill}
+      .flat=${flat}
+      .hideOnOpen=${hideOnOpen}
+      .truncate=${truncate}
+      .hoverZoom=${hoverZoom}
+      @ds-open-change=${this.#onOpenChange}
+      >${text}${card && cardText ? html`<span slot="text">${cardText}</span>` : nothing}</${chatbar}
+    >`;
+  }
+
   #renderGreeting(): TemplateResult | typeof nothing {
-    const greeting = this.options.greeting;
+    const greeting = this.#greeting;
     if (!greeting || this.greetingRetired) return nothing;
     const greet = this.scopedTag('ds-greet-window');
     return html`<${greet}
@@ -268,13 +336,13 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   #onOpenChange(event: CustomEvent<OpenChangeDetail>): void {
     event.stopPropagation();
     if (event.detail.open) void this.#open();
-    else this.#close();
+    else void this.#close();
   }
 
   readonly #onKeydown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape' && !event.isComposing && this.open) {
       event.stopPropagation();
-      this.#close();
+      void this.#close();
     }
   };
 
@@ -303,8 +371,11 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     this.#pendingGreet = '';
   }
 
-  #close(): void {
+  async #close(): Promise<void> {
     this.open = false;
+    // A launcher hidden while open (`data-launcher-hide-on-open`) can take focus only once it is shown again.
+    await this.updateComplete;
+    await this.launcher?.updateComplete;
     this.launcher?.focus();
   }
 
@@ -313,7 +384,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     this.#readyTimer = undefined;
     console.error(`[ds-chat] the conversation panel did not load within ${PANEL_READY_TIMEOUT_MS / 1000} s.`);
     this.panelSrc = undefined;
-    if (this.open) this.#close();
+    if (this.open) void this.#close();
   }
 
   async #focusPanel(): Promise<void> {
@@ -338,7 +409,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
         this.panelSize = message.size;
         break;
       case 'close':
-        this.#close();
+        await this.#close();
         break;
       case 'visitor-message':
         this.hintRetired = true;

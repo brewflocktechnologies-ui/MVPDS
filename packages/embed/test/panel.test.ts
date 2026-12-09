@@ -242,6 +242,20 @@ describe('host messages and the session', () => {
     expect(main().dataset.auth).toBe('connecting');
   });
 
+  it('limits the welcome card’s lines and the composer’s message length when asked (data-welcome-clamp, data-max-length)', async () => {
+    const panel = await startPanel({ query: { welcomeClamp: 'true', maxLength: '280' } });
+    expect($('ds-welcome-card')!.hasAttribute('clamp')).toBe(true);
+    await startChat(panel);
+    expect(composer()!.maxLength).toBe(280);
+  });
+
+  it('sets no limits by default', async () => {
+    const panel = await startPanel();
+    expect($('ds-welcome-card')!.hasAttribute('clamp')).toBe(false);
+    await startChat(panel);
+    expect(composer()!.maxLength).toBeUndefined();
+  });
+
   it('switches the colour mode on <html> without reloading', async () => {
     const panel = await startPanel();
     await fromHost(panel, { type: 'mode', mode: 'dark' });

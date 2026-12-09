@@ -1,5 +1,5 @@
 import { Card } from '@ds/react';
-import { canonicalTokens, colorModes, parseArtifacts, presetList, type ColorMode } from '@ds/tokens';
+import { canonicalTokens, colorModes, parseArtifacts, presetList, type ColorMode, type DesignSystem } from '@ds/tokens';
 import type { CompileReport, Issue } from '@ds/token-compiler';
 import { notFound } from 'next/navigation';
 import { isVariantOf, seedTenants, variantName, type Tenant } from '../../tenants';
@@ -12,6 +12,7 @@ import { mappingChoices, sourcePaths } from '../../server/studio/inputs';
 import type { StudioDraft, VersionRecord } from '../../server/studio/repository';
 import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
 import { nextVersion, publishBumps } from '../../server/studio/versions';
+import { defaultWidget, storedWidget, widgetSnippet, widgetValues } from '../../server/studio/widget';
 import { fontStacks } from '../../studio/options';
 import {
   ApplyAllFixesForm,
@@ -28,6 +29,7 @@ import {
   UpdateTenantForm,
   type CanonicalGroup,
 } from './draft-forms';
+import { ChatWidgetEditor } from './chat-widget-form';
 import { AddOriginForm, IssueKeyForm, RemoveOriginForm, RevokeKeyForm } from './embed-forms';
 import { DesignSystemPreview } from './preview';
 import { DtcgImportForm, ExportZipForm, SeedWizard, ShadcnImportForm, TemplateForm, type ColorDefaults } from './start-forms';
@@ -374,6 +376,7 @@ async function EmbedSection({ tenant }: Readonly<{ tenant: Tenant }>) {
   const origin = platformOrigin(process.env);
   // The embed auth API's own registry decides, so the card never disagrees with the token endpoint.
   const [settings, embeddable] = await Promise.all([embedSettings.get(tenant), embedRegistry.byId(tenant.id).then(Boolean)]);
+  const snippet = widgetSnippet(origin, tenant.systemId, storedWidget(settings.widget));
   const own = tenant.systemId === tenant.id;
   const variants = tenant.systems.filter((s) => isVariantOf(tenant.id, s));
   const tokenExample = [
@@ -387,7 +390,7 @@ async function EmbedSection({ tenant }: Readonly<{ tenant: Tenant }>) {
     '  // Your page asks your own backend for a short-lived token (the secret never reaches the browser).',
     '  window.dsChat = { getToken: () => fetch("/your-backend/embed-token", { method: "POST" }).then((r) => r.ok ? r.json().then((b) => b.token) : undefined) };',
     '</script>',
-    `<script src="${origin}/embed/v1/loader.js" data-system="${tenant.systemId}" async></script>`,
+    snippet,
   ].join('\n');
   const pre = 'overflow-x-auto rounded-control border-thin border-stroke-2 bg-background-2 p-s font-monospace text-200';
 
@@ -405,8 +408,15 @@ async function EmbedSection({ tenant }: Readonly<{ tenant: Tenant }>) {
         <section aria-labelledby="embed-snippet-heading" className="flex flex-col gap-s">
           <h3 id="embed-snippet-heading">Snippet</h3>
           <pre className={pre} data-testid="embed-snippet">
-            <code>{`<script src="${origin}/embed/v1/loader.js" data-system="${tenant.systemId}" async></script>`}</code>
+            <code>{snippet}</code>
           </pre>
+          <p className="text-300 text-foreground-2">
+            The launcher hint, the greeting and the chat window&apos;s copy and features are its data-* attributes:{' '}
+            <a href="/studio?tab=chat" className="text-brand-foreground underline" data-testid="embed-customise-link">
+              customise them in the Chat widget tab
+            </a>
+            .
+          </p>
           <p className="text-300 text-foreground-2">
             {own
               ? `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`
@@ -553,13 +563,77 @@ async function SystemsSection({ tenant, systemId }: Readonly<{ tenant: Tenant; s
   );
 }
 
+/** The tenant's published design system (the built-in default until its first publish): what the embed renders. */
+async function publishedSystem(tenant: Tenant): Promise<DesignSystem> {
+  const { systemId, version } = await resolvePublished(tenant.systemId);
+  const artifacts = await store.getVersion(systemId, version).catch(() => undefined);
+  return artifacts ? parseArtifacts(artifacts) : presets.find((p) => p.manifest.id === 'default')!;
+}
+
+async function ChatWidgetSection({ tenant }: Readonly<{ tenant: Tenant }>) {
+  const origin = platformOrigin(process.env);
+  const [settings, system] = await Promise.all([embedSettings.get(tenant), publishedSystem(tenant)]);
+  const widget = storedWidget(settings.widget);
+  // A section, not a Card: the Card clips its overflow, which would stop the preview from staying in view.
+  return (
+    <section aria-labelledby="chat-widget-heading" className="flex flex-col gap-l">
+      <div className="flex flex-col gap-xs">
+        <h2 id="chat-widget-heading" className="text-600 font-semibold">
+          Chat widget
+        </h2>
+        <p className="text-300 text-foreground-2">
+          Every setting of the old customisation form, in its old place. The widget&apos;s copy and features are edited here and reach your sites through the snippet (Code
+          Snippet tab); its looks are your design system&apos;s tokens.
+        </p>
+      </div>
+      <ChatWidgetEditor
+        saved={widgetValues(widget)}
+        defaults={widgetValues(defaultWidget())}
+        system={system}
+        snippet={widgetSnippet(origin, tenant.systemId, widget)}
+      />
+    </section>
+  );
+}
+
+type StudioTab = 'design' | 'chat';
+
+/** The Studio's two tabs, as links (each is a page): the design system, and the chat widget. */
+function StudioTabs({ tab, systemId, tenant }: Readonly<{ tab: StudioTab; systemId: string; tenant: Tenant }>) {
+  const tabs: { id: StudioTab; label: string; href: string }[] = [
+    { id: 'design', label: 'Design system', href: systemId === tenant.id ? '/studio' : `/studio?system=${encodeURIComponent(systemId)}` },
+    { id: 'chat', label: 'Chat widget', href: '/studio?tab=chat' },
+  ];
+  return (
+    <nav aria-label="Studio sections" className="flex flex-wrap gap-s border-b-thin border-stroke-2 pb-s" data-testid="studio-tabs">
+      {tabs.map((t) => (
+        <a
+          key={t.id}
+          href={t.href}
+          aria-current={t.id === tab ? 'page' : undefined}
+          className={
+            t.id === tab
+              ? 'rounded-control bg-brand px-m py-xs text-300 font-semibold text-on-brand'
+              : 'rounded-control border-thin border-stroke-2 px-m py-xs text-300 text-brand-foreground underline'
+          }
+          data-testid={`studio-tab-${t.id}`}
+        >
+          {t.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function StudioPage({ searchParams }: Readonly<{ searchParams: SearchParams }>) {
   // The layout checks too, but a page must never rely on its layout for access control.
   const tenant = await studioTenant();
   // `?system=` is never trusted: the Studio resolves it against this host's tenant (a 404 for anything else).
-  const requested = (await searchParams).system;
+  const params = await searchParams;
+  const requested = params.system;
+  const tab: StudioTab = params.tab === 'chat' ? 'chat' : 'design';
   const systemId = Array.isArray(requested) ? undefined : await studio.resolveSystem(tenant, requested);
   if (!systemId) notFound();
   const [colors, admin] = await Promise.all([colorDefaults(tenant, systemId), isStudioAdminRequest()]);
@@ -580,6 +654,17 @@ export default async function StudioPage({ searchParams }: Readonly<{ searchPara
         ) : null}
       </div>
 
+      <StudioTabs tab={tab} systemId={systemId} tenant={tenant} />
+
+      {tab === 'chat' ? <ChatWidgetSection tenant={tenant} /> : <DesignTab tenant={tenant} systemId={systemId} colors={colors} admin={admin} />}
+    </>
+  );
+}
+
+/** The design systems, and the embed's origins and secrets: the Studio's first tab. */
+function DesignTab({ tenant, systemId, colors, admin }: Readonly<{ tenant: Tenant; systemId: string; colors: ColorDefaults; admin: boolean }>) {
+  return (
+    <>
       {admin ? <TenantsSection hostTenantId={tenant.id} /> : null}
 
       <SystemsSection tenant={tenant} systemId={systemId} />

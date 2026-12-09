@@ -352,6 +352,7 @@ function start(params: PanelParams): void {
           align=${chat.welcomeAlign}
           icon=${welcomeIcon}
           heading-size=${chat.welcomeHeadingSize}
+          ?clamp=${chat.welcomeClamp}
           start-icon=${welcomeStartIcon}
           @ds-start=${startChat}
           @ds-close=${() => post(params, { type: 'close' })}
@@ -424,6 +425,7 @@ function start(params: PanelParams): void {
                   ?disabled=${!signedIn()}
                   placeholder=${status || chat.placeholder}
                   send-icon=${chat.sendIcon}
+                  .maxLength=${chat.maxLength || undefined}
                   ?attachments=${chat.attachments}
                   ?emoji=${chat.emoji}
                   ?emoji-open=${state.overlay === 'emoji'}

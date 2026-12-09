@@ -42,6 +42,7 @@ import {
   parseRenameSystem,
   parseTemplate,
   parseUpdateTenant,
+  parseWidget,
   systemFieldOf,
   type ActionState,
   type Parsed,
@@ -270,6 +271,22 @@ export async function revokeEmbedKeyAction(_prev: ActionState, form: FormData): 
   return run(null, () => parseKeyId(form), async (tenant, keyId) => {
     await embedSettings.revokeKey(tenant, keyId);
     return `Key ${keyId} is revoked: its secret no longer mints tokens.`;
+  });
+}
+
+// ------------------------------------------------------------------ chat widget
+
+export async function saveWidgetAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(null, () => parseWidget(form), async (tenant, widget) => {
+    await embedSettings.saveWidget(tenant, widget);
+    return 'Chat widget settings saved. Copy the updated snippet to your sites.';
+  });
+}
+
+export async function resetWidgetAction(): Promise<ActionState> {
+  return run(null, () => ({ ok: true, value: null }), async (tenant) => {
+    await embedSettings.resetWidget(tenant);
+    return 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.';
   });
 }
 

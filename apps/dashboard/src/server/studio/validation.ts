@@ -4,6 +4,7 @@
  * the Studio, the compiler or a path unchecked. Values the compiler can judge
  * (token values, documents) are still sanitized again by the compiler.
  */
+import { readWidget, type EmbedWidget } from '@ds/embed/config';
 import { assertValidVersion, colorModes, presetList, type ColorMode } from '@ds/tokens';
 import { inputLimits, sanitizeValue, type DtcgDocument, type ImportInput, type ResolverDocument, type Seed } from '@ds/token-compiler';
 import { normalizeHost, tenantProblems, variantProblem, type Tenant } from '../../tenants';
@@ -12,6 +13,7 @@ import { canonicalNames } from '../catalog';
 import { convertExportZip, EXPORT_ZIP_LIMITS } from './export-zip';
 import { FONT_NAME_PATTERN, MAX_FONT_BYTES, woff2Problem } from './fonts';
 import { publishBumps, type PublishBump } from './versions';
+import { datasetKey, WIDGET_FIELDS } from './widget';
 
 /** What a Studio form shows after submitting. */
 export interface ActionState {
@@ -309,6 +311,28 @@ export function parseOrigin(form: FormData): Parsed<string> {
 export function parseKeyId(form: FormData): Parsed<string> {
   const id = text(form, 'keyId') ?? '';
   return KEY_ID.test(id) ? ok(id) : invalid({}, 'Unknown key.');
+}
+
+// ------------------------------------------------------------------ chat widget
+
+/**
+ * The Chat widget tab's settings, checked by the loader's own readers (`readWidget`), so the
+ * Studio accepts exactly what the widget accepts. Fields absent from the form take their
+ * defaults; for a flag the form sends `false` before its checkbox, so the last value wins.
+ */
+export function parseWidget(form: FormData): Parsed<EmbedWidget> {
+  const dataset: Record<string, string> = {};
+  for (const key of WIDGET_FIELDS) {
+    const values = form.getAll(key).filter((v): v is string => typeof v === 'string');
+    if (values.length) dataset[key] = values.at(-1)!;
+  }
+  try {
+    return ok(readWidget(dataset));
+  } catch (error) {
+    const message = error instanceof Error ? error.message.replace(/^\[ds-chat\] /, '') : String(error);
+    const attribute = /data-[a-z-]+/.exec(message)?.[0];
+    return invalid(attribute ? { [datasetKey(attribute)]: message } : {}, attribute ? 'Check the highlighted fields.' : message);
+  }
 }
 
 // ------------------------------------------------------------------ design systems

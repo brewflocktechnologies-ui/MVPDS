@@ -7,7 +7,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { E2E_EMBED_HOST_PORT, E2E_PLATFORM_ORIGIN } from '../playwright.config';
-import { host, onboard, publish, submit, tokensOf } from './studio-helpers';
+import { host, onboard, publish, submit, tokensOf, widgetField } from './studio-helpers';
 
 const TENANT = 'wonka';
 const HOST_ORIGIN = `http://localhost:${E2E_EMBED_HOST_PORT}`;
@@ -20,7 +20,7 @@ test.describe.configure({ mode: 'serial', timeout: 90_000 });
 test.use({ colorScheme: 'light' });
 
 /** The tenant site: one page with the snippet, and its backend's token endpoint (it holds the secret). */
-const site = { secret: '', server: undefined as Server | undefined };
+const site = { secret: '', server: undefined as Server | undefined, snippet: '' };
 
 const mint = (secret: string, origin = HOST_ORIGIN) =>
   fetch(TOKEN_URL, {
@@ -34,7 +34,7 @@ const page = (origin: string) => `<!doctype html>
 <script>
   window.dsChat = { getToken: () => fetch('/backend/embed-token', { method: 'POST' }).then((r) => (r.ok ? r.json().then((b) => b.token) : undefined)) };
 </script>
-<script src="${E2E_PLATFORM_ORIGIN}/embed/v1/loader.js" data-system="${TENANT}" data-mode="light" async></script>
+${site.snippet || `<script src="${E2E_PLATFORM_ORIGIN}/embed/v1/loader.js" data-system="${TENANT}" data-mode="light" async></script>`}
 </head><body><main><h1>Wonka shop on ${origin}</h1></main></body></html>`;
 
 test.beforeAll(async () => {
@@ -104,6 +104,8 @@ test('a Studio admin allows the site and issues a secret; the site embeds the ch
   const session = shop.waitForResponse((r) => r.url() === `${E2E_PLATFORM_ORIGIN}/api/embed/session`);
   await shop.goto(HOST_ORIGIN);
   await launcher(shop).click();
+  // The panel opens on the welcome card; its start button goes to the conversation.
+  await panelFrame(shop).getByRole('button', { name: 'Send us a message' }).click();
   await expect(panelFrame(shop).locator('ds-chat-composer')).not.toHaveAttribute('disabled');
   const sessionResponse = await session;
   expect(sessionResponse.status()).toBe(200);
@@ -114,6 +116,185 @@ test('a Studio admin allows the site and issues a secret; the site embeds the ch
   const frame = shop.frames().find((f) => f.url().startsWith(`${E2E_PLATFORM_ORIGIN}/embed/v1/panel.html`))!;
   expect((await frame.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-background').trim())).toLowerCase()).toBe(brand);
   await context.close();
+});
+
+test('the Studio’s Chat widget snippet drives the real widget: the hint, the greeting and the chat window', async ({ page: studio, browser }) => {
+  await studio.goto(`${host(TENANT)}/studio?tab=chat`);
+  const fill = async (key: string, value: string) => {
+    const field = await widgetField(studio, key);
+    if ((await field.evaluate((el) => el.tagName)) === 'SELECT') await field.selectOption(value);
+    else await field.fill(value);
+  };
+  const settings: Record<string, string> = {
+    // The launcher hint.
+    hint: 'Need help?',
+    hintTrigger: 'always',
+    hintPlacement: 'top',
+    hintTone: 'brand',
+    // The launcher.
+    launcherSize: 'lg',
+    launcherShape: 'rounded',
+    launcherRing: 'always',
+    launcherAttention: 'pulse',
+    // The greeting.
+    greetHeading: 'Hello from Wonka',
+    greet: 'Golden tickets are back.',
+    greetDelay: '0',
+    greetPlaceholder: 'Ask about tickets',
+    // The chat window.
+    brand: 'Wonka Shop',
+    agentName: 'Oompa',
+    presence: 'online',
+    welcomeHeading: 'Welcome to the factory',
+    welcomeStartLabel: 'Ask Oompa',
+    welcomeLayout: 'boxed',
+    consent: 'Chats are kept for 30 days.',
+    placeholder: 'Ask the factory',
+    sendIcon: 'arrow-up',
+    poweredBy: 'Wonka',
+    poweredByLink: 'https://wonka.example/about',
+    endChatMessage: 'Leave the factory?',
+    endChatConfirmLabel: 'Leave',
+    endChatCancelLabel: 'Stay',
+  };
+  for (const [key, value] of Object.entries(settings)) await fill(key, value);
+  await (await widgetField(studio, 'greetInput')).check();
+  await (await widgetField(studio, 'launcherHideOnOpen')).check();
+  await (await widgetField(studio, 'attachments')).uncheck();
+  await (await widgetField(studio, 'emoji')).uncheck();
+  await (await widgetField(studio, 'transcript')).uncheck();
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+
+  // The site pastes the snippet exactly as the Studio shows it (the Embed card shows the same one).
+  await studio.reload();
+  const snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
+  await studio.goto(`${host(TENANT)}/studio`);
+  expect(await studio.getByTestId('embed-snippet').textContent()).toBe(snippet);
+  expect(snippet).toContain('data-greet-input="true"');
+  expect(snippet).toContain('data-launcher-hide-on-open="true"');
+  site.snippet = snippet;
+
+  const context = await browser.newContext({ colorScheme: 'light' });
+  const shop = await context.newPage();
+  try {
+    await shop.goto(HOST_ORIGIN);
+    // The launcher hint, with its look.
+    await expect(shop.getByText('Need help?')).toBeVisible();
+    const hint = await shop.locator('ds-chat-widget-v1').evaluate((widget) => {
+      const launcher = [...widget.shadowRoot!.querySelectorAll('*')].find((el) => 'hintTone' in el) as unknown as Record<string, unknown>;
+      return {
+        text: launcher.hint,
+        trigger: launcher.hintTrigger,
+        placement: launcher.hintPlacement,
+        tone: launcher.hintTone,
+        launcher: [launcher.size, launcher.shape, launcher.ring, launcher.hideOnOpen, launcher.attention],
+      };
+    });
+    expect(hint).toEqual({ text: 'Need help?', trigger: 'always', placement: 'top', tone: 'brand', launcher: ['lg', 'rounded', 'always', true, 'pulse'] });
+
+    // The greeting, opened after its 0 s delay, with its first-message field.
+    await expect(shop.getByText('Hello from Wonka')).toBeVisible();
+    await expect(shop.getByText('Golden tickets are back.')).toBeVisible();
+    await expect(shop.getByPlaceholder('Ask about tickets')).toBeVisible();
+
+    // The chat window: the launcher is named after the brand; the welcome card has its copy and layout.
+    const chatButton = shop.getByRole('button', { name: 'Chat with Wonka Shop' });
+    await chatButton.click();
+    const panel = panelFrame(shop);
+    // Hidden while the chat is open (data-launcher-hide-on-open): the panel closes it.
+    await expect(chatButton).toBeHidden();
+    await expect(shop.locator('ds-chat-widget-v1 iframe')).toHaveAttribute('title', 'Chat with Wonka Shop');
+    await expect(panel.getByRole('heading', { name: 'Welcome to the factory' })).toBeVisible();
+    await expect(panel.locator('ds-welcome-card')).toHaveAttribute('layout', 'boxed');
+    await panel.getByRole('button', { name: 'Ask Oompa' }).click();
+    await expect(panel.locator('ds-chat-composer')).not.toHaveAttribute('disabled');
+
+    await expect(panel.getByRole('heading', { name: 'Wonka Shop', exact: true })).toBeVisible();
+    await expect(panel.locator('ds-chat-header')).toContainText('Oompa · Online');
+    await expect(panel.locator('ds-consent-banner')).toContainText('Chats are kept for 30 days.');
+    await expect(panel.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Ask the factory');
+    await expect(panel.locator('ds-chat-composer')).toHaveAttribute('send-icon', 'arrow-up');
+    await expect(panel.getByRole('button', { name: 'Attach a file' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Add an emoji' })).toHaveCount(0);
+    await expect(panel.getByRole('link', { name: 'Wonka' })).toHaveAttribute('href', 'https://wonka.example/about');
+
+    // The options menu has End chat only (no transcript), with the configured copy.
+    await panel.getByRole('button', { name: 'Chat options' }).click();
+    const menu = panel.getByRole('menu', { name: 'Chat options' });
+    await expect(menu.getByRole('menuitem')).toHaveCount(1);
+    await menu.getByRole('menuitem', { name: 'End chat' }).click();
+    const dialog = panel.getByRole('dialog', { name: 'Leave' });
+    await expect(dialog).toContainText('Leave the factory?');
+    await dialog.getByRole('button', { name: 'Stay' }).click();
+
+    // Escape in the panel closes the chat: the launcher is back and has focus.
+    await expect(dialog).toBeHidden();
+    await shop.keyboard.press('Escape');
+    await expect(chatButton).toBeVisible();
+    await expect(chatButton).toBeFocused();
+  } finally {
+    await context.close();
+    site.snippet = '';
+  }
+});
+
+test('the Studio’s chat card drives the real widget: the card in the start corner, no greeting, the chat opened from its call to action, then the bar', async ({ page: studio, browser }) => {
+  await studio.goto(`${host(TENANT)}/studio?tab=chat`);
+  await submit(studio, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
+  const settings: Record<string, string> = {
+    trigger: 'chatcard',
+    corner: 'start',
+    chatbarText: 'Questions about tickets?',
+    chatbarCardText: 'An Oompa replies in minutes.',
+    chatbarCta: 'Ask an Oompa',
+    chatbarTone: 'brand',
+    chatbarIcon: 'sparkles',
+    greet: 'Never shown with the card',
+    maxLength: '140',
+  };
+  for (const [key, value] of Object.entries(settings)) {
+    const field = await widgetField(studio, key);
+    if ((await field.evaluate((el) => el.tagName)) === 'SELECT') await field.selectOption(value);
+    else await field.fill(value);
+  }
+  await (await widgetField(studio, 'welcomeClamp')).check();
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await studio.reload();
+  const snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
+  expect(snippet).toContain('data-trigger="chatcard"');
+  expect(snippet).toContain('data-chatbar-cta="Ask an Oompa"');
+  site.snippet = snippet;
+
+  const context = await browser.newContext({ colorScheme: 'light' });
+  const shop = await context.newPage();
+  try {
+    await shop.goto(HOST_ORIGIN);
+    const widget = shop.locator('ds-chat-widget-v1');
+    const card = shop.getByRole('button', { name: /Questions about tickets\?/ });
+    await expect(card).toBeVisible();
+    await expect(widget).toContainText('An Oompa replies in minutes.');
+    await expect(widget).toContainText('Ask an Oompa');
+    // No launcher, and no greeting with the card.
+    await expect(shop.getByRole('button', { name: 'Chat', exact: true })).toHaveCount(0);
+    await expect(shop.getByText('Never shown with the card')).toHaveCount(0);
+    // Docked in the start corner: the left edge in a left-to-right page.
+    const box = (await card.boundingBox())!;
+    expect(box.x).toBeLessThan((shop.viewportSize()!.width) / 2);
+
+    await card.click();
+    const panel = panelFrame(shop);
+    await expect(panel.locator('ds-welcome-card')).toHaveAttribute('clamp', '');
+    await panel.getByRole('button', { name: 'Send us a message' }).click();
+    expect(await panel.locator('ds-chat-composer').evaluate((el) => (el as unknown as { maxLength?: number }).maxLength)).toBe(140);
+
+    // Closed again, the card has become the bar.
+    await shop.keyboard.press('Escape');
+    const layout = await widget.evaluate((el) => el.shadowRoot!.querySelector('.chatbar')!.getAttribute('layout'));
+    expect(layout).toBe('bar');
+  } finally {
+    await context.close();
+    site.snippet = '';
+  }
 });
 
 test('the token endpoint: a wrong secret is 401, a non-allow-listed origin is 403', async () => {

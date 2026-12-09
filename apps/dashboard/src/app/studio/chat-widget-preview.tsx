@@ -1,0 +1,738 @@
+'use client';
+
+/**
+ * Live preview of the chat widget's customisation, laid out as the old customisation form's: a
+ * mock host page in a browser frame with the widget docked in its corner. It behaves like the
+ * embed: the greeting arrives after its delay, the launcher (or the chat bar or card) opens the
+ * chat window, the welcome card starts the conversation, messages can be sent (no one answers:
+ * there is no chat backend here), the options menu, emoji picker, end-chat dialog and expand work,
+ * and the chat closes from its header or with Escape. It follows `widget.ts` (the host page) and
+ * `panel.ts` (the window) and uses the same Lit components (registered by /vendor/ds-lit.js) with
+ * the tenant's published tokens, in light or dark, at a desktop or mobile width.
+ *
+ * Editing a field shows the part it changes (`focus`): the greeting, the welcome card, the
+ * conversation or the closed trigger. `replay` starts the visit again.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { cn } from '@ds/react';
+import { DesignSystemProvider } from '@ds/engine/react';
+import { CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, type EmbedWidget } from '@ds/embed/config';
+import type { ColorMode, DesignSystem } from '@ds/tokens';
+
+type LitElementProps<T = object> = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & T;
+/** A Lit event listener: React 19 adds `on<event name>` on a custom element with addEventListener. */
+type On<D = unknown> = (event: CustomEvent<D>) => void;
+
+// The Lit tags this preview renders besides those of preview.tsx.
+declare module 'react' {
+  namespace JSX {
+    interface IntrinsicElements {
+      'ds-chat-launcher': LitElementProps<{
+        open?: boolean;
+        label?: string;
+        size?: string;
+        shape?: string;
+        ring?: string;
+        'hide-on-open'?: boolean;
+        'hover-dots'?: boolean;
+        attention?: string;
+        icon?: string;
+        'open-icon'?: string;
+        hint?: string;
+        'hint-trigger'?: string;
+        'hint-placement'?: string;
+        'hint-arrow'?: boolean;
+        'hint-tone'?: string;
+        'hint-shape'?: string;
+        'hint-size'?: string;
+        'hint-outline'?: boolean;
+        'hint-elevation'?: string;
+        'onds-open-change'?: On<{ open: boolean }>;
+      }>;
+      'ds-greet-window': LitElementProps<{
+        open?: boolean;
+        heading?: string;
+        text?: string;
+        icon?: string;
+        'media-size'?: string;
+        'media-align'?: string;
+        'media-motion'?: string;
+        'text-align'?: string;
+        'dismiss-placement'?: string;
+        input?: boolean;
+        'input-layout'?: string;
+        'input-placement'?: string;
+        'input-delay'?: number;
+        placeholder?: string;
+        'onds-open'?: On;
+        'onds-dismiss'?: On;
+        'onds-greet-submit'?: On<{ text: string }>;
+      }>;
+      'ds-chatbar': LitElementProps<{
+        layout?: string;
+        open?: boolean;
+        'cta-label'?: string;
+        icon?: string;
+        size?: string;
+        shape?: string;
+        tone?: string;
+        align?: string;
+        fill?: string;
+        flat?: boolean;
+        'hide-on-open'?: boolean;
+        truncate?: boolean;
+        'hover-zoom'?: boolean;
+        'onds-open-change'?: On<{ open: boolean }>;
+      }>;
+      'ds-chat-panel': LitElementProps<{ open?: boolean; fill?: boolean; label?: string }>;
+      'ds-chat-header': LitElementProps<{
+        heading?: string;
+        status?: string;
+        presence?: string;
+        expandable?: boolean;
+        expanded?: boolean;
+        'onds-close'?: On;
+        'onds-expand-toggle'?: On<{ expanded: boolean }>;
+      }>;
+      'ds-welcome-card': LitElementProps<{
+        heading?: string;
+        description?: string;
+        'start-heading'?: string;
+        'start-label'?: string;
+        'reply-time'?: string;
+        layout?: string;
+        fill?: string;
+        align?: string;
+        icon?: string;
+        'heading-size'?: string;
+        'start-icon'?: string;
+        clamp?: boolean;
+        'onds-start'?: On;
+        'onds-close'?: On;
+      }>;
+      'ds-chat-status': LitElementProps<{ state?: string; 'onds-start-new'?: On }>;
+      'ds-message-list': LitElementProps<{ label?: string }>;
+      'ds-consent-banner': LitElementProps<{ 'onds-dismiss'?: On }>;
+      'ds-quick-replies': LitElementProps<{ replies?: string[]; 'onds-quick-reply'?: On<{ value: string }> }>;
+      'ds-chat-composer': LitElementProps<{
+        placeholder?: string;
+        'send-icon'?: string;
+        'max-length'?: number;
+        attachments?: boolean;
+        emoji?: boolean;
+        'emoji-open'?: boolean;
+        'onds-send'?: On<{ text: string }>;
+        'onds-attach'?: On;
+        'onds-emoji-toggle'?: On;
+      }>;
+      'ds-menu': LitElementProps<{ open?: boolean; label?: string; 'onds-close'?: On; 'onds-select'?: On<{ value: string }> }>;
+      'ds-menu-item': LitElementProps<{ value?: string }>;
+      'ds-emoji-picker': LitElementProps<{ open?: boolean; 'onds-close'?: On; 'onds-emoji'?: On<{ emoji: string }> }>;
+      'ds-confirm-dialog': LitElementProps<{
+        open?: boolean;
+        heading?: string;
+        message?: string;
+        'confirm-label'?: string;
+        'cancel-label'?: string;
+        'onds-confirm'?: On;
+        'onds-cancel'?: On;
+      }>;
+      'ds-icon-button': LitElementProps<{ variant?: string; label?: string; expanded?: boolean }>;
+      'ds-icon': LitElementProps<{ name?: string }>;
+      'ds-chat-footer': LitElementProps;
+    }
+  }
+}
+
+export const previewDevices = ['desktop', 'mobile'] as const;
+export type PreviewDevice = (typeof previewDevices)[number];
+/** The part of the widget a field changes, which the preview then shows. */
+export type PreviewArea = 'closed' | 'greeting' | 'welcome' | 'chat';
+
+/** The part of the widget the field with this dataset name changes. */
+export function previewAreaOf(key: string): PreviewArea {
+  if (key.startsWith('greet')) return 'greeting';
+  if (key.startsWith('welcome')) return 'welcome';
+  if (key === 'trigger' || key === 'corner' || key.startsWith('hint') || key.startsWith('launcher') || key.startsWith('chatbar')) return 'closed';
+  return 'chat';
+}
+
+type Greeting = NonNullable<EmbedWidget['greeting']>;
+type View = 'welcome' | 'chat' | 'closed';
+type Overlay = '' | 'options' | 'attach' | 'emoji';
+interface Message {
+  id: number;
+  sender: 'own' | 'other' | 'system';
+  author: string;
+  text: string;
+  time: string;
+}
+
+// As the embed's panel (panel.ts).
+const AGENT_GREETING = 'Hi! How can we help you today?';
+const REPLIES = ['Track my order', 'Talk to a person'];
+const presenceText = { online: 'Online', away: 'Away', busy: 'Busy', offline: 'Offline' } as const;
+const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** The visit's state: what the visitor has done on the page and in the chat window. */
+function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { area: PreviewArea; n: number } | undefined, replay: number) {
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<View>('welcome');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [replies, setReplies] = useState<string[]>([]);
+  const [overlay, setOverlay] = useState<Overlay>('');
+  const [expanded, setExpanded] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [consentDismissed, setConsentDismissed] = useState(false);
+  const [greetingDue, setGreetingDue] = useState(false);
+  const [greetingRetired, setGreetingRetired] = useState(false);
+  /** The chat has been opened once: the launcher's hint is retired. */
+  const [opened, setOpened] = useState(false);
+  /** Counts visits: the trigger is a new element in each (a page load in the embed). */
+  const [visitKey, setVisitKey] = useState(0);
+  const nextId = useRef(0);
+  const { chat } = widget;
+  const trigger = (widget.layout ?? LAYOUT_DEFAULTS).trigger;
+  // Read by the handlers below, which run after a render.
+  const seeded = useRef(false);
+  seeded.current = messages.length > 0;
+
+  const push = useCallback((message: Omit<Message, 'id' | 'time'>) => setMessages((list) => [...list, { ...message, id: nextId.current++, time: time() }]), []);
+  // As the panel: the agent's first message and the suggested replies, once per conversation.
+  const startChat = useCallback(() => {
+    if (!seeded.current) {
+      seeded.current = true;
+      push({ sender: 'other', author: chat.agentName, text: AGENT_GREETING });
+      setReplies(REPLIES);
+    }
+    setOverlay('');
+    setView('chat');
+  }, [chat.agentName, push]);
+  const send = (text: string) => {
+    if (!text.trim()) return;
+    push({ sender: 'own', author: 'You', text });
+    setReplies([]);
+  };
+  const openChat = () => {
+    setOpen(true);
+    setOpened(true);
+    setGreetingRetired(true);
+    if (!chat.welcome && view === 'welcome') startChat();
+  };
+  const closeChat = () => {
+    setOpen(false);
+    setOverlay('');
+  };
+  const restartChat = () => {
+    setMessages([]);
+    seeded.current = false;
+    setReplies([]);
+    setExpanded(false);
+    setConsentDismissed(false);
+    if (chat.welcome) setView('welcome');
+    else startChat();
+  };
+
+  // The greeting arrives after its delay (again on Replay).
+  const delay = greeting?.delay ?? 0;
+  useEffect(() => {
+    setGreetingDue(false);
+    const timer = setTimeout(() => setGreetingDue(true), delay * 1000);
+    return () => clearTimeout(timer);
+  }, [replay, delay]);
+
+  /** A new visit: the closed widget, no conversation, the hint and the greeting back. */
+  const newVisit = () => {
+    setOpen(false);
+    setOpened(false);
+    setView('welcome');
+    setMessages([]);
+    seeded.current = false;
+    setReplies([]);
+    setOverlay('');
+    setExpanded(false);
+    setConfirmOpen(false);
+    setConsentDismissed(false);
+    setGreetingRetired(false);
+    setVisitKey((k) => k + 1);
+  };
+
+  // Replay, or another trigger (a different widget): a new visit.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    newVisit();
+  }, [replay, trigger]);
+
+  // An edited field: show the part it changes.
+  useEffect(() => {
+    if (!focus) return;
+    setOverlay('');
+    setConfirmOpen(false);
+    switch (focus.area) {
+      case 'closed':
+        setOpen(false);
+        break;
+      case 'greeting':
+        // The greeting is seen before the chat is opened: a new visit, with the greeting already due.
+        newVisit();
+        setGreetingDue(true);
+        break;
+      case 'welcome':
+        setOpen(true);
+        setView('welcome');
+        break;
+      case 'chat':
+        setOpen(true);
+        if (view !== 'chat') startChat();
+        break;
+    }
+    // Only a new edit moves the preview, not the visit's own changes.
+  }, [focus?.n]);
+
+  return {
+    visitKey,
+    open,
+    view: chat.welcome || view !== 'welcome' ? view : 'chat',
+    messages,
+    replies,
+    overlay,
+    expanded,
+    confirmOpen,
+    consentDismissed,
+    greetingShown: greetingDue && !open,
+    greetingRetired,
+    hintShown: !opened,
+    openChat,
+    closeChat,
+    toggle: (next: boolean) => (next ? openChat() : closeChat()),
+    startChat,
+    send,
+    restartChat,
+    setExpanded,
+    toggleOverlay: (next: Exclude<Overlay, ''>) => setOverlay((o) => (o === next ? '' : next)),
+    closeOverlay: () => setOverlay(''),
+    dismissConsent: () => setConsentDismissed(true),
+    dismissGreeting: () => setGreetingRetired(true),
+    greetSubmit: (text: string) => {
+      openChat();
+      startChat();
+      send(text);
+    },
+    askEndChat: () => setConfirmOpen(true),
+    cancelEndChat: () => setConfirmOpen(false),
+    endChat: () => {
+      setConfirmOpen(false);
+      push({ sender: 'system', author: '', text: 'You ended the chat' });
+      setOverlay('');
+      setView('closed');
+    },
+    pictureRefused: () => push({ sender: 'system', author: '', text: 'Pictures are sent from your site; the preview does not send them' }),
+  };
+}
+
+type Visit = ReturnType<typeof useVisit>;
+
+/** The conversation as plain text, saved by the browser (as the embed's transcript). */
+function downloadTranscript(messages: readonly Message[]) {
+  const lines = messages.map((m) => (m.sender === 'system' ? `— ${m.text}` : `[${m.time}] ${m.author}: ${m.text}`));
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'chat-transcript.txt';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** The chat window as the panel shows it: the welcome card, the conversation, or the ended chat. */
+function ChatWindow({ widget, visit }: Readonly<{ widget: EmbedWidget; visit: Visit }>) {
+  const { chat } = widget;
+  const chatting = visit.view === 'chat';
+  const status = chatting && chat.presence !== 'none' ? `${chat.agentName} · ${presenceText[chat.presence]}` : '';
+  const optionsMenu = chat.transcript || chat.endChat;
+  const composer = useRef<HTMLElement & { insertText?: (text: string) => void }>(null);
+  return (
+    <>
+      <ds-chat-panel open fill label={chat.brand} className="min-h-0 flex-auto" suppressHydrationWarning>
+        {visit.view === 'welcome' ? null : (
+          <ds-chat-header
+            slot="header"
+            heading={chat.brand}
+            status={status}
+            presence={status ? chat.presence : ''}
+            expandable={chat.expandable}
+            expanded={visit.expanded}
+            onds-close={visit.closeChat}
+            onds-expand-toggle={(e) => visit.setExpanded(e.detail.expanded)}
+            suppressHydrationWarning
+          >
+            {chatting && optionsMenu ? (
+              <ds-icon-button
+                slot="actions"
+                variant="subtle"
+                label="Chat options"
+                expanded={visit.overlay === 'options'}
+                onClick={() => visit.toggleOverlay('options')}
+                suppressHydrationWarning
+              >
+                <ds-icon name="more-horizontal" suppressHydrationWarning />
+              </ds-icon-button>
+            ) : null}
+          </ds-chat-header>
+        )}
+        {visit.view === 'welcome' ? (
+          <ds-welcome-card
+            heading={chat.welcomeHeading || 'Hi there 👋'}
+            description={chat.welcomeDescription}
+            start-heading={chat.welcomeStartHeading}
+            start-label={chat.welcomeStartLabel}
+            reply-time={chat.welcomeReplyTime}
+            layout={chat.welcomeLayout}
+            fill={chat.welcomeFill}
+            align={chat.welcomeAlign}
+            icon={chat.welcomeIcon}
+            heading-size={chat.welcomeHeadingSize}
+            start-icon={chat.welcomeStartIcon}
+            clamp={chat.welcomeClamp}
+            onds-start={visit.startChat}
+            onds-close={visit.closeChat}
+            suppressHydrationWarning
+          />
+        ) : visit.view === 'closed' ? (
+          <ds-chat-status state="closed" onds-start-new={visit.restartChat} suppressHydrationWarning />
+        ) : (
+          <ds-message-list label="Conversation" suppressHydrationWarning>
+            {chat.consent && !visit.consentDismissed ? (
+              <ds-consent-banner onds-dismiss={visit.dismissConsent} suppressHydrationWarning>
+                <span>{chat.consent}</span>
+              </ds-consent-banner>
+            ) : null}
+            {visit.messages.map((m) => (
+              <ds-message-bubble key={m.id} sender={m.sender} author={m.author} time={m.sender === 'system' ? '' : m.time} suppressHydrationWarning>
+                {m.text}
+              </ds-message-bubble>
+            ))}
+          </ds-message-list>
+        )}
+        {visit.overlay === 'options' ? (
+          <ds-menu
+            slot="header-overlay"
+            open
+            label="Chat options"
+            onds-close={visit.closeOverlay}
+            onds-select={(e) => (e.detail.value === 'transcript' ? downloadTranscript(visit.messages) : visit.askEndChat())}
+            suppressHydrationWarning
+          >
+            {chat.transcript ? (
+              <ds-menu-item value="transcript" suppressHydrationWarning>
+                <ds-icon slot="icon" name="download" suppressHydrationWarning />
+                Download transcript
+              </ds-menu-item>
+            ) : null}
+            {chat.endChat ? (
+              <ds-menu-item value="end" suppressHydrationWarning>
+                <ds-icon slot="icon" name="power" suppressHydrationWarning />
+                End chat
+              </ds-menu-item>
+            ) : null}
+          </ds-menu>
+        ) : null}
+        {visit.overlay === 'attach' ? (
+          <ds-menu slot="overlay" open label="Attach" onds-close={visit.closeOverlay} onds-select={visit.pictureRefused} suppressHydrationWarning>
+            <ds-menu-item value="image" suppressHydrationWarning>
+              <ds-icon slot="icon" name="image" suppressHydrationWarning />
+              Send an image
+            </ds-menu-item>
+          </ds-menu>
+        ) : null}
+        {visit.overlay === 'emoji' ? (
+          <ds-emoji-picker
+            slot="overlay"
+            open
+            onds-close={visit.closeOverlay}
+            onds-emoji={(e) => {
+              visit.closeOverlay();
+              composer.current?.insertText?.(e.detail.emoji);
+            }}
+            suppressHydrationWarning
+          />
+        ) : null}
+        {chatting && visit.replies.length ? (
+          <ds-quick-replies slot="composer" className="chat-replies" replies={visit.replies} onds-quick-reply={(e) => visit.send(e.detail.value)} suppressHydrationWarning />
+        ) : null}
+        {chatting ? (
+          <ds-chat-composer
+            ref={composer}
+            slot="composer"
+            placeholder={chat.placeholder}
+            send-icon={chat.sendIcon}
+            {...(chat.maxLength ? { 'max-length': chat.maxLength } : {})}
+            attachments={chat.attachments}
+            emoji={chat.emoji}
+            emoji-open={visit.overlay === 'emoji'}
+            onds-send={(e) => visit.send(e.detail.text)}
+            onds-attach={() => visit.toggleOverlay('attach')}
+            onds-emoji-toggle={() => visit.toggleOverlay('emoji')}
+            suppressHydrationWarning
+          />
+        ) : null}
+        {chat.poweredBy ? (
+          <ds-chat-footer slot="footer" suppressHydrationWarning>
+            Powered by{' '}
+            {chat.poweredByLink ? (
+              <a href={chat.poweredByLink} target="_blank" rel="noopener noreferrer">
+                {chat.poweredBy}
+              </a>
+            ) : (
+              chat.poweredBy
+            )}
+          </ds-chat-footer>
+        ) : null}
+      </ds-chat-panel>
+      <ds-confirm-dialog
+        open={visit.confirmOpen}
+        heading={chat.endChatConfirmLabel}
+        message={chat.endChatMessage}
+        confirm-label={chat.endChatConfirmLabel}
+        cancel-label={chat.endChatCancelLabel}
+        onds-confirm={visit.endChat}
+        onds-cancel={visit.cancelEndChat}
+        suppressHydrationWarning
+      />
+    </>
+  );
+}
+
+/** The greeting, as the embed shows it next to the closed trigger. */
+function GreetingCard({ greeting, open, visit, sample }: Readonly<{ greeting: Greeting; open: boolean; visit: Visit; sample: boolean }>) {
+  return (
+    <ds-greet-window
+      open={open}
+      heading={greeting.heading}
+      text={greeting.text}
+      icon={greeting.icon}
+      media-size={greeting.mediaSize}
+      media-align={greeting.mediaAlign}
+      media-motion={greeting.mediaMotion}
+      text-align={greeting.textAlign}
+      dismiss-placement={greeting.dismissPlacement}
+      input={greeting.input}
+      input-layout={greeting.inputLayout}
+      input-placement={greeting.inputPlacement}
+      input-delay={greeting.inputDelay}
+      placeholder={greeting.placeholder}
+      onds-open={visit.openChat}
+      onds-dismiss={visit.dismissGreeting}
+      onds-greet-submit={(e) => visit.greetSubmit(e.detail.text)}
+      // As the embed: a closed greeting is invisible and must not catch clicks meant for the page.
+      className={open ? undefined : 'pointer-events-none'}
+      data-testid="chat-preview-greeting"
+      data-sample={sample || undefined}
+      suppressHydrationWarning
+    />
+  );
+}
+
+/**
+ * How the dock stacks for each corner, as the loader's `.dock`: it covers the page inset by the
+ * margin, the trigger in the corner and the window or greeting next to it (below it in the top corners).
+ */
+const cornerClass: Record<NonNullable<EmbedWidget['layout']>['corner'], string> = {
+  end: 'flex-col items-end',
+  start: 'flex-col items-start',
+  'top-end': 'flex-col-reverse items-end',
+  'top-start': 'flex-col-reverse items-start',
+};
+
+/** The widget docked in the page's corner: the window or the greeting next to the trigger. */
+function Dock({ widget, visit, greeting, sample }: Readonly<{ widget: EmbedWidget; visit: Visit; greeting?: Greeting; sample: boolean }>) {
+  const { layout = LAYOUT_DEFAULTS, chat } = widget;
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    // As the embed: Escape closes a popup first, then the chat (dialogs and menus handle their own).
+    if (event.key !== 'Escape' || event.defaultPrevented || visit.confirmOpen) return;
+    if (visit.overlay) visit.closeOverlay();
+    else if (visit.open) visit.closeChat();
+  };
+  return (
+    <div
+      className={cn('pointer-events-none absolute inset-xxl flex justify-end gap-m *:pointer-events-auto', cornerClass[layout.corner])}
+      data-testid="chat-preview-dock"
+      data-corner={layout.corner}
+      onKeyDown={onKeyDown}
+    >
+      {visit.open ? (
+        // As the loader's frame: its size, shrinking to fit a short page (the trigger keeps its own) and a narrow one.
+        <div className={cn('chat-window flex min-h-0 max-w-full flex-col', visit.expanded && 'chat-window-large')} data-testid="chat-preview-window" data-view={visit.view}>
+          <ChatWindow widget={widget} visit={visit} />
+        </div>
+      ) : null}
+      {greeting && !visit.greetingRetired ? <GreetingCard greeting={greeting} open={visit.greetingShown} visit={visit} sample={sample} /> : null}
+      {layout.trigger === 'launcher' ? (
+        <Launcher widget={widget} visit={visit} label={chat.brand === 'Chat' ? 'Chat' : `Chat with ${chat.brand}`} />
+      ) : (
+        <Chatbar widget={widget} visit={visit} card={layout.trigger === 'chatcard'} />
+      )}
+    </div>
+  );
+}
+
+function Launcher({ widget, visit, label }: Readonly<{ widget: EmbedWidget; visit: Visit; label: string }>) {
+  const { hint, launcher = LAUNCHER_DEFAULTS } = widget;
+  return (
+    <ds-chat-launcher
+      // A new element when the motion changes and in each visit, so the preview plays it again (the embed plays it once, after load).
+      key={`${launcher.attention}-${visit.visitKey}`}
+      open={visit.open}
+      label={label}
+      size={launcher.size}
+      shape={launcher.shape}
+      ring={launcher.ring}
+      hide-on-open={launcher.hideOnOpen}
+      hover-dots={launcher.hoverDots}
+      attention={launcher.attention}
+      icon={launcher.icon}
+      open-icon={launcher.openIcon}
+      // As the embed: the hint is retired once the chat has been opened.
+      hint={visit.hintShown ? (hint?.text ?? '') : ''}
+      hint-trigger={hint?.trigger}
+      hint-placement={hint?.placement}
+      hint-arrow={hint?.arrow}
+      hint-tone={hint?.tone}
+      hint-shape={hint?.shape}
+      hint-size={hint?.size}
+      hint-outline={hint?.outline}
+      hint-elevation={hint?.elevation}
+      onds-open-change={(e) => visit.toggle(e.detail.open)}
+      data-testid="chat-preview-launcher"
+      suppressHydrationWarning
+    />
+  );
+}
+
+/** The chat bar, or the chat card (it collapses to the bar by itself once the chat has been opened and closed). */
+function Chatbar({ widget, visit, card }: Readonly<{ widget: EmbedWidget; visit: Visit; card: boolean }>) {
+  const chatbar = widget.chatbar ?? CHATBAR_DEFAULTS;
+  return (
+    <ds-chatbar
+      // A new element when the layout changes and in each visit: a collapsed card stays the bar, which a changed attribute would not undo.
+      key={`${card ? 'card' : 'bar'}-${visit.visitKey}`}
+      layout={card ? 'card' : 'bar'}
+      open={visit.open}
+      cta-label={chatbar.cta}
+      icon={chatbar.icon}
+      size={chatbar.size}
+      shape={chatbar.shape}
+      tone={chatbar.tone}
+      align={chatbar.align}
+      fill={chatbar.fill}
+      flat={chatbar.flat}
+      hide-on-open={chatbar.hideOnOpen}
+      truncate={chatbar.truncate}
+      hover-zoom={chatbar.hoverZoom}
+      onds-open-change={(e) => visit.toggle(e.detail.open)}
+      data-testid="chat-preview-chatbar"
+      suppressHydrationWarning
+    >
+      {chatbar.text}
+      {card && chatbar.cardText ? <span slot="text">{chatbar.cardText}</span> : null}
+    </ds-chatbar>
+  );
+}
+
+/** A stand-in for the tenant's own site, drawn with its design system's neutral tokens. */
+function HostPage({ device }: Readonly<{ device: PreviewDevice }>) {
+  return (
+    <div className="flex flex-col gap-xl p-l text-foreground-1" aria-hidden="true">
+      <div className="flex items-center justify-between gap-m">
+        <span className="font-semibold">Your company</span>
+        {device === 'desktop' ? (
+          <span className="flex gap-l text-300 text-foreground-2">
+            <span>Solutions</span>
+            <span>Pricing</span>
+            <span>About</span>
+          </span>
+        ) : null}
+        <span className="rounded-control bg-brand px-m py-xs text-300 text-on-brand">Get started</span>
+      </div>
+      <div className="flex max-w-md flex-col gap-s">
+        <span className="text-600 font-bold">Your website</span>
+        <span className="text-300 text-foreground-2">The chat widget sits in the corner of every page of your site.</span>
+      </div>
+      <div className={cn('grid gap-m', device === 'desktop' ? 'grid-cols-3' : 'grid-cols-1')}>
+        {['Features', 'Customers', 'Support'].map((name) => (
+          <div key={name} className="flex flex-col gap-xs rounded-surface border-thin border-stroke-2 bg-surface-card p-m">
+            <span className="font-semibold">{name}</span>
+            <span className="text-200 text-foreground-3">Sample page content.</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+interface ChatWidgetPreviewProps {
+  system: DesignSystem;
+  widget: EmbedWidget;
+  /**
+   * The greeting with sample copy, shown while its fields are edited and the settings have no heading
+   * or text (so no greeting on the site). Never with the chat card.
+   */
+  sampleGreeting?: Greeting;
+  /** The last edited field's part of the widget; `n` counts edits. */
+  focus?: { area: PreviewArea; n: number };
+  /** Counts Replay presses: each starts a new visit. */
+  replay: number;
+  mode: ColorMode;
+  device: PreviewDevice;
+  /** Zoom, 0.5 to 1.5. */
+  zoom: number;
+}
+
+export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, replay, mode, device, zoom }: Readonly<ChatWidgetPreviewProps>) {
+  const systems = useMemo(() => [system], [system]);
+  const card = (widget.layout ?? LAYOUT_DEFAULTS).trigger === 'chatcard';
+  const showSample = !widget.greeting && focus?.area === 'greeting';
+  // The embed never shows the greeting with the chat card: the card takes its place.
+  const greeting = card ? undefined : (widget.greeting ?? (showSample ? sampleGreeting : undefined));
+  const visit = useVisit(widget, greeting, focus, replay);
+  return (
+    <section aria-label="Chat widget preview" className="flex min-w-0 flex-col gap-s" data-testid="chat-preview">
+      {card && focus?.area === 'greeting' ? (
+        <p className="text-300 text-foreground-2" data-testid="chat-preview-note">
+          The greeting is not shown with the chat card: the card takes its place. Choose the launcher or the chat bar to show it.
+        </p>
+      ) : showSample ? (
+        <p className="text-300 text-foreground-2" data-testid="chat-preview-note">
+          Sample copy: add a heading or text to show the greeting on your site.
+        </p>
+      ) : null}
+      <div className="overflow-auto rounded-surface border-thin border-stroke-2 bg-background-3 p-m">
+        <div
+          className={cn('mx-auto flex flex-col overflow-hidden rounded-surface border-thin border-stroke-2 shadow-8', device === 'mobile' ? 'max-w-sm' : 'w-full')}
+          style={{ zoom }}
+          data-testid="chat-preview-frame"
+          data-device={device}
+        >
+          <div className="flex items-center gap-m border-b-thin border-stroke-2 bg-background-2 px-m py-s" aria-hidden="true">
+            <span className="flex gap-xs">
+              {[0, 1, 2].map((dot) => (
+                <span key={dot} className="size-s rounded-circular bg-background-3" />
+              ))}
+            </span>
+            <span className="flex-1 truncate rounded-circular bg-background-1 px-m py-xxs text-200 text-foreground-2">yourcompany.com</span>
+          </div>
+          <DesignSystemProvider scope="local" systems={systems} system={system.manifest.id} mode={mode}>
+            {/* Tall enough for the window at its full size above the trigger, as on a laptop screen. */}
+            <div className="relative h-200 bg-surface-canvas">
+              <HostPage device={device} />
+              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} />
+            </div>
+          </DesignSystemProvider>
+        </div>
+      </div>
+    </section>
+  );
+}

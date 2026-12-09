@@ -1,0 +1,579 @@
+'use client';
+
+/**
+ * The Chat widget tab, laid out as the old chat widget customisation form: its tabs (Appearance,
+ * Layout, Messages, Features, Forms, Code Snippet, Quick Share, Notifications), the Appearance
+ * accordions and their section cards, every old control in its old place (`chat-widget-catalog.ts`).
+ *
+ * - Settings the embed reads from its loader's `data-*` attributes are editable; the preview reads
+ *   them with the loader's own `readWidget`, and saving validates them again on the server.
+ * - Looks are the design system's tokens: shown with the tenant's published values, edited on the
+ *   Design system tab.
+ * - The rest is shown disabled, with the reason (the chat backend, image uploads, a component
+ *   option the embed does not expose, or not carried over).
+ *
+ * Without JavaScript every tab and accordion is still in the page (the tabs need script), and the
+ * form submits as usual.
+ */
+import { useEffect, useMemo, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { Button, cn } from '@ds/react';
+import {
+  CHAT_CHOICES,
+  CHAT_LABEL_MAX_LENGTH,
+  CHAT_MAX_MESSAGE_LENGTH,
+  CHATBAR_CHOICES,
+  CHAT_NAME_MAX_LENGTH,
+  CHAT_TEXT_MAX_LENGTH,
+  GREET_CHOICES,
+  GREET_HEADING_MAX_LENGTH,
+  GREET_MAX_DELAY_SEC,
+  GREET_PLACEHOLDER_MAX_LENGTH,
+  GREET_TEXT_MAX_LENGTH,
+  HINT_CHOICES,
+  HINT_MAX_LENGTH,
+  LAUNCHER_CHOICES,
+  LAYOUT_CHOICES,
+  readWidget,
+  type EmbedWidget,
+} from '@ds/embed/config';
+import { colorModes, type ColorMode, type DesignSystem } from '@ds/tokens';
+import { resetWidgetAction, saveWidgetAction } from './actions';
+import { chatWidgetCatalog, type CatalogRow, type CatalogSection, type CatalogStatus, type OldControl } from './chat-widget-catalog';
+import { ChatWidgetPreview, previewAreaOf, previewDevices, type PreviewArea, type PreviewDevice } from './chat-widget-preview';
+import { CheckboxField, controlClass, Field, FormStatus } from './ui';
+import { useFormAction } from './use-form-action';
+
+type FieldSpec =
+  | { key: string; label: string; kind: 'text'; max: number; hint?: string; placeholder?: string }
+  | { key: string; label: string; kind: 'choice'; options: readonly string[]; hint?: string }
+  | { key: string; label: string; kind: 'flag'; hint?: string }
+  | { key: string; label: string; kind: 'seconds'; hint?: string }
+  | { key: string; label: string; kind: 'count'; max: number; hint?: string };
+
+const text = (key: string, label: string, max: number, extra: { hint?: string; placeholder?: string } = {}): FieldSpec => ({ key, label, kind: 'text', max, ...extra });
+const choice = (key: string, label: string, options: readonly string[], hint?: string): FieldSpec => ({ key, label, kind: 'choice', options, ...(hint ? { hint } : {}) });
+const flag = (key: string, label: string, hint?: string): FieldSpec => ({ key, label, kind: 'flag', ...(hint ? { hint } : {}) });
+const seconds = (key: string, label: string, hint?: string): FieldSpec => ({ key, label, kind: 'seconds', ...(hint ? { hint } : {}) });
+const count = (key: string, label: string, max: number, hint?: string): FieldSpec => ({ key, label, kind: 'count', max, ...(hint ? { hint } : {}) });
+
+/** Every setting the embed reads, by its dataset name; the catalogue places each one once. */
+export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntries(
+  [
+    // Chat window
+    text('brand', 'Brand', CHAT_NAME_MAX_LENGTH, { hint: 'The header and the panel name; the launcher reads "Chat with …".', placeholder: 'Chat' }),
+    text('agentName', 'Agent name', CHAT_NAME_MAX_LENGTH, { placeholder: 'Support' }),
+    choice('presence', 'Agent status', CHAT_CHOICES.presence, 'A status dot and text in the header; none hides them.'),
+    flag('expandable', 'Can be expanded'),
+    flag('welcome', 'Show the welcome screen', 'Off: opening the chat goes straight to the conversation.'),
+    text('welcomeHeading', 'Heading', GREET_HEADING_MAX_LENGTH, { hint: 'Empty: "Hi <first name> 👋", or "Hi there 👋".' }),
+    text('welcomeDescription', 'Description', CHAT_TEXT_MAX_LENGTH),
+    text('welcomeStartHeading', 'Start card heading', GREET_PLACEHOLDER_MAX_LENGTH),
+    text('welcomeStartLabel', 'Start button', CHAT_NAME_MAX_LENGTH),
+    text('welcomeStartIcon', 'Start button icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. send.' }),
+    text('welcomeReplyTime', 'Reply time', GREET_PLACEHOLDER_MAX_LENGTH, { placeholder: 'Typically replies in a few minutes' }),
+    text('welcomeIcon', 'Logo icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. sparkles; empty for none.' }),
+    choice('welcomeLayout', 'Layout', CHAT_CHOICES.welcomeLayout, 'card, plain (the old normal) or boxed (the old glassy, without the glass).'),
+    choice('welcomeFill', 'Background', CHAT_CHOICES.welcomeFill, 'gradient: the brand gradient behind the whole card.'),
+    choice('welcomeAlign', 'Alignment', CHAT_CHOICES.welcomeAlign),
+    choice('welcomeHeadingSize', 'Heading size', CHAT_CHOICES.welcomeHeadingSize),
+    flag('welcomeClamp', 'Limit lines', 'The heading at most three lines and the description at most two, ending in ….'),
+    text('consent', 'Consent note', CHAT_TEXT_MAX_LENGTH, { hint: 'Shown above the conversation until dismissed; empty for none.' }),
+    text('placeholder', 'Composer placeholder', GREET_PLACEHOLDER_MAX_LENGTH),
+    flag('attachments', 'Attachments'),
+    flag('emoji', 'Emoji picker'),
+    choice('sendIcon', 'Send icon', CHAT_CHOICES.sendIcon),
+    count('maxLength', 'Maximum message length', CHAT_MAX_MESSAGE_LENGTH, `Characters, up to ${CHAT_MAX_MESSAGE_LENGTH}; 0: no limit.`),
+    flag('transcript', 'Download transcript (chat options menu)'),
+    flag('endChat', 'End chat (confirmed in a dialog)'),
+    text('endChatMessage', 'End chat question', CHAT_TEXT_MAX_LENGTH),
+    text('endChatConfirmLabel', 'Confirm button', CHAT_LABEL_MAX_LENGTH),
+    text('endChatCancelLabel', 'Cancel button', CHAT_LABEL_MAX_LENGTH),
+    text('poweredBy', 'Powered by', CHAT_NAME_MAX_LENGTH, { hint: 'Empty for no footer.' }),
+    text('poweredByLink', 'Powered by link', 2048, { hint: 'https only (http only on localhost); opens in a new tab.', placeholder: 'https://example.com' }),
+    // Trigger and corner
+    choice('trigger', 'Trigger', LAYOUT_CHOICES.trigger, 'launcher: the round button. chatbar: a bar at the bottom of the page. chatcard: a card with a heading and a call to action, which becomes the bar once the chat has been opened and closed (no greeting with the card).'),
+    choice('corner', 'Corner', LAYOUT_CHOICES.corner, 'end and start follow the text direction (end is the right in left-to-right pages); the top corners open the chat below the trigger.'),
+    // Chat bar and card
+    text('chatbarText', 'Bar text / card heading', GREET_PLACEHOLDER_MAX_LENGTH, { placeholder: 'Questions? Chat with us' }),
+    text('chatbarCardText', 'Card text', CHAT_TEXT_MAX_LENGTH, { hint: 'The card’s supporting line; empty for none.' }),
+    text('chatbarCta', 'Card call to action', CHAT_LABEL_MAX_LENGTH, { placeholder: 'Chat now' }),
+    text('chatbarIcon', 'Icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. sparkles; empty: the bar’s chat bubble and no card icon.' }),
+    choice('chatbarSize', 'Size', CHATBAR_CHOICES.size),
+    choice('chatbarShape', 'Bar shape', CHATBAR_CHOICES.shape, 'tab: docked, top corners rounded, a chevron. pill: fully rounded, the icon at the end.'),
+    choice('chatbarTone', 'Card colours', CHATBAR_CHOICES.tone, 'surface: the card colours with a brand button; brand: a brand card.'),
+    choice('chatbarAlign', 'Card alignment', CHATBAR_CHOICES.align),
+    choice('chatbarFill', 'Fill', CHATBAR_CHOICES.fill, 'gradient: the brand gradient behind the bar, and behind the card in brand colours.'),
+    flag('chatbarFlat', 'No shadow'),
+    flag('chatbarHideOnOpen', 'Hide while the chat is open', 'The chat window’s close button and Escape close it.'),
+    flag('chatbarTruncate', 'Bar text on one line', 'Ends in … when the bar is too narrow.'),
+    flag('chatbarHoverZoom', 'Zoom on hover', 'Grows slightly on hover; never under reduced motion.'),
+    // Launcher
+    text('launcherIcon', 'Launcher icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. help-circle; empty: the built-in chat bubble.' }),
+    choice('launcherOpenIcon', 'Icon while open', LAUNCHER_CHOICES.openIcon),
+    choice('launcherSize', 'Launcher size', LAUNCHER_CHOICES.size),
+    choice('launcherShape', 'Launcher shape', LAUNCHER_CHOICES.shape, 'circle, rounded or square corners (the corner sizes are radius tokens).'),
+    choice('launcherRing', 'Outline ring', LAUNCHER_CHOICES.ring, 'An outline in color.brand.ring: always, only on hover, or none.'),
+    flag('launcherHideOnOpen', 'Hide the launcher while the chat is open', 'The chat window’s close button and Escape close it.'),
+    flag('launcherHoverDots', 'Loading dots on hover', 'Three moving dots replace the icon while the pointer is over the launcher.'),
+    choice('launcherAttention', 'Attention motion', LAUNCHER_CHOICES.attention, 'Plays three times after load; never under reduced motion. Timing: motion.duration.attention.'),
+    // Launcher hint
+    text('hint', 'Hint text', HINT_MAX_LENGTH, { hint: 'A short note beside the launcher until the chat is first opened; empty for none.' }),
+    choice('hintTrigger', 'Shown', HINT_CHOICES.trigger, 'always: on screen while closed (the old tooltip); hover: on hover and focus.'),
+    choice('hintPlacement', 'Placement', HINT_CHOICES.placement),
+    choice('hintSize', 'Size', HINT_CHOICES.size, 'sm or md: the text size and padding.'),
+    choice('hintTone', 'Tone', HINT_CHOICES.tone, 'The colours, from the design system.'),
+    choice('hintShape', 'Shape', HINT_CHOICES.shape),
+    choice('hintElevation', 'Elevation', HINT_CHOICES.elevation),
+    flag('hintArrow', 'Arrow'),
+    flag('hintOutline', 'Outline'),
+    // Greeting
+    text('greetHeading', 'Heading', GREET_HEADING_MAX_LENGTH, { hint: 'A heading or a text turns the greeting on.' }),
+    text('greet', 'Text', GREET_TEXT_MAX_LENGTH),
+    seconds('greetDelay', 'Delay (seconds)'),
+    text('greetIcon', 'Icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. sparkles.' }),
+    choice('greetMediaSize', 'Icon size', GREET_CHOICES.mediaSize),
+    choice('greetMediaAlign', 'Icon alignment', GREET_CHOICES.mediaAlign),
+    choice('greetMediaMotion', 'Icon motion', GREET_CHOICES.mediaMotion, 'Plays three times; never under reduced motion.'),
+    choice('greetTextAlign', 'Text alignment', GREET_CHOICES.textAlign),
+    choice('greetDismissPlacement', 'Dismiss button', GREET_CHOICES.dismissPlacement),
+    flag('greetInput', 'First-message field'),
+    choice('greetInputLayout', 'Field layout', GREET_CHOICES.inputLayout),
+    choice('greetInputPlacement', 'Field placement', GREET_CHOICES.inputPlacement),
+    seconds('greetInputDelay', 'Field delay (seconds)'),
+    text('greetPlaceholder', 'Field placeholder', GREET_PLACEHOLDER_MAX_LENGTH),
+  ].map((spec) => [spec.key, spec]),
+);
+
+const statusText: Record<Exclude<CatalogStatus, 'note'>, { badge: string; note: string }> = {
+  backend: { badge: 'Needs the chat backend', note: 'This works once the platform has a chat backend.' },
+  image: { badge: 'Needs image uploads', note: 'Images need an upload store; the chat panel’s security policy allows only its own images.' },
+  component: { badge: 'Component option', note: '' },
+  dropped: { badge: 'Not carried over', note: '' },
+};
+
+/**
+ * The catalogue as the Studio shows it for now: without the looks the design system's tokens
+ * control (edited on the Design system tab). A row with settings keeps them; a section left
+ * without rows is not shown. The catalogue itself still places every old config path.
+ */
+const studioCatalog = chatWidgetCatalog.map((tab) => ({
+  ...tab,
+  accordions: tab.accordions.map((accordion) => ({
+    ...accordion,
+    sections: accordion.sections.map((section) => ({ ...section, rows: section.rows.filter((row) => row.keys || !row.tokens) })).filter((section) => section.rows.length > 0),
+  })),
+}));
+
+const ZOOMS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5] as const;
+const modeLabels: Record<ColorMode, string> = { light: 'Light', dark: 'Dark' };
+const deviceLabels: Record<PreviewDevice, string> = { desktop: 'Desktop', mobile: 'Mobile' };
+
+/** The fields as the loader reads them, or `undefined` while one is invalid. */
+function previewOf(values: Record<string, string>): EmbedWidget | undefined {
+  try {
+    return readWidget(values);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sample greeting copy for the preview while the settings have none (the rest of the greeting's settings apply). */
+const SAMPLE_GREETING = { greetHeading: 'Hi there 👋', greet: 'Questions? We’re here to help.' };
+
+/** The greeting the preview shows while its fields are edited and none is set: the settings with sample copy. */
+function sampleGreetingOf(values: Record<string, string>): NonNullable<EmbedWidget['greeting']> | undefined {
+  return previewOf({ ...values, ...SAMPLE_GREETING })?.greeting;
+}
+
+/** False on the server and while hydrating, true after: the tabs need script, so they appear only then. */
+const noSubscription = () => () => {};
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
+}
+
+interface ChatWidgetEditorProps {
+  /** The saved settings as form values (dataset names). */
+  saved: Record<string, string>;
+  /** The defaults as form values, for Reset. */
+  defaults: Record<string, string>;
+  /** The tenant's published design system, for the preview. */
+  system: DesignSystem;
+  /** The snippet with the saved settings (the Code Snippet tab). */
+  snippet: string;
+}
+
+export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<ChatWidgetEditorProps>) {
+  const [values, setValues] = useState(saved);
+  const [tab, setTab] = useState(studioCatalog[0]!.id);
+  // The part of the widget the last edit changed (the preview shows it), and Replay presses.
+  const [focus, setFocus] = useState<{ area: PreviewArea; n: number }>();
+  const [replay, setReplay] = useState(0);
+  const [mode, setMode] = useState<ColorMode>('light');
+  // As the embed, which follows the visitor's colour scheme: start from this browser's (after hydration).
+  useEffect(() => {
+    if (matchMedia('(prefers-color-scheme: dark)').matches) setMode('dark');
+  }, []);
+  const [device, setDevice] = useState<PreviewDevice>('desktop');
+  const [zoom, setZoom] = useState(1);
+  const hydrated = useHydrated();
+  const save = useFormAction(saveWidgetAction);
+  const reset = useFormAction(resetWidgetAction);
+  const current = useMemo(() => previewOf(values), [values]);
+  // While a field is invalid, the preview keeps the last settings that were valid.
+  const [lastValid, setLastValid] = useState<EmbedWidget>(() => previewOf(saved) ?? readWidget({}));
+  useEffect(() => {
+    if (current) setLastValid(current);
+  }, [current]);
+
+  // After Reset, the fields show the defaults again (the page's snippet is already the defaults').
+  useEffect(() => {
+    if (reset.state.status === 'success') setValues(defaults);
+  }, [reset.state, defaults]);
+
+  const set = (key: string, value: string) => {
+    setValues((v) => ({ ...v, [key]: value }));
+    setFocus((f) => ({ area: previewAreaOf(key), n: (f?.n ?? 0) + 1 }));
+  };
+  const sampleGreeting = useMemo(() => sampleGreetingOf(values), [values]);
+  const zoomBy = (step: number) => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(z as (typeof ZOOMS)[number]) + step))]!);
+
+  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const ids = studioCatalog.map((t) => t.id);
+    const at = ids.indexOf(tab);
+    const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const next = { ArrowRight: rtl ? at - 1 : at + 1, ArrowLeft: rtl ? at + 1 : at - 1, Home: 0, End: ids.length - 1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const id = ids[(next + ids.length) % ids.length]!;
+    setTab(id);
+    document.getElementById(`chat-widget-tab-${id}`)?.focus();
+  };
+
+  const rowContext: RowContext = { values, errors: save.errors, onChange: set, snippet };
+
+  return (
+    <div className="grid gap-xl lg:grid-cols-5">
+      <div className="flex min-w-0 flex-col gap-l lg:col-span-2">
+        <form ref={save.formRef} action={save.action} onSubmit={save.onSubmit} className="flex flex-col gap-l" aria-label="Chat widget">
+          {hydrated ? (
+            <div role="tablist" aria-label="Customisation" className="flex flex-wrap gap-xs border-b-thin border-stroke-2 pb-s">
+              {studioCatalog.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`chat-widget-tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`chat-widget-panel-${t.id}`}
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onClick={() => setTab(t.id)}
+                  onKeyDown={onTabKey}
+                  className={cn(
+                    'rounded-control px-m py-xs text-300 font-semibold focus-visible:focus-ring',
+                    tab === t.id ? 'bg-brand text-on-brand' : 'text-foreground-2 hover:bg-background-subtle-hover',
+                  )}
+                  data-testid={`chat-widget-tab-${t.id}`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {studioCatalog.map((t) => (
+            <div
+              key={t.id}
+              id={`chat-widget-panel-${t.id}`}
+              {...(hydrated ? { role: 'tabpanel', 'aria-labelledby': `chat-widget-tab-${t.id}`, hidden: tab !== t.id } : {})}
+              className="flex flex-col gap-m"
+              data-testid={`chat-widget-panel-${t.id}`}
+            >
+              <h3 className="text-500 font-semibold">{t.label} Settings</h3>
+              {t.accordions.map((accordion, index) =>
+                accordion.title ? (
+                  <details
+                    key={accordion.id}
+                    name="chat-widget-accordion"
+                    open={index === 0}
+                    className="rounded-surface border-thin border-stroke-2 bg-surface-card"
+                    data-testid={`chat-widget-accordion-${accordion.id}`}
+                  >
+                    <summary className="cursor-pointer rounded-surface px-l py-m font-semibold focus-visible:focus-ring">
+                      <h4 className="inline text-400">{accordion.title}</h4>
+                    </summary>
+                    <div className="flex flex-col gap-m px-l pb-l">
+                      {accordion.sections.map((section) => (
+                        <SectionCard key={section.title || 'general'} section={section} heading="h5" context={rowContext} />
+                      ))}
+                    </div>
+                  </details>
+                ) : (
+                  accordion.sections.map((section) => <SectionCard key={section.title || 'general'} section={section} heading="h4" context={rowContext} />)
+                ),
+              )}
+            </div>
+          ))}
+
+          <div className="flex flex-wrap items-center gap-s border-t-thin border-stroke-2 pt-l">
+            <Button type="submit" variant="primary" disabled={save.pending} data-testid="chat-widget-save">
+              Save chat widget
+            </Button>
+          </div>
+          <FormStatus state={save.state} />
+        </form>
+        <form ref={reset.formRef} action={reset.action} onSubmit={reset.onSubmit} className="flex flex-col gap-s" aria-label="Reset to defaults">
+          <div>
+            <Button type="submit" disabled={reset.pending} data-testid="chat-widget-reset">
+              Reset to defaults
+            </Button>
+          </div>
+          <FormStatus state={reset.state} />
+        </form>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-m self-start lg:sticky lg:top-20 lg:col-span-3">
+        <div className="flex flex-wrap items-center gap-m">
+          <p className="me-auto text-400 font-semibold">Live preview</p>
+          <Button
+            size="small"
+            onClick={() => {
+              setFocus(undefined);
+              setReplay((n) => n + 1);
+            }}
+            aria-label="Replay: a new visit, from the closed widget and the greeting"
+            data-testid="chat-preview-replay"
+          >
+            Replay
+          </Button>
+          <ToggleGroup label="Colour mode" options={colorModes} labels={modeLabels} value={mode} onChange={setMode} testid="chat-preview-mode" />
+          <ToggleGroup label="Device" options={previewDevices} labels={deviceLabels} value={device} onChange={setDevice} testid="chat-preview-device" />
+          <div className="flex items-center gap-xs" role="group" aria-label="Zoom">
+            <Button size="small" onClick={() => zoomBy(-1)} disabled={zoom === ZOOMS[0]} aria-label="Zoom out" data-testid="chat-preview-zoom-out">
+              −
+            </Button>
+            <Button size="small" variant="subtle" onClick={() => setZoom(1)} aria-label={`${Math.round(zoom * 100)}%, reset zoom`} data-testid="chat-preview-zoom">
+              {Math.round(zoom * 100)}%
+            </Button>
+            <Button size="small" onClick={() => zoomBy(1)} disabled={zoom === ZOOMS.at(-1)} aria-label="Zoom in" data-testid="chat-preview-zoom-in">
+              +
+            </Button>
+          </div>
+        </div>
+        {current ? null : (
+          <p className="text-300 text-warning-foreground" data-testid="chat-preview-stale">
+            A field is invalid: the preview shows the last valid settings.
+          </p>
+        )}
+        <p className="text-300 text-foreground-2">
+          Try it as a visitor: open the chat, start a conversation, send a message. Editing a field shows the part it changes.
+        </p>
+        <ChatWidgetPreview
+          system={system}
+          widget={current ?? lastValid}
+          sampleGreeting={sampleGreeting}
+          focus={focus}
+          replay={replay}
+          mode={mode}
+          device={device}
+          zoom={zoom}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ToggleGroup<T extends string>({
+  label,
+  options,
+  labels,
+  value,
+  onChange,
+  testid,
+}: Readonly<{ label: string; options: readonly T[]; labels: Record<T, string>; value: T; onChange: (value: T) => void; testid: string }>) {
+  return (
+    <div className="flex flex-wrap items-center gap-xs" role="group" aria-label={label}>
+      {options.map((o) => (
+        <Button key={o} size="small" variant={value === o ? 'primary' : 'secondary'} aria-pressed={value === o} onClick={() => onChange(o)} data-testid={`${testid}-${o}`}>
+          {labels[o]}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+interface RowContext {
+  values: Record<string, string>;
+  errors: Record<string, string>;
+  onChange: (key: string, value: string) => void;
+  snippet: string;
+}
+
+function SectionCard({ section, heading: Heading, context }: Readonly<{ section: CatalogSection; heading: 'h4' | 'h5'; context: RowContext }>) {
+  return (
+    <section className="flex flex-col gap-m rounded-surface border-thin border-stroke-2 bg-background-1 p-m">
+      {section.title ? (
+        <div className="flex flex-col gap-xxs">
+          <Heading className="text-400 font-semibold">{section.title}</Heading>
+          {section.description ? <p className="text-200 text-foreground-3">{section.description}</p> : null}
+        </div>
+      ) : null}
+      {section.rows.map((row) => (
+        <Row key={`${row.label}|${row.paths.join(',')}|${row.keys?.join(',') ?? ''}`} row={row} context={context} />
+      ))}
+    </section>
+  );
+}
+
+/** One row of the old form: its settings, a note, or a disabled copy of its control. */
+function Row({ row, context }: Readonly<{ row: CatalogRow; context: RowContext }>) {
+  if (row.snippet) {
+    return (
+      <div className="flex flex-col gap-s">
+        <p className="text-300 text-foreground-2">
+          Paste this before the closing body tag of every page that shows the chat. It carries the saved settings (save to update it); allow each site&apos;s origin and issue a secret on the
+          Design system tab&apos;s Embed card.
+        </p>
+        <pre className="overflow-x-auto rounded-surface border-thin border-stroke-2 bg-background-2 p-m font-monospace text-200 whitespace-pre-wrap" data-testid="chat-widget-snippet">
+          <code>{context.snippet}</code>
+        </pre>
+      </div>
+    );
+  }
+  const unavailable = row.status && row.status !== 'note' ? row.status : undefined;
+  return (
+    <div className="flex flex-col gap-s border-t-thin border-stroke-2 pt-s first:border-t-0 first:pt-0" data-testid="chat-widget-row" data-status={unavailable ?? (row.keys ? 'setting' : 'note')}>
+      {unavailable ? (
+        <UnavailableRow row={row} status={unavailable} />
+      ) : (
+        <>
+          {/* The old label, unless the one field below already says it. */}
+          {row.keys?.length === 1 && widgetFieldSpecs[row.keys[0]!]!.label.toLowerCase() === row.label.toLowerCase() ? null : (
+            <p className="text-300 font-semibold text-foreground-1">{row.label}</p>
+          )}
+          {row.keys ? (
+            <div className="grid gap-m sm:grid-cols-2">
+              {row.keys.map((key) => {
+                const spec = widgetFieldSpecs[key]!;
+                return <WidgetField key={key} field={spec} value={context.values[key] ?? ''} error={context.errors[key]} onChange={context.onChange} />;
+              })}
+            </div>
+          ) : null}
+          {row.note ? <p className="text-200 text-foreground-3">{row.note}</p> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A control the old form had that cannot be edited here: shown disabled, with the reason. */
+function UnavailableRow({ row, status }: Readonly<{ row: CatalogRow; status: Exclude<CatalogStatus, 'note'> }>) {
+  const reason = row.note ?? statusText[status].note;
+  return (
+    <div className="flex flex-col gap-xs">
+      <div className="flex flex-wrap items-center gap-s">
+        <span className="rounded-circular border-thin border-stroke-2 bg-background-2 px-s text-200 font-semibold text-foreground-2" data-testid="chat-widget-badge">
+          {statusText[status].badge}
+        </span>
+      </div>
+      {row.control ? <DisabledControl label={row.label} control={row.control} hint={reason} /> : <p className="text-300 font-semibold">{row.label}</p>}
+    </div>
+  );
+}
+
+function DisabledControl({ label, control, hint }: Readonly<{ label: string; control: OldControl; hint: string }>) {
+  if (control.type === 'checkbox') {
+    return (
+      <div className="flex flex-col gap-xs">
+        <CheckboxField label={label} checked={control.checked} disabled readOnly />
+        {hint ? <p className="text-200 text-foreground-3">{hint}</p> : null}
+      </div>
+    );
+  }
+  const render = (props: { id: string; 'aria-describedby'?: string }): ReactNode => {
+    switch (control.type) {
+      case 'select':
+        return (
+          <select {...props} disabled className={controlClass}>
+            {control.options.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        );
+      case 'textarea':
+        return <textarea {...props} disabled defaultValue={control.value} rows={2} className={cn(controlClass, 'py-xs')} />;
+      case 'number':
+        return <input {...props} type="number" disabled defaultValue={control.value} className={controlClass} />;
+      case 'text':
+        return <input {...props} type="text" disabled defaultValue={control.value} className={controlClass} />;
+      default:
+        return <input {...props} type="text" disabled className={controlClass} />;
+    }
+  };
+  return (
+    <Field label={label} hint={hint}>
+      {render}
+    </Field>
+  );
+}
+
+/** The input's type and limits for a text, seconds or count field. */
+function inputProps(field: Exclude<FieldSpec, { kind: 'choice' | 'flag' }>): InputHTMLAttributes<HTMLInputElement> {
+  switch (field.kind) {
+    case 'seconds':
+      return { type: 'number', min: 0, max: GREET_MAX_DELAY_SEC, step: 0.5, inputMode: 'decimal' };
+    case 'count':
+      return { type: 'number', min: 0, max: field.max, step: 1, inputMode: 'numeric' };
+    default:
+      return { type: 'text', ...(field.key === 'poweredByLink' ? { inputMode: 'url' } : {}), maxLength: field.max, ...(field.placeholder ? { placeholder: field.placeholder } : {}) };
+  }
+}
+
+function WidgetField({ field, value, error, onChange }: Readonly<{ field: FieldSpec; value: string; error?: string; onChange: (key: string, value: string) => void }>) {
+  if (field.kind === 'flag') {
+    return (
+      <div className="flex flex-col gap-xs">
+        {/* An unchecked box submits nothing: this sends false, and a checked box's true comes after it. */}
+        <input type="hidden" name={field.key} value="false" />
+        <CheckboxField
+          name={field.key}
+          value="true"
+          label={field.label}
+          checked={value === 'true'}
+          onChange={(e) => onChange(field.key, e.currentTarget.checked ? 'true' : 'false')}
+          error={error}
+          data-testid={`chat-widget-${field.key}`}
+        />
+        {field.hint ? <p className="text-200 text-foreground-3">{field.hint}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <Field label={field.label} hint={field.hint} error={error}>
+      {(control) =>
+        field.kind === 'choice' ? (
+          <select {...control} name={field.key} value={value} onChange={(e) => onChange(field.key, e.currentTarget.value)} className={controlClass} data-testid={`chat-widget-${field.key}`}>
+            {field.options.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            {...control}
+            name={field.key}
+            value={value}
+            onChange={(e) => onChange(field.key, e.currentTarget.value)}
+            className={controlClass}
+            data-testid={`chat-widget-${field.key}`}
+            {...inputProps(field)}
+          />
+        )
+      }
+    </Field>
+  );
+}

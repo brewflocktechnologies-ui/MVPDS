@@ -10,15 +10,110 @@ import {
   GREET_MAX_DELAY_SEC,
   GREET_PLACEHOLDER_MAX_LENGTH,
   GREET_TEXT_MAX_LENGTH,
+  CHAT_CHOICES,
+  embedAttributes,
+  GREET_CHOICES,
+  GREET_DEFAULTS,
+  HINT_CHOICES,
+  HINT_DEFAULTS,
   HINT_MAX_LENGTH,
+  CHAT_MAX_MESSAGE_LENGTH,
+  CHATBAR_CHOICES,
+  CHATBAR_DEFAULTS,
+  LAUNCHER_CHOICES,
+  LAUNCHER_DEFAULTS,
+  LAYOUT_CHOICES,
+  LAYOUT_DEFAULTS,
+  readWidget,
+  type EmbedWidget,
   panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
 
 const list = (...origins: string[]) => Object.assign([...origins], { contains: (o: string) => origins.includes(o), item: (i: number) => origins[i] ?? null }) as unknown as DOMStringList;
 
 describe('loader config (data-* attributes)', () => {
   it('reads system, mode and dir, defaulting mode to system', () => {
-    expect(readEmbedConfig({ system: 'acme' })).toEqual({ system: 'acme', mode: 'system', dir: undefined, chat: CHAT_DEFAULTS });
-    expect(readEmbedConfig({ system: 'default', mode: 'dark', dir: 'rtl' })).toEqual({ system: 'default', mode: 'dark', dir: 'rtl', chat: CHAT_DEFAULTS });
+    expect(readEmbedConfig({ system: 'acme' })).toEqual({
+      system: 'acme',
+      mode: 'system',
+      dir: undefined,
+      layout: LAYOUT_DEFAULTS,
+      launcher: LAUNCHER_DEFAULTS,
+      chatbar: CHATBAR_DEFAULTS,
+      chat: CHAT_DEFAULTS,
+    });
+    expect(readEmbedConfig({ system: 'default', mode: 'dark', dir: 'rtl' })).toMatchObject({ system: 'default', mode: 'dark', dir: 'rtl', chat: CHAT_DEFAULTS });
+  });
+
+  it('reads the launcher (data-launcher-*), rejecting values the component does not have', () => {
+    const dataset = {
+      system: 'acme',
+      launcherSize: 'lg',
+      launcherShape: 'square',
+      launcherRing: 'hover',
+      launcherHideOnOpen: '',
+      launcherHoverDots: 'true',
+      launcherAttention: 'wiggle',
+      launcherIcon: 'help-circle',
+      launcherOpenIcon: 'chevron-down',
+    };
+    expect(readEmbedConfig(dataset).launcher).toEqual({
+      size: 'lg',
+      shape: 'square',
+      ring: 'hover',
+      hideOnOpen: true,
+      hoverDots: true,
+      attention: 'wiggle',
+      icon: 'help-circle',
+      openIcon: 'chevron-down',
+    });
+    expect(readEmbedConfig({ system: 'acme', launcherHideOnOpen: 'false' }).launcher.hideOnOpen).toBe(false);
+    expect(() => readEmbedConfig({ system: 'acme', launcherSize: 'xl' })).toThrow('[ds-chat] invalid data-launcher-size "xl" (md, sm, lg)');
+    expect(() => readEmbedConfig({ system: 'acme', launcherRing: 'glow' })).toThrow(/data-launcher-ring/);
+    expect(() => readEmbedConfig({ system: 'acme', launcherHoverDots: 'yes' })).toThrow(/data-launcher-hover-dots/);
+    expect(() => readEmbedConfig({ system: 'acme', launcherIcon: '<svg>' })).toThrow(/data-launcher-icon/);
+  });
+
+  it('reads the trigger and the corner (data-trigger, data-corner)', () => {
+    expect(readEmbedConfig({ system: 'acme', trigger: 'chatcard', corner: 'top-start' }).layout).toEqual({ trigger: 'chatcard', corner: 'top-start' });
+    expect(() => readEmbedConfig({ system: 'acme', trigger: 'bubble' })).toThrow('[ds-chat] invalid data-trigger "bubble" (launcher, chatbar, chatcard)');
+    expect(() => readEmbedConfig({ system: 'acme', corner: 'left' })).toThrow(/data-corner/);
+  });
+
+  it('reads the chat bar and card (data-chatbar-*), with default copy for empty text', () => {
+    const dataset = {
+      system: 'acme',
+      chatbarText: ' Talk to us ',
+      chatbarCardText: 'We reply in minutes.',
+      chatbarCta: 'Start',
+      chatbarIcon: 'sparkles',
+      chatbarSize: 'lg',
+      chatbarShape: 'pill',
+      chatbarTone: 'brand',
+      chatbarAlign: 'center',
+      chatbarFill: 'gradient',
+      chatbarFlat: '',
+      chatbarHideOnOpen: 'true',
+      chatbarTruncate: '',
+      chatbarHoverZoom: 'true',
+    };
+    expect(readEmbedConfig(dataset).chatbar).toEqual({
+      text: 'Talk to us',
+      cardText: 'We reply in minutes.',
+      cta: 'Start',
+      icon: 'sparkles',
+      size: 'lg',
+      shape: 'pill',
+      tone: 'brand',
+      align: 'center',
+      fill: 'gradient',
+      flat: true,
+      hideOnOpen: true,
+      truncate: true,
+      hoverZoom: true,
+    });
+    expect(readEmbedConfig({ system: 'acme', chatbarText: '  ', chatbarCta: '' }).chatbar).toEqual(CHATBAR_DEFAULTS);
+    expect(() => readEmbedConfig({ system: 'acme', chatbarShape: 'square' })).toThrow(/data-chatbar-shape/);
+    expect(() => readEmbedConfig({ system: 'acme', chatbarCta: 'x'.repeat(CHAT_LABEL_MAX_LENGTH + 1) })).toThrow(/data-chatbar-cta/);
   });
 
   it.each([
@@ -200,7 +295,7 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
       welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeFill: 'gradient', welcomeAlign: 'center',
       welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
       placeholder: 'Ask away', attachments: 'false', emoji: 'false', sendIcon: 'arrow-up', poweredBy: 'Acme',
-      poweredByLink: 'https://acme.example/about',
+      poweredByLink: 'https://acme.example/about', welcomeClamp: '', maxLength: '500',
     };
     expect(chat(full)).toEqual({
       brand: 'Acme', agentName: 'Sarah', presence: 'online', expandable: false, transcript: false, endChat: true,
@@ -209,7 +304,7 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
       welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeFill: 'gradient', welcomeAlign: 'center',
       welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
       placeholder: 'Ask away', attachments: false, emoji: false, sendIcon: 'arrow-up', poweredBy: 'Acme',
-      poweredByLink: 'https://acme.example/about',
+      poweredByLink: 'https://acme.example/about', welcomeClamp: true, maxLength: 500,
     });
   });
 
@@ -231,6 +326,10 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
     [{ poweredByLink: 'javascript:alert(1)' }, /data-powered-by-link/],
     [{ poweredByLink: 'http://acme.example/' }, /https only/],
     [{ poweredByLink: '/about' }, /absolute URL/],
+    [{ maxLength: '-1' }, /data-max-length/],
+    [{ maxLength: '12.5' }, /whole number/],
+    [{ maxLength: String(CHAT_MAX_MESSAGE_LENGTH + 1) }, /data-max-length/],
+    [{ welcomeClamp: 'yes' }, /data-welcome-clamp/],
   ])('rejects %o', (dataset, error) => {
     expect(() => chat(dataset as DOMStringMap)).toThrow(error);
   });
@@ -255,6 +354,92 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
     expect(() => readPanelParams({ search: `${search}&poweredByLink=javascript%3Aalert(1)` })).toThrow(/data-powered-by-link/);
     expect(() => readPanelParams({ search: `${search}&welcomeLayout=glassy` })).toThrow(/data-welcome-layout/);
     expect(() => readPanelParams({ search: `${search}&brand=${'x'.repeat(CHAT_NAME_MAX_LENGTH + 1)}` })).toThrow(/data-brand/);
+  });
+});
+
+describe('widget attributes (the Studio snippet)', () => {
+  /** The attributes as the loader's dataset sees them. */
+  const datasetOf = (attributes: [string, string][]) =>
+    Object.fromEntries(attributes.map(([name, value]) => [name.slice(5).replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()), value]));
+
+  const full: EmbedWidget = {
+    hint: { text: 'Need help?', trigger: 'always', placement: 'top', arrow: false, tone: 'brand', shape: 'pill', size: 'md', outline: true, elevation: 'high' },
+    layout: { trigger: 'chatcard', corner: 'start' },
+    launcher: { size: 'lg', shape: 'rounded', ring: 'always', hideOnOpen: true, hoverDots: true, attention: 'pulse', icon: 'help-circle', openIcon: 'chevron-down' },
+    chatbar: { ...CHATBAR_DEFAULTS, text: 'Talk to us', cardText: 'Fast replies', tone: 'brand', hoverZoom: true },
+    greeting: {
+      heading: 'Welcome',
+      text: 'Questions about your order?',
+      delay: 5,
+      icon: 'chat',
+      mediaSize: 'lg',
+      mediaAlign: 'center',
+      mediaMotion: 'wiggle',
+      textAlign: 'center',
+      dismissPlacement: 'outside',
+      input: true,
+      inputLayout: 'separated',
+      inputPlacement: 'below',
+      inputDelay: 1.5,
+      placeholder: 'Ask us',
+    },
+    chat: { ...CHAT_DEFAULTS, brand: 'Acme', presence: 'online', welcome: false, welcomeLayout: 'boxed', attachments: false, poweredByLink: 'https://acme.example/', welcomeClamp: true, maxLength: 300 },
+  };
+
+  it('is empty for the defaults', () => {
+    expect(embedAttributes({ chat: CHAT_DEFAULTS })).toEqual([]);
+    expect(embedAttributes(readWidget({}))).toEqual([]);
+    expect(embedAttributes({ layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS, chat: CHAT_DEFAULTS })).toEqual([]);
+  });
+
+  it('round-trips through the loader readers', () => {
+    expect(readWidget(datasetOf(embedAttributes(full)))).toEqual(full);
+  });
+
+  it('writes only what differs from the defaults, as data-* names', () => {
+    expect(embedAttributes({ chat: { ...CHAT_DEFAULTS, agentName: 'Sarah' } })).toEqual([['data-agent-name', 'Sarah']]);
+    expect(embedAttributes({ hint: { text: 'Hi', ...HINT_DEFAULTS }, chat: CHAT_DEFAULTS })).toEqual([['data-hint', 'Hi']]);
+    expect(embedAttributes({ greeting: { heading: '', text: 'Hello', ...GREET_DEFAULTS }, chat: CHAT_DEFAULTS })).toEqual([['data-greet', 'Hello']]);
+    expect(embedAttributes({ launcher: { ...LAUNCHER_DEFAULTS, hideOnOpen: true }, chat: CHAT_DEFAULTS })).toEqual([['data-launcher-hide-on-open', 'true']]);
+    const names = embedAttributes(full).map(([name]) => name);
+    expect(names).toContain('data-hint-elevation');
+    expect(names).toContain('data-greet-input-delay');
+    expect(names).toContain('data-launcher-hover-dots');
+    expect(names).toEqual(expect.arrayContaining(['data-trigger', 'data-corner', 'data-chatbar-card-text', 'data-chatbar-hover-zoom', 'data-max-length', 'data-welcome-clamp']));
+    expect(embedAttributes({ layout: { ...LAYOUT_DEFAULTS, trigger: 'chatbar' }, chat: CHAT_DEFAULTS })).toEqual([['data-trigger', 'chatbar']]);
+    expect(names).toContain('data-welcome-layout');
+    expect(names).not.toContain('data-agent-name');
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('keeps values raw (the snippet escapes them)', () => {
+    const brand = '"><script>alert(1)</script> & co';
+    expect(embedAttributes({ chat: { ...CHAT_DEFAULTS, brand } })).toEqual([['data-brand', brand]]);
+  });
+
+  it('the exported defaults are what the readers give', () => {
+    expect(readWidget({ hint: 'Hi' }).hint).toEqual({ text: 'Hi', ...HINT_DEFAULTS });
+    expect(readWidget({ greet: 'Hello' }).greeting).toEqual({ heading: '', text: 'Hello', ...GREET_DEFAULTS });
+    expect(readWidget({}).chat).toEqual(CHAT_DEFAULTS);
+    expect(readWidget({}).launcher).toEqual(LAUNCHER_DEFAULTS);
+    expect(readWidget({}).layout).toEqual(LAYOUT_DEFAULTS);
+    expect(readWidget({}).chatbar).toEqual(CHATBAR_DEFAULTS);
+  });
+
+  it('exports the choices the readers accept, the first being the default', () => {
+    const cases: [string, readonly string[], (value: string) => unknown][] = [
+      ...Object.entries(HINT_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ hint: 'x', [`hint${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).hint![k as keyof typeof HINT_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
+      ...Object.entries(GREET_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ greet: 'x', [`greet${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).greeting![k as keyof typeof GREET_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
+      ...Object.entries(LAUNCHER_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [`launcher${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).launcher[k as keyof typeof LAUNCHER_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
+      ...Object.entries(LAYOUT_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [k]: v }).layout[k as keyof typeof LAYOUT_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
+      ...Object.entries(CHATBAR_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [`chatbar${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).chatbar[k as keyof typeof CHATBAR_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
+      ...Object.entries(CHAT_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [k]: v }).chat[k as keyof typeof CHAT_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
+    ];
+    for (const [key, values, read] of cases) {
+      for (const value of values) expect(read(value), key).toBe(value);
+      expect(read(''), key).toBe(values[0]);
+      expect(() => read('nope'), key).toThrow(/invalid data-/);
+    }
   });
 });
 

@@ -36,6 +36,7 @@ import {
   isTokenBacked,
   physicalDeclarations,
   themeDeclarations,
+  utilityRules,
 } from './source';
 import { candidatesIn, layer, tailwindCompiler, tailwindDesignSystem, type TailwindDesignSystem } from './tailwind';
 
@@ -113,6 +114,12 @@ function physicalClass(design: TailwindDesignSystem, raw: string): boolean {
   return Boolean(css && physicalDeclarations(css).length > 0);
 }
 
+/** The `@utility` rules of an app's stylesheets. */
+const appUtilitiesIn = (root: string) =>
+  walk(root, ['.css'])
+    .flatMap((f) => utilityRules(stripComments(read(f), 'css')))
+    .join('\n');
+
 const scriptFiles = (roots: string[]) => roots.flatMap((root) => walk(root, SCRIPT_EXTS)).filter((f) => !isTest(f));
 const astFiles = (roots: string[]) => scriptFiles(roots).filter((f) => !f.endsWith('.mdx'));
 
@@ -144,17 +151,26 @@ describe.each(libraryCases)('classes used with library "%s"', (_id, lib) => {
   });
 
   it('every class in the library and in Tailwind apps compiles (a typo like bg-brnd fails)', async () => {
-    const design = await tailwindDesignSystem(lib);
-    const files = astFiles([libraryRoot(lib), ...tailwindAppRoots()]);
-    expect(files.some((f) => rel(f).startsWith('apps/'))).toBe(true);
-    const unknown = files.flatMap((f) =>
-      classStrings(f).flatMap((s) =>
-        classTokens(s)
-          .filter((token) => !design.candidatesToCss([token])[0])
-          .map((token) => `${rel(f)}:${s.line}: ${token}`),
+    // The library's classes, and in an app also the app's own @utility rules (token-only, checked below).
+    const roots = [libraryRoot(lib), ...tailwindAppRoots()];
+    const designs = await Promise.all(roots.map((root, i) => tailwindDesignSystem(lib, i === 0 ? '' : appUtilitiesIn(root))));
+    expect(roots.slice(1).length).toBeGreaterThan(0);
+    const unknown = roots.flatMap((root, i) =>
+      astFiles([root]).flatMap((f) =>
+        classStrings(f).flatMap((s) =>
+          classTokens(s)
+            .filter((token) => !designs[i]!.candidatesToCss([token])[0])
+            .map((token) => `${rel(f)}:${s.line}: ${token}`),
+        ),
       ),
     );
     expect(unknown).toEqual([]);
+  });
+
+  it('an app’s own @utility classes compile in that app only', async () => {
+    const appCss = '@utility panel-x { padding: var(--ds-spacing-s); }';
+    expect((await tailwindDesignSystem(lib, appCss)).candidatesToCss(['panel-x'])[0]).toContain('var(--ds-spacing-s)');
+    expect((await tailwindDesignSystem(lib)).candidatesToCss(['panel-x'])[0]).toBeFalsy();
   });
 
   it('the compile check sees cva variants, cn arguments and className expressions', () => {

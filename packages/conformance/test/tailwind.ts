@@ -28,16 +28,18 @@ const designSystems = new Map<string, Promise<TailwindDesignSystem>>();
 
 /**
  * Tailwind's view of everything a consumer of the library can use: its stylesheet
- * plus the shadcn bridge. Read-only (parse / candidatesToCss), so it is shared.
+ * plus the shadcn bridge, and `appUtilities` (an app's own `@utility` rules, for its
+ * class names). Read-only (parse / candidatesToCss), so it is shared.
  */
-export function tailwindDesignSystem(lib: ComponentLibrary): Promise<TailwindDesignSystem> {
+export function tailwindDesignSystem(lib: ComponentLibrary, appUtilities = ''): Promise<TailwindDesignSystem> {
   if (!lib.tailwind) throw new Error(`Library "${lib.id}" is not styled with Tailwind`);
   const { stylesheet, bridge } = lib.tailwind;
-  let design = designSystems.get(lib.id);
+  const key = `${lib.id}\n${appUtilities}`;
+  let design = designSystems.get(key);
   if (!design) {
-    const entry = [stylesheet, bridge].filter(Boolean).map((f) => `@import "./${f}";`).join('\n');
+    const entry = [...[stylesheet, bridge].filter(Boolean).map((f) => `@import "./${f}";`), appUtilities].join('\n');
     design = loadDesignSystem(entry, { base: libraryRoot(lib) });
-    designSystems.set(lib.id, design);
+    designSystems.set(key, design);
   }
   return design;
 }

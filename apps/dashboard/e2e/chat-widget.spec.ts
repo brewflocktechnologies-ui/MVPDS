@@ -1,0 +1,533 @@
+/**
+ * The Studio's Chat widget tab, end to end on `next start` with a temp store: the tabs, the
+ * form with its live preview, saving and resetting, the snippet's data-* attributes, and
+ * what must never happen (another tenant's settings changing, unescaped text, unsaved edits
+ * reaching the snippet). That the snippet drives the real widget is in embed.spec.ts.
+ */
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { E2E_PLATFORM_ORIGIN } from '../playwright.config';
+import { host, onboard, submit, widgetField } from './studio-helpers';
+
+test.describe.configure({ timeout: 90_000 });
+test.use({ colorScheme: 'light' });
+
+/** A tenant renders the built-in `default` until its first publish, so its snippet names that. */
+const BARE = `<script src="${E2E_PLATFORM_ORIGIN}/embed/v1/loader.js" data-system="default" async></script>`;
+
+const field = widgetField;
+const snippet = (page: Page) => page.getByTestId('chat-widget-snippet');
+const save = (page: Page) => submit(page, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+
+async function openChatTab(page: Page, id: string) {
+  await page.goto(`${host(id)}/studio?tab=chat`);
+  await page.waitForFunction(() => customElements.get('ds-chat-panel') !== undefined);
+}
+
+test('the Studio has two tabs: the design system and the chat widget', async ({ page }) => {
+  await onboard(page, 'tyrell', 'Tyrell');
+  await page.goto(`${host('tyrell')}/studio`);
+  const tabs = page.getByRole('navigation', { name: 'Studio sections' });
+  await expect(tabs.getByRole('link', { name: 'Design system' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Start a draft' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Chat widget', level: 2 })).toHaveCount(0);
+  await expect(page.getByTestId('embed-customise-link')).toHaveAttribute('href', '/studio?tab=chat');
+
+  await tabs.getByRole('link', { name: 'Chat widget' }).click();
+  await expect(page).toHaveURL(/\/studio\?tab=chat$/);
+  await expect(tabs.getByRole('link', { name: 'Chat widget' })).toHaveAttribute('aria-current', 'page');
+  await expect(tabs.getByRole('link', { name: 'Design system' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('heading', { name: 'Chat widget', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start a draft' })).toHaveCount(0);
+  await expect(page.getByRole('form', { name: 'Chat widget' })).toBeVisible();
+  await expect(snippet(page)).toHaveText(BARE);
+
+  // An unknown tab is the design system tab.
+  await page.goto(`${host('tyrell')}/studio?tab=nope`);
+  await expect(page.getByTestId('studio-tab-design')).toHaveAttribute('aria-current', 'page');
+
+  // On a variant, the design tab keeps ?system=; the chat tab is the tenant's (one widget for all its systems).
+  await page.goto(`${host('tyrell')}/studio`);
+  const create = page.getByTestId('new-system-form');
+  await create.getByTestId('new-system-name').fill('night');
+  await create.getByTestId('new-system-label').fill('Night');
+  await create.getByTestId('new-system-submit').click();
+  await expect(page).toHaveURL(/\?system=tyrell--night$/);
+  await expect(page.getByTestId('studio-tab-design')).toHaveAttribute('href', '/studio?system=tyrell--night');
+  await expect(page.getByTestId('studio-tab-chat')).toHaveAttribute('href', '/studio?tab=chat');
+});
+
+test('the preview follows every edit live on a sample page, in light and dark, desktop and mobile, before anything is saved', async ({ page }) => {
+  await onboard(page, 'soylent', 'Soylent');
+  await openChatTab(page, 'soylent');
+  const preview = page.getByTestId('chat-preview');
+  const launcher = preview.getByTestId('chat-preview-launcher');
+  const window = preview.getByTestId('chat-preview-window');
+  await expect(preview.locator('.ds-root')).toHaveAttribute('data-ds-mode', 'light');
+  await expect(page.getByTestId('chat-preview-frame')).toHaveAttribute('data-device', 'desktop');
+  await expect(window).toHaveCount(0);
+
+  // Closed, as on the old preview: the launcher in the page's corner, its hint beside it and the greeting above it.
+  await (await field(page, 'hint')).fill('Need help?');
+  await (await field(page, 'hintTrigger')).selectOption('always');
+  await (await field(page, 'hintTone')).selectOption('brand');
+  await expect(launcher.getByText('Need help?')).toBeVisible();
+  await expect(launcher).toHaveAttribute('hint-tone', 'brand');
+  // While its fields are edited and it has no copy, the greeting shows with sample copy (and says so).
+  await (await field(page, 'greetInput')).check();
+  const greeting = preview.getByTestId('chat-preview-greeting');
+  await expect(greeting).toHaveAttribute('data-sample');
+  await expect(page.getByTestId('chat-preview-note')).toContainText('Sample copy');
+  await expect(greeting.getByRole('textbox')).toBeVisible();
+  await (await field(page, 'greetHeading')).fill('Hello there');
+  await (await field(page, 'greet')).fill('We are online.');
+  await expect(greeting.getByText('Hello there')).toBeVisible();
+  await expect(greeting).not.toHaveAttribute('data-sample');
+  await expect(page.getByTestId('chat-preview-note')).toHaveCount(0);
+  // The launcher's own options (Floating Bubble Button).
+  await (await field(page, 'launcherSize')).selectOption('lg');
+  await (await field(page, 'launcherShape')).selectOption('square');
+  await (await field(page, 'launcherRing')).selectOption('always');
+  await (await field(page, 'launcherAttention')).selectOption('bounce');
+  await (await field(page, 'launcherHideOnOpen')).check();
+  await expect(launcher).toHaveAttribute('size', 'lg');
+  await expect(launcher).toHaveAttribute('shape', 'square');
+  await expect(launcher).toHaveAttribute('ring', 'always');
+  await expect(launcher).toHaveAttribute('hide-on-open', '');
+  expect(await launcher.evaluate((el) => (el as unknown as { attention: string }).attention)).toBe('bounce');
+  await expect(window).toHaveCount(0);
+
+  // As a visitor: the launcher opens the chat on the welcome card; the greeting and the hint retire, as in the embed.
+  await launcher.click();
+  await expect(window).toHaveAttribute('data-view', 'welcome');
+  await expect(greeting).toHaveCount(0);
+  await expect(launcher).toBeHidden(); // hide-on-open
+  expect(await launcher.evaluate((el) => (el as unknown as { hint: string }).hint)).toBe('');
+  // Editing a welcome field keeps the welcome card on screen.
+  await (await field(page, 'welcomeHeading')).fill('Welcome to Soylent');
+  await (await field(page, 'welcomeLayout')).selectOption('boxed');
+  await expect(preview.locator('ds-welcome-card').getByText('Welcome to Soylent')).toBeVisible();
+  await expect(preview.locator('ds-welcome-card')).toHaveAttribute('layout', 'boxed');
+  // Its close button closes the chat; without hide-on-open the launcher stays visible.
+  await preview.locator('ds-welcome-card').getByRole('button', { name: 'Close chat' }).click();
+  await expect(window).toHaveCount(0);
+  await (await field(page, 'launcherHideOnOpen')).uncheck();
+  await launcher.click();
+  await expect(launcher).toBeVisible();
+  await expect(launcher).toHaveAttribute('open', '');
+
+  // The start button goes to the conversation: the agent's first message and the suggested replies; a message can be sent.
+  await preview.getByRole('button', { name: 'Send us a message' }).click();
+  await expect(window).toHaveAttribute('data-view', 'chat');
+  await expect(preview.locator('ds-message-bubble').first()).toContainText('Hi! How can we help you today?');
+  await preview.getByRole('button', { name: 'Track my order' }).click();
+  await expect(preview.locator('ds-message-bubble[sender="own"]')).toContainText('Track my order');
+  await expect(preview.locator('ds-quick-replies')).toHaveCount(0);
+  await preview.getByRole('textbox', { name: 'Message' }).fill('Where is my order?');
+  await preview.getByRole('textbox', { name: 'Message' }).press('Enter');
+  await expect(preview.locator('ds-message-bubble[sender="own"]').last()).toContainText('Where is my order?');
+
+  // Editing the conversation's settings updates it in place.
+  await (await field(page, 'brand')).fill('Soylent');
+  await (await field(page, 'agentName')).fill('Sol');
+  await (await field(page, 'presence')).selectOption('online');
+  await (await field(page, 'consent')).fill('We keep chats for 30 days.');
+  await (await field(page, 'placeholder')).fill('Ask Soylent');
+  await (await field(page, 'emoji')).uncheck();
+  await (await field(page, 'poweredBy')).fill('Soylent');
+  const composer = preview.locator('ds-chat-composer');
+  const conversation = async () => {
+    await expect(preview.locator('ds-chat-header').getByText('Soylent', { exact: true })).toBeVisible();
+    await expect(preview.locator('ds-chat-header')).toContainText('Sol · Online');
+    await expect(preview.locator('ds-consent-banner')).toContainText('We keep chats for 30 days.');
+    await expect(preview.locator('ds-chat-composer textarea')).toHaveAttribute('placeholder', 'Ask Soylent');
+    await expect.poll(() => composer.evaluate((el) => ({ emoji: (el as unknown as { emoji: boolean }).emoji, attachments: (el as unknown as { attachments: boolean }).attachments }))).toEqual({ emoji: false, attachments: true });
+    await expect(preview.locator('ds-chat-footer')).toContainText('Powered by Soylent');
+  };
+  await conversation();
+  await expect(preview.locator('ds-message-bubble[sender="own"]').last()).toContainText('Where is my order?');
+
+  // The options menu ends the chat after its confirmation; the ended chat offers a new one.
+  await preview.getByRole('button', { name: 'Chat options' }).click();
+  await preview.getByRole('menuitem', { name: 'End chat' }).click();
+  const dialog = page.getByRole('dialog', { name: 'End chat' });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'End chat' }).click();
+  await expect(window).toHaveAttribute('data-view', 'closed');
+  await preview.getByRole('button', { name: 'Start a new chat' }).click();
+  await expect(window).toHaveAttribute('data-view', 'welcome');
+  await preview.getByRole('button', { name: 'Send us a message' }).click();
+
+  // Dark, then the mobile width: the same widget, in the design system's dark mode and in a narrow frame.
+  await page.getByTestId('chat-preview-mode-dark').click();
+  await expect(preview.locator('.ds-root')).toHaveAttribute('data-ds-mode', 'dark');
+  await conversation();
+  await page.getByTestId('chat-preview-device-mobile').click();
+  await expect(page.getByTestId('chat-preview-frame')).toHaveAttribute('data-device', 'mobile');
+  const frameWidth = async () => (await page.getByTestId('chat-preview-frame').boundingBox())!.width;
+  const mobileWidth = await frameWidth();
+  await conversation();
+  await page.getByTestId('chat-preview-device-desktop').click();
+  expect(await frameWidth()).toBeGreaterThan(mobileWidth);
+
+  // Escape closes the chat, as in the embed.
+  await preview.getByRole('textbox', { name: 'Message' }).press('Escape');
+  await expect(window).toHaveCount(0);
+
+  // Zoom, as on the old preview's toolbar.
+  await page.getByTestId('chat-preview-zoom-in').click();
+  await expect(page.getByTestId('chat-preview-zoom')).toHaveText('110%');
+  await expect.poll(() => page.getByTestId('chat-preview-frame').evaluate((el) => getComputedStyle(el).zoom)).toBe('1.1');
+  await page.getByTestId('chat-preview-zoom-out').click();
+  await page.getByTestId('chat-preview-zoom-out').click();
+  await expect(page.getByTestId('chat-preview-zoom')).toHaveText('90%');
+  await page.getByTestId('chat-preview-zoom').click();
+  await expect(page.getByTestId('chat-preview-zoom')).toHaveText('100%');
+
+  // Replay: a new visit, the hint back and the greeting after its delay.
+  await (await field(page, 'greetDelay')).fill('0');
+  await page.getByTestId('chat-preview-replay').click();
+  await expect(window).toHaveCount(0);
+  await expect(launcher.getByText('Need help?')).toBeVisible();
+  await expect(greeting.getByText('Hello there')).toBeVisible();
+  // The greeting's field opens the conversation with the visitor's first message.
+  await greeting.getByRole('textbox').fill('Do you ship abroad?');
+  await greeting.getByRole('textbox').press('Enter');
+  await expect(window).toHaveAttribute('data-view', 'chat');
+  await expect(preview.locator('ds-message-bubble[sender="own"]')).toContainText('Do you ship abroad?');
+
+  // With the welcome screen off, opening shows the conversation.
+  await (await field(page, 'welcome')).uncheck();
+  await page.getByTestId('chat-preview-replay').click();
+  await launcher.click();
+  await expect(preview.locator('ds-welcome-card')).toHaveCount(0);
+  await expect(window).toHaveAttribute('data-view', 'chat');
+
+  // The chat bar and the chat card take the launcher's place; the card shows no greeting. The corner moves the dock.
+  await (await field(page, 'trigger')).selectOption('chatbar');
+  await expect(window).toHaveCount(0);
+  await (await field(page, 'chatbarText')).fill('Talk to Soylent');
+  await (await field(page, 'chatbarShape')).selectOption('pill');
+  const chatbar = preview.getByTestId('chat-preview-chatbar');
+  await expect(chatbar).toHaveAttribute('layout', 'bar');
+  await expect(chatbar).toHaveAttribute('shape', 'pill');
+  await expect(chatbar.getByText('Talk to Soylent')).toBeVisible();
+  await expect(launcher).toHaveCount(0);
+  await chatbar.getByRole('button', { name: /Talk to Soylent/ }).click();
+  await expect(window).toBeVisible();
+  await (await field(page, 'trigger')).selectOption('chatcard');
+  await (await field(page, 'chatbarCardText')).fill('We reply in minutes.');
+  await (await field(page, 'chatbarCta')).fill('Ask us');
+  await expect(chatbar).toHaveAttribute('layout', 'card');
+  await expect(chatbar.getByText('We reply in minutes.')).toBeVisible();
+  await expect(greeting).toHaveCount(0);
+  await (await field(page, 'greetHeading')).fill('Hello again');
+  await expect(page.getByTestId('chat-preview-note')).toContainText('not shown with the chat card');
+  await expect(greeting).toHaveCount(0);
+  await (await field(page, 'corner')).selectOption('top-start');
+  await expect(preview.getByTestId('chat-preview-dock')).toHaveAttribute('data-corner', 'top-start');
+  await (await field(page, 'corner')).selectOption('end');
+  await (await field(page, 'trigger')).selectOption('launcher');
+  await (await field(page, 'launcherIcon')).fill('help-circle');
+  await expect.poll(() => launcher.evaluate((el) => (el as unknown as { icon: string }).icon)).toBe('help-circle');
+
+  // An invalid field keeps the last valid preview and says so.
+  await (await field(page, 'hintTone')).evaluate((el: HTMLSelectElement) => {
+    el.add(new Option('loud', 'loud'));
+  });
+  await (await field(page, 'hintTone')).selectOption('loud');
+  await expect(page.getByTestId('chat-preview-stale')).toBeVisible();
+  await expect(launcher).toHaveAttribute('hint-tone', 'brand');
+
+  // None of it was saved.
+  await expect(snippet(page)).toHaveText(BARE);
+});
+
+test('every control of the old customisation form is in its old place, editable, a token, or disabled with the reason', async ({ page }) => {
+  await onboard(page, 'oldform', 'Old Form');
+  await openChatTab(page, 'oldform');
+
+  // The old form's tabs, in order, as a keyboard-operable tab list.
+  const tabs = page.getByRole('tablist', { name: 'Customisation' }).getByRole('tab');
+  await expect(tabs).toHaveText(['Appearance', 'Layout', 'Messages', 'Features', 'Forms', 'Code Snippet', 'Quick Share', 'Notifications']);
+  await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
+  await tabs.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Layout' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Layout' })).toBeFocused();
+  await expect(page.getByRole('tabpanel', { name: 'Layout' })).toBeVisible();
+  await expect(page.getByTestId('chat-widget-panel-appearance')).toBeHidden();
+  await page.keyboard.press('End');
+  await expect(page.getByRole('tab', { name: 'Notifications' })).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
+
+  // The Appearance accordions, in the old order; one open at a time.
+  const appearance = page.getByTestId('chat-widget-panel-appearance');
+  await expect(appearance.locator('summary')).toHaveText([
+    'Global Brand & Theme Controls',
+    'Floating Greet Card Details',
+    'Floating Bubble Button',
+    'Chatbar Trigger Details',
+    'Chat Window Details',
+    'Welcome Dashboard Details',
+  ]);
+  await appearance.getByText('Chat Window Details').click();
+  await expect(page.getByTestId('chat-widget-accordion-chat-window-details')).toHaveAttribute('open', '');
+  await expect(page.getByTestId('chat-widget-accordion-global-brand-and-theme-controls')).not.toHaveAttribute('open', '');
+  const chatWindow = page.getByTestId('chat-widget-accordion-chat-window-details');
+  // The sections that hold more than design-system looks, in the old order (Chat Body, the message bubbles and
+  // Widget Frame & Shadow are looks only, so they are not here).
+  await expect(chatWindow.locator('section h5')).toHaveText(['General Settings', 'Header', 'Agent Avatar', 'Message Input', 'Input Action Buttons', 'Footer', 'Extras', 'End Chat Confirmation']);
+
+  // Looks the design system's tokens control are not in the form for now (they are edited on the Design system tab):
+  // no token rows, and a row with a setting keeps only the setting (Placeholder & Border Color: the placeholder).
+  await expect(page.getByTestId('chat-widget-token')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'edit it on the Design system tab' })).toHaveCount(0);
+  await expect(chatWindow.getByText('Placeholder & Border Color')).toBeVisible();
+  await expect(chatWindow.getByTestId('chat-widget-placeholder')).toBeEnabled();
+  await appearance.getByText('Global Brand & Theme Controls').click();
+  await expect(page.getByTestId('chat-widget-accordion-global-brand-and-theme-controls').getByText('Widget Accent Color')).toHaveCount(0);
+
+  // What the platform cannot do yet is there, disabled, with the reason; it is never submitted.
+  await page.getByRole('tab', { name: 'Features' }).click();
+  const features = page.getByTestId('chat-widget-panel-features');
+  await expect(features.getByRole('checkbox', { name: 'Voice call', exact: true })).toBeDisabled();
+  await expect(features.locator('[data-status="backend"]').first().getByTestId('chat-widget-badge')).toHaveText('Needs the chat backend');
+  // The visitor's End chat is the embed's setting, editable here.
+  await expect(features.getByTestId('chat-widget-endChat')).toBeEnabled();
+  await page.getByRole('tab', { name: 'Notifications' }).click();
+  await expect(page.getByTestId('chat-widget-panel-notifications').locator('[data-status="image"]').getByTestId('chat-widget-badge')).toHaveText('Needs image uploads');
+  await page.getByRole('tab', { name: 'Messages' }).click();
+  await expect(page.getByRole('textbox', { name: 'Offline message' })).toBeDisabled();
+  await expect(page.locator('[data-testid="chat-widget-row"]:not([data-status="setting"]):not([data-status="note"]) [name]')).toHaveCount(0);
+
+  // The Code Snippet tab holds the snippet.
+  await page.getByRole('tab', { name: 'Code Snippet' }).click();
+  await expect(snippet(page)).toBeVisible();
+  await expect(snippet(page)).toHaveText(BARE);
+});
+
+test('saving: the snippets carry the changed settings only, and the form shows them after a reload', async ({ page }) => {
+  await onboard(page, 'vandelay', 'Vandelay');
+  await openChatTab(page, 'vandelay');
+
+  // Every field left at its default: nothing but data-system.
+  await save(page);
+  await page.reload();
+  await expect(snippet(page)).toHaveText(BARE);
+
+  await (await field(page, 'brand')).fill('Vandelay Industries');
+  await (await field(page, 'hint')).fill('Import or export?');
+  await (await field(page, 'greet')).fill('Latex salesmen standing by.');
+  await (await field(page, 'presence')).selectOption('away');
+  await (await field(page, 'attachments')).uncheck();
+  await (await field(page, 'greetInput')).check();
+  await save(page);
+
+  await page.reload();
+  const expected = [
+    'data-hint="Import or export?"',
+    'data-greet="Latex salesmen standing by."',
+    'data-greet-input="true"',
+    'data-brand="Vandelay Industries"',
+    'data-presence="away"',
+    'data-attachments="false"',
+  ];
+  for (const attribute of expected) await expect(snippet(page)).toContainText(attribute);
+  // Defaults stay out of the snippet.
+  for (const absent of ['data-agent-name', 'data-hint-tone', 'data-greet-delay', 'data-emoji', 'data-welcome-layout']) await expect(snippet(page)).not.toContainText(absent);
+  expect((await snippet(page).textContent())!.match(/data-/g)).toHaveLength(expected.length + 1);
+
+  // The Embed card on the design tab shows the same snippet.
+  const text = await snippet(page).textContent();
+  await page.goto(`${host('vandelay')}/studio`);
+  await expect(page.getByTestId('embed-snippet')).toHaveText(text!);
+
+  // The form shows the saved values.
+  await openChatTab(page, 'vandelay');
+  await expect(await field(page, 'brand')).toHaveValue('Vandelay Industries');
+  await expect(await field(page, 'presence')).toHaveValue('away');
+  await expect(await field(page, 'attachments')).not.toBeChecked();
+  await expect(await field(page, 'greetInput')).toBeChecked();
+
+  // One setting set back to its default leaves the snippet.
+  await (await field(page, 'presence')).selectOption('none');
+  await save(page);
+  await page.reload();
+  await expect(snippet(page)).not.toContainText('data-presence');
+  await expect(snippet(page)).toContainText('data-brand="Vandelay Industries"');
+});
+
+test('an invalid value is a field error, and nothing is saved', async ({ page }) => {
+  await onboard(page, 'gringotts', 'Gringotts');
+  await openChatTab(page, 'gringotts');
+  await (await field(page, 'brand')).fill('Gringotts');
+  await save(page);
+
+  await (await field(page, 'brand')).fill('Gringotts Bank');
+  await (await field(page, 'poweredByLink')).fill('http://gringotts.example');
+  const form = page.getByRole('form', { name: 'Chat widget' });
+  await form.getByRole('button', { name: 'Save chat widget' }).click();
+  await expect(form.getByRole('status')).toHaveText('Check the highlighted fields.');
+  await expect(await field(page, 'poweredByLink')).toHaveAttribute('aria-invalid', 'true');
+  await expect(await field(page, 'poweredByLink')).toBeFocused();
+  await expect(form).toContainText('https only, except localhost');
+  await page.reload();
+  await expect(snippet(page)).toContainText('data-brand="Gringotts"');
+  await expect(snippet(page)).not.toContainText('Gringotts Bank');
+  await expect(snippet(page)).not.toContainText('data-powered-by-link');
+});
+
+test('reset clears the widget only: the origins, the secrets and the design system stay', async ({ page }) => {
+  await onboard(page, 'nakatomi', 'Nakatomi');
+  await page.goto(`${host('nakatomi')}/studio`);
+  await submit(page, 'Start from a template', 'Use template', 'Draft created from the template.');
+  const allow = page.getByRole('form', { name: 'Allow an origin' });
+  await allow.getByLabel('Origin').fill('https://plaza.example.com');
+  await allow.getByRole('button', { name: 'Allow origin' }).click();
+  await expect(allow.getByRole('status')).toHaveText('https://plaza.example.com can now embed the chat.');
+  await page.getByTestId('embed-issue-key').click();
+  await expect(page.getByTestId('embed-secret')).toBeVisible();
+  await page.reload();
+  const keysBefore = await page.getByTestId('embed-keys').textContent();
+
+  await openChatTab(page, 'nakatomi');
+  await (await field(page, 'brand')).fill('Nakatomi');
+  await (await field(page, 'hint')).fill('Yippee');
+  await save(page);
+  await page.reload();
+  await expect(snippet(page)).toContainText('data-brand="Nakatomi"');
+
+  await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.');
+  await expect(await field(page, 'brand')).toHaveValue('Chat');
+  await expect(await field(page, 'hint')).toHaveValue('');
+  await page.reload();
+  await expect(snippet(page)).toHaveText(BARE);
+  await expect(await field(page, 'brand')).toHaveValue('Chat');
+
+  await page.goto(`${host('nakatomi')}/studio`);
+  await expect(page.getByTestId('embed-origins')).toContainText('https://plaza.example.com');
+  await expect(page.getByTestId('embed-keys')).toHaveText(keysBefore!);
+  await expect(page.getByTestId('gate-status')).toHaveText('The draft passes the publish gate.');
+  await expect(page.getByTestId('embed-snippet')).toHaveText(BARE);
+});
+
+test('text that looks like markup is escaped in the snippet, and nothing runs', async ({ page }) => {
+  await onboard(page, 'initrode', 'Initrode');
+  await openChatTab(page, 'initrode');
+  const hostile = {
+    brand: '"><script>window.__xss=1</script>',
+    consent: "a & b ' onload='window.__xss=2' </pre><img src=x onerror=window.__xss=3>",
+    greet: '<img src=x onerror="window.__xss=4">',
+    hint: '" data-system="evil',
+  };
+  for (const [key, value] of Object.entries(hostile)) await (await field(page, key)).fill(value);
+  await save(page);
+  await page.reload();
+  await page.goto(`${host('initrode')}/studio`);
+  await openChatTab(page, 'initrode');
+
+  expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
+  await expect(page.locator('img[src=x]')).toHaveCount(0);
+  await expect(snippet(page).locator('*')).toHaveCount(1); // only its <code>
+  const text = (await snippet(page).textContent())!;
+  expect(text).toContain('data-brand="&quot;&gt;&lt;script&gt;window.__xss=1&lt;/script&gt;"');
+  // Pasted into a page, it is one script element whose attributes are exactly the text entered.
+  const parsed = await page.evaluate((html) => {
+    const doc = new DOMParser().parseFromString(`<!doctype html><head>${html}</head>`, 'text/html');
+    const scripts = [...doc.querySelectorAll('script')];
+    return { count: scripts.length, other: doc.querySelectorAll('img').length, dataset: { ...scripts[0]!.dataset } };
+  }, text);
+  expect(parsed.count).toBe(1);
+  expect(parsed.other).toBe(0);
+  expect(parsed.dataset).toEqual({ system: 'default', ...hostile });
+});
+
+test('a tenant changes its own widget only: another tenant’s settings and snippet stay', async ({ page }) => {
+  await onboard(page, 'massive', 'Massive Dynamic');
+  await onboard(page, 'globodyne', 'Globodyne');
+  await openChatTab(page, 'massive');
+  await (await field(page, 'brand')).fill('Massive');
+  await save(page);
+
+  // Globodyne's form, with a forged tenant field naming Massive: the action reads the tenant from the Host only.
+  await openChatTab(page, 'globodyne');
+  await page.getByRole('form', { name: 'Chat widget' }).evaluate((form) => {
+    for (const name of ['tenant', 'system']) {
+      const input = document.createElement('input');
+      input.type = 'hidden';
+      input.name = name;
+      input.value = 'massive';
+      form.append(input);
+    }
+  });
+  await (await field(page, 'brand')).fill('Globodyne');
+  await save(page);
+  await submit(page, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
+
+  await openChatTab(page, 'massive');
+  await expect(snippet(page)).toContainText('data-brand="Massive"');
+  await expect(await field(page, 'brand')).toHaveValue('Massive');
+  await openChatTab(page, 'globodyne');
+  await expect(snippet(page)).toHaveText(BARE);
+
+  // A host that is no tenant's has no Studio and no actions.
+  const response = await page.request.get(`http://unknown.localhost:${new URL(host('massive')).port}/studio?tab=chat`);
+  expect(response.status()).toBe(404);
+});
+
+test('the Chat widget form works without JavaScript, by POST', async ({ browser, page }) => {
+  await onboard(page, 'nojs-chat', 'No JS Chat');
+  const context = await browser.newContext({ javaScriptEnabled: false, colorScheme: 'light' });
+  const noJs = await context.newPage();
+  await noJs.goto(`${host('nojs-chat')}/studio?tab=chat`);
+  const form = noJs.getByRole('form', { name: 'Chat widget' });
+  // Without script there are no tabs: every tab's fields are in the page, and the accordions are native.
+  await form.getByTestId('chat-widget-brand').fill('No JS');
+  await form.getByTestId('chat-widget-accordion-chat-window-details').locator('summary').click();
+  await form.getByTestId('chat-widget-emoji').uncheck();
+  await expect(form.getByRole('tablist')).toHaveCount(0);
+  await expect(form.getByTestId('chat-widget-panel-notifications')).toBeVisible();
+  await form.getByRole('button', { name: 'Save chat widget' }).click();
+  await expect(noJs.getByRole('form', { name: 'Chat widget' }).getByRole('status')).toHaveText(/saved/);
+  expect(new URL(noJs.url()).search).toBe('?tab=chat');
+  await noJs.goto(`${host('nojs-chat')}/studio?tab=chat`);
+  await expect(noJs.getByTestId('chat-widget-snippet')).toContainText('data-brand="No JS"');
+  await expect(noJs.getByTestId('chat-widget-snippet')).toContainText('data-emoji="false"');
+  // Flags left checked are not sent as off.
+  await expect(noJs.getByTestId('chat-widget-snippet')).not.toContainText('data-attachments');
+  await context.close();
+});
+
+test.describe('accessibility (axe, WCAG 2.1 A/AA)', () => {
+  const tags = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the Chat widget tab has no violations (${colorScheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await onboard(page, `axe-chat-${colorScheme}`, `Axe ${colorScheme}`);
+      await openChatTab(page, `axe-chat-${colorScheme}`);
+      await (await field(page, 'hint')).fill('Need help?');
+      await (await field(page, 'greet')).fill('Hello');
+      await (await field(page, 'consent')).fill('We keep chats for 30 days.');
+      await (await field(page, 'poweredBy')).fill('Axe');
+      // The closed widget with its hint and greeting (a new visit: the last edit opened the conversation),
+      // then the welcome card and the conversation, opened as a visitor would.
+      const preview = page.getByTestId('chat-preview');
+      await page.getByTestId('chat-preview-replay').click();
+      await expect(preview.getByTestId('chat-preview-greeting')).toHaveAttribute('open', '');
+      expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations, 'closed').toEqual([]);
+      await preview.getByTestId('chat-preview-launcher').click();
+      await expect(preview.locator('ds-welcome-card')).toBeVisible();
+      expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations, 'welcome').toEqual([]);
+      await preview.getByRole('button', { name: 'Send us a message' }).click();
+      await expect(preview.locator('ds-chat-composer')).toBeVisible();
+      expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations, 'conversation').toEqual([]);
+      // A rejected save: the field error is announced and wired to its field.
+      await (await field(page, 'poweredByLink')).fill('javascript:alert(1)');
+      await page.getByRole('form', { name: 'Chat widget' }).getByRole('button', { name: 'Save chat widget' }).click();
+      await expect(await field(page, 'poweredByLink')).toHaveAttribute('aria-invalid', 'true');
+      expect((await new AxeBuilder({ page }).withTags(tags).analyze()).violations).toEqual([]);
+    });
+  }
+});

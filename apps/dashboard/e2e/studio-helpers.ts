@@ -1,5 +1,5 @@
 /** Studio e2e helpers shared by the specs (onboarding a tenant host, submitting Studio forms, the e2e store). */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { E2E_PORT, E2E_STORE_ROOT } from '../playwright.config';
@@ -38,4 +38,25 @@ export async function submit(page: Page, formName: string, button: string, statu
 export async function publish(page: Page, version: string) {
   await page.getByTestId('publish').click();
   await expect(page.getByRole('form', { name: 'Publish' }).getByRole('status')).toHaveText(new RegExp(`^Published ${version.replace(/\./g, '\\.')}\\.`));
+}
+
+/**
+ * A field of the Studio's Chat widget tab, made visible first through the tab's own controls:
+ * the form keeps every field in the page, behind its tab (the old form's layout) and, on the
+ * Appearance tab, inside an accordion. Waits for the tabs (they appear once the page hydrates).
+ */
+export async function widgetField(page: Page, key: string): Promise<Locator> {
+  await expect(page.getByRole('tablist', { name: 'Customisation' })).toBeVisible();
+  const field = page.getByTestId(`chat-widget-${key}`);
+  const where = await field.evaluate((el) => {
+    const panel = el.closest<HTMLElement>('[role="tabpanel"]');
+    const details = el.closest('details');
+    return {
+      tab: panel?.hidden ? panel.id.replace('chat-widget-panel-', '') : null,
+      accordion: details && !details.open ? (details.dataset.testid ?? null) : null,
+    };
+  });
+  if (where.tab) await page.getByTestId(`chat-widget-tab-${where.tab}`).click();
+  if (where.accordion) await page.getByTestId(where.accordion).locator('summary').click();
+  return field;
 }

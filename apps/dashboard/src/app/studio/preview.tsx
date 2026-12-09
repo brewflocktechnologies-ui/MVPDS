@@ -24,7 +24,7 @@ declare module 'react' {
       'ds-button': LitElementProps<{ variant?: 'primary' | 'secondary' | 'subtle' }>;
       'ds-input': LitElementProps<{ label: string; hint?: string; placeholder?: string }>;
       'ds-card': LitElementProps<{ heading?: string; subheading?: string }>;
-      'ds-message-bubble': LitElementProps<{ sender: 'own' | 'other'; author?: string }>;
+      'ds-message-bubble': LitElementProps<{ sender: 'own' | 'other' | 'system'; author?: string; time?: string }>;
     }
   }
 }

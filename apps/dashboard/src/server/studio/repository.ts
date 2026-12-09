@@ -8,6 +8,7 @@
  * The storage vendor is deferred (proposal 001 §0): everything goes through
  * `StudioRepository`; `FsStudioRepository` (fs-repository.ts) is the first implementation.
  */
+import type { EmbedWidget } from '@ds/embed/config';
 import type { CompileInput, ImportInput, ModeValues, TokenMapping } from '@ds/token-compiler';
 import type { Tenant, TenantRecord } from '../../tenants';
 import type { FontStackId } from '../../studio/options';
@@ -69,6 +70,8 @@ export interface EmbedSettings {
   allowedOrigins: string[];
   /** Active keys: several at once, so a secret can be rotated without downtime. */
   keys: EmbedKeyRecord[];
+  /** The chat widget's customisation (Chat widget tab), written into the snippet; absent: the defaults. */
+  widget?: EmbedWidget;
 }
 
 export const emptyEmbedSettings = (): EmbedSettings => ({ allowedOrigins: [], keys: [] });

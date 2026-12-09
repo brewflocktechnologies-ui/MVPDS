@@ -33,20 +33,20 @@ Baseline unit test counts (`pnpm test --force`):
 | `@ds/engine` | 32 | core, React provider, server helpers (incl. the `ds-system` cookie), embed theming (jsdom + real Chromium) |
 | `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
 | `@ds/lit` | 147 | web components in Chromium, by atomic tier: forms, labels, keyboard, scoped registries, RTL, tenant checks (`expectTokenDriven`: a part follows a token in Default and in a second system) |
-| `@ds/embed` | 226 | protocol, config, origin, session, server helpers, the loader, the launcher widget (panel frame, origin checks, tokens, greeting) and the panel (session exchange, views, overlays, transcript, image crop) in jsdom; then **size-limit** |
+| `@ds/embed` | 248 | protocol, config (incl. the trigger, corner, launcher, chat bar and card (`data-trigger`, `data-corner`, `data-launcher-*`, `data-chatbar-*`), the composer limit and welcome clamp, the Studio's snippet attributes and the shared choices and defaults), origin, session, server helpers, the loader, the launcher widget (panel frame, origin checks, tokens, greeting) and the panel (session exchange, views, overlays, transcript, image crop) in jsdom; then **size-limit** |
 | `@ds/embed-auth` | 129 | mint and verify, several systems per tenant, secrets, keys and rotation, rate limits, replay, handlers |
-| `@ds/conformance` | 67 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind, logical properties, Lit rules, the component contract (incl. the Lit-only chat launcher API), `var()` fallbacks equal to derive rules |
-| `dashboard` | 281 | route handlers (`/ds`, `/fonts`, `/studio/fonts`, `/embed/v1`), the proxy, robots, request tenant and cookies, storage and embed platform setup, Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data |
+| `@ds/conformance` | 68 | one implementation per runtime, no hardcoded colours, tokens only, Tailwind (incl. an app's own token-only `@utility` classes), logical properties, Lit rules, the component contract (incl. the Lit-only chat launcher API), `var()` fallbacks equal to derive rules |
+| `dashboard` | 315 | the chat widget preview's window kept equal to the embed's frame and shell, route handlers (`/ds`, `/fonts`, `/studio/fonts`, `/embed/v1`), the proxy, robots, request tenant and cookies, storage and embed platform setup, Studio repository, actions, zip import of a design tool export, update and delete of tenants and design systems, design-system variants, publish order, locks, fonts, embed registry, startup validation, GitHub, Google (Material 3) and Microsoft (Fluent 2) onboarding inputs, the reusable Material 3 and Fluent 2 converters and the progress-registry contract, the tenant catalogue and its token rules, the themes gallery data, the Chat widget tab (the old form's catalogue: every old config path once, every setting editable once, canonical tokens only; validation by the loader's readers, the escaped snippet, save and reset under the lock, per-tenant actions) |
 | `lab` | 35 | app shell, Tenant picker and conditional Theme selector, Settings, Token Inspector, Parity page, platform tenants (tenant scope, notice) |
-| **Total** | **1142** | |
+| **Total** | **1199** | |
 
 Size budgets (printed by `@ds/embed` test; gzip):
 
 | Bundle | Budget | Baseline |
 |---|---|---|
-| `loader.js` | ≤ 15 kB | 3.01 kB |
-| Launcher chunk (incl. Lit) | ≤ 35 kB | 29.8 kB |
-| Panel | informational | 63.87 kB |
+| `loader.js` | ≤ 15 kB | 3.8 kB |
+| Launcher chunk (incl. Lit) | ≤ 35 kB | 32.66 kB |
+| Panel | informational | 64.4 kB |
 
 ## Phase 2: Packaging (independent of each other; may run in parallel after Phase 1)
 
@@ -61,7 +61,7 @@ Size budgets (printed by `@ds/embed` test; gzip):
 | # | Suite | Command | Ports | Baseline |
 |---|---|---|---|---|
 | 3.1 | Lab: theming + AT-13 parity matrix (Default, a published tenant and its variant × 2 modes × 2 directions) + axe, and platform tenants (stub platform, all-tenants and tenant-scoped labs, Theme selector) | `pnpm playwright` (with `LAB_E2E_PORT=5275` when `pnpm platform` holds 5173) | 5173 (or `LAB_E2E_PORT`), 5273, 5274, 5280 | **70 passed** |
-| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub, Google and Microsoft onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery), update and delete of a tenant and a design system, zip import of a design tool export | `pnpm dashboard:e2e` | 3100–3102 | **69 passed** |
+| 3.2 | Dashboard: SSR first paint, tenants, Studio, embed platform, startup refusals, GitHub, Google and Microsoft onboarding golden flows, progress registry viewer, tenant catalogue and themes gallery, design-system variants (Studio, Settings picker, embed, gallery), update and delete of a tenant and a design system, zip import of a design tool export, the Studio's Chat widget tab (the old form's tabs, accordions and every old control except the looks the tokens control, the docked live preview in light/dark, desktop/mobile and zoom, save, reset, escaping, per-tenant, no JavaScript, axe) and its snippet driving the real widget (the launcher, and the chat card in the start corner) | `pnpm dashboard:e2e` | 3100–3102 | **82 passed** |
 | 3.3 | Embed fixture: AT-14 hostile host, AT-15 auth, fonts, strict CSP, launcher hint, greeting, chat window settings; Chromium + Firefox + WebKit | `pnpm embed:e2e` (a fixture server already on 5174/5175, e.g. from `pnpm platform`, is reused and runs ITS code: stop it or set `EMBED_HOST_PORT`/`EMBED_CDN_PORT`) | 5174–5175 | **153 passed, 3 skipped** (WebKit native scoped registries ×2, WebKit Tab) |
 
 Rules:

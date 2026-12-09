@@ -32,6 +32,12 @@ export interface EmbedConfig {
   dir?: Direction;
   /** The launcher's hint (`data-hint` and `data-hint-*`); absent without `data-hint`. */
   hint?: EmbedHint;
+  /** Which trigger opens the chat, and the page corner it docks in (`data-trigger`, `data-corner`). */
+  layout: EmbedLayout;
+  /** The launcher itself (`data-launcher-*`), when the trigger is the launcher. */
+  launcher: EmbedLauncher;
+  /** The chat bar or chat card (`data-chatbar-*`), when the trigger is one of them. */
+  chatbar: EmbedChatbar;
   /** The greeting above the launcher (`data-greet` and `data-greet-*`); absent without a text or heading. */
   greeting?: EmbedGreeting;
   /** The chat window (the panel): `data-brand`, `data-welcome-*`, … (see `EmbedChat`). */
@@ -45,18 +51,164 @@ export interface EmbedConfig {
  */
 export interface EmbedHint {
   text: string;
-  trigger: 'hover' | 'always';
-  placement: 'start' | 'end' | 'top' | 'bottom';
+  trigger: (typeof HINT_CHOICES.trigger)[number];
+  placement: (typeof HINT_CHOICES.placement)[number];
   arrow: boolean;
-  tone: 'inverse' | 'surface' | 'brand';
-  shape: 'rounded' | 'bubble' | 'pill';
-  size: 'sm' | 'md';
+  tone: (typeof HINT_CHOICES.tone)[number];
+  shape: (typeof HINT_CHOICES.shape)[number];
+  size: (typeof HINT_CHOICES.size)[number];
   outline: boolean;
-  elevation: 'none' | 'low' | 'medium' | 'high';
+  elevation: (typeof HINT_CHOICES.elevation)[number];
 }
+
+/** The allowed values of the hint's choices; the first is the default. */
+export const HINT_CHOICES = {
+  trigger: ['hover', 'always'],
+  placement: ['start', 'end', 'top', 'bottom'],
+  tone: ['inverse', 'surface', 'brand'],
+  shape: ['rounded', 'bubble', 'pill'],
+  size: ['sm', 'md'],
+  elevation: ['medium', 'none', 'low', 'high'],
+} as const;
+
+/**
+ * The hint's settings when only `data-hint` is set (what `readHint` gives; tested). Literal values, not
+ * references to `HINT_CHOICES`, so the loader, which never uses them, drops them.
+ */
+export const HINT_DEFAULTS: Readonly<Omit<EmbedHint, 'text'>> = {
+  trigger: 'hover',
+  placement: 'start',
+  arrow: true,
+  tone: 'inverse',
+  shape: 'rounded',
+  size: 'sm',
+  outline: false,
+  elevation: 'medium',
+};
 
 /** Longest hint, in characters: a short greeting, not a message. */
 export const HINT_MAX_LENGTH = 120;
+
+/**
+ * The launcher, from the loader's `data-launcher-*` attributes: the same names and values as the
+ * attributes of `ds-chat-launcher` (`data-launcher-hide-on-open` is its `hide-on-open`). Its colours,
+ * shadow and timing come from the design system's tokens.
+ */
+export interface EmbedLauncher {
+  size: (typeof LAUNCHER_CHOICES.size)[number];
+  shape: (typeof LAUNCHER_CHOICES.shape)[number];
+  /** An outline ring in `color.brand.ring`: always, only on hover, or none. */
+  ring: (typeof LAUNCHER_CHOICES.ring)[number];
+  /** Hides the launcher while the chat is open (the panel's own close button and Escape close it). */
+  hideOnOpen: boolean;
+  /** Three moving dots replace the icon while the pointer is over the closed launcher. */
+  hoverDots: boolean;
+  /** A short motion that plays three times after load (never under reduced motion). */
+  attention: (typeof LAUNCHER_CHOICES.attention)[number];
+  /** Registry icon name for the closed launcher (checked against the registry by the widget); empty: the built-in chat bubble. */
+  icon: string;
+  /** The icon while the chat is open. */
+  openIcon: (typeof LAUNCHER_CHOICES.openIcon)[number];
+}
+
+/** The allowed values of the launcher's choices; the first is the default. */
+export const LAUNCHER_CHOICES = {
+  size: ['md', 'sm', 'lg'],
+  shape: ['circle', 'rounded', 'square'],
+  ring: ['none', 'always', 'hover'],
+  attention: ['none', 'pulse', 'bounce', 'float', 'wiggle'],
+  openIcon: ['close', 'chevron-down'],
+} as const;
+
+/** The launcher's settings without any `data-launcher-*` (what `readLauncher` gives; tested; literal, like `HINT_DEFAULTS`). */
+export const LAUNCHER_DEFAULTS: Readonly<EmbedLauncher> = {
+  size: 'md',
+  shape: 'circle',
+  ring: 'none',
+  hideOnOpen: false,
+  hoverDots: false,
+  attention: 'none',
+  icon: '',
+  openIcon: 'close',
+};
+
+/**
+ * Which trigger opens the chat (`data-trigger`): the round `launcher`, the `chatbar` (a bar at the
+ * bottom of the page) or the `chatcard` (a card with a heading and a call to action that collapses to
+ * the bar once the chat has been opened and closed). The hint goes with the launcher only, and the
+ * greeting never shows with the chat card (the card takes its place). `data-corner` is the page
+ * corner the widget docks in: bottom `end` or `start` (logical: they follow the text direction), or
+ * `top-end` / `top-start` (the trigger at the top, the chat opening below it).
+ */
+export interface EmbedLayout {
+  trigger: (typeof LAYOUT_CHOICES.trigger)[number];
+  corner: (typeof LAYOUT_CHOICES.corner)[number];
+}
+
+export const LAYOUT_CHOICES = {
+  trigger: ['launcher', 'chatbar', 'chatcard'],
+  corner: ['end', 'start', 'top-end', 'top-start'],
+} as const;
+
+export const LAYOUT_DEFAULTS: Readonly<EmbedLayout> = { trigger: 'launcher', corner: 'end' };
+
+/**
+ * The chat bar and chat card, from the loader's `data-chatbar-*` attributes: the attributes of
+ * `ds-chatbar` (`data-chatbar-cta` is its `cta-label`), plus its copy. Its colours, shadows and sizes
+ * come from the design system's tokens.
+ */
+export interface EmbedChatbar {
+  /** The bar's text, and the card's heading. */
+  text: string;
+  /** The card's supporting line; empty: none. */
+  cardText: string;
+  /** The card's call to action. */
+  cta: string;
+  /** Registry icon name (checked by the widget): the bar's glyph and an icon above the card's heading; empty: the bar's chat bubble, no card icon. */
+  icon: string;
+  size: (typeof CHATBAR_CHOICES.size)[number];
+  /** The bar: a `tab` docked at the page edge or a free-standing `pill`. */
+  shape: (typeof CHATBAR_CHOICES.shape)[number];
+  /** The card's colours. */
+  tone: (typeof CHATBAR_CHOICES.tone)[number];
+  /** The card's alignment. */
+  align: (typeof CHATBAR_CHOICES.align)[number];
+  /** A solid brand fill or the brand gradient (the bar, and the card with the brand tone). */
+  fill: (typeof CHATBAR_CHOICES.fill)[number];
+  /** No shadow. */
+  flat: boolean;
+  /** Hidden while the chat is open (the panel's close button and Escape close it). */
+  hideOnOpen: boolean;
+  /** The bar's text on one line, ending in … when the bar is too narrow. */
+  truncate: boolean;
+  /** Grows slightly on hover (never under reduced motion). */
+  hoverZoom: boolean;
+}
+
+export const CHATBAR_CHOICES = {
+  size: ['md', 'sm', 'lg'],
+  shape: ['tab', 'pill'],
+  tone: ['surface', 'brand'],
+  align: ['start', 'center'],
+  fill: ['solid', 'gradient'],
+} as const;
+
+/** The chat bar's settings without any `data-chatbar-*` (what `readChatbar` gives; tested; literal, like `HINT_DEFAULTS`). */
+export const CHATBAR_DEFAULTS: Readonly<EmbedChatbar> = {
+  text: 'Questions? Chat with us',
+  cardText: '',
+  cta: 'Chat now',
+  icon: '',
+  size: 'md',
+  shape: 'tab',
+  tone: 'surface',
+  align: 'start',
+  fill: 'solid',
+  flat: false,
+  hideOnOpen: false,
+  truncate: false,
+  hoverZoom: false,
+};
 
 /**
  * The greeting, from the loader's `data-greet-*` attributes: the same names and values as the
@@ -73,19 +225,46 @@ export interface EmbedGreeting {
   icon: string;
   /** An image for the media slot instead of the icon (https, http only on localhost). */
   image?: string;
-  mediaSize: 'md' | 'sm' | 'lg';
-  mediaAlign: 'start' | 'center' | 'end';
-  mediaMotion: 'none' | 'pulse' | 'bounce' | 'float' | 'wiggle';
-  textAlign: 'start' | 'center' | 'end';
-  dismissPlacement: 'inside' | 'outside';
+  mediaSize: (typeof GREET_CHOICES.mediaSize)[number];
+  mediaAlign: (typeof GREET_CHOICES.mediaAlign)[number];
+  mediaMotion: (typeof GREET_CHOICES.mediaMotion)[number];
+  textAlign: (typeof GREET_CHOICES.textAlign)[number];
+  dismissPlacement: (typeof GREET_CHOICES.dismissPlacement)[number];
   /** Adds a first-message field. */
   input: boolean;
-  inputLayout: 'joined' | 'separated';
-  inputPlacement: 'inside' | 'below';
+  inputLayout: (typeof GREET_CHOICES.inputLayout)[number];
+  inputPlacement: (typeof GREET_CHOICES.inputPlacement)[number];
   /** Seconds after the greeting opens before the field appears. */
   inputDelay: number;
   placeholder: string;
 }
+
+/** The allowed values of the greeting's choices; the first is the default. */
+export const GREET_CHOICES = {
+  mediaSize: ['md', 'sm', 'lg'],
+  mediaAlign: ['start', 'center', 'end'],
+  mediaMotion: ['none', 'pulse', 'bounce', 'float', 'wiggle'],
+  textAlign: ['start', 'center', 'end'],
+  dismissPlacement: ['inside', 'outside'],
+  inputLayout: ['joined', 'separated'],
+  inputPlacement: ['inside', 'below'],
+} as const;
+
+/** The greeting's settings when only its heading or text is set (what `readGreeting` gives; tested; literal, like `HINT_DEFAULTS`). */
+export const GREET_DEFAULTS: Readonly<Omit<EmbedGreeting, 'heading' | 'text' | 'image'>> = {
+  delay: 2,
+  icon: 'sparkles',
+  mediaSize: 'md',
+  mediaAlign: 'start',
+  mediaMotion: 'none',
+  textAlign: 'start',
+  dismissPlacement: 'inside',
+  input: false,
+  inputLayout: 'joined',
+  inputPlacement: 'inside',
+  inputDelay: 0,
+  placeholder: 'Write your message…',
+};
 
 /** Longest greeting heading, text and placeholder, in characters. */
 export const GREET_HEADING_MAX_LENGTH = 120;
@@ -105,7 +284,7 @@ export interface EmbedChat {
   /** Author of the agent's messages, and the header's status. */
   agentName: string;
   /** The agent's status dot and text in the header. */
-  presence: 'none' | 'online' | 'away' | 'busy' | 'offline';
+  presence: (typeof CHAT_CHOICES.presence)[number];
   expandable: boolean;
   /** "Download transcript" in the chat options menu. */
   transcript: boolean;
@@ -122,24 +301,38 @@ export interface EmbedChat {
   welcomeStartHeading: string;
   welcomeStartLabel: string;
   welcomeReplyTime: string;
-  welcomeLayout: 'card' | 'plain' | 'boxed';
-  welcomeFill: 'bands' | 'gradient';
-  welcomeAlign: 'start' | 'center';
+  welcomeLayout: (typeof CHAT_CHOICES.welcomeLayout)[number];
+  welcomeFill: (typeof CHAT_CHOICES.welcomeFill)[number];
+  welcomeAlign: (typeof CHAT_CHOICES.welcomeAlign)[number];
   /** Registry icon name for the logo place; empty: none. */
   welcomeIcon: string;
-  welcomeHeadingSize: 'md' | 'sm' | 'lg';
+  welcomeHeadingSize: (typeof CHAT_CHOICES.welcomeHeadingSize)[number];
   welcomeStartIcon: string;
+  /** The welcome heading at most three lines and the description at most two, ending in …. */
+  welcomeClamp: boolean;
   /** A consent note above the conversation; empty: none. */
   consent: string;
   placeholder: string;
   attachments: boolean;
   emoji: boolean;
-  sendIcon: 'send' | 'arrow-up';
+  sendIcon: (typeof CHAT_CHOICES.sendIcon)[number];
+  /** The longest message the composer takes, in characters; 0: no limit. */
+  maxLength: number;
   /** "Powered by …" footer; empty: none. */
   poweredBy: string;
   /** Link for the powered-by name (https, http only on localhost); empty: plain text. */
   poweredByLink: string;
 }
+
+/** The allowed values of the chat window's choices; the first is the default. */
+export const CHAT_CHOICES = {
+  presence: ['none', 'online', 'away', 'busy', 'offline'],
+  welcomeLayout: ['card', 'plain', 'boxed'],
+  welcomeFill: ['bands', 'gradient'],
+  welcomeAlign: ['start', 'center'],
+  welcomeHeadingSize: ['md', 'sm', 'lg'],
+  sendIcon: ['send', 'arrow-up'],
+} as const;
 
 export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
   brand: 'Chat',
@@ -163,11 +356,13 @@ export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
   welcomeIcon: '',
   welcomeHeadingSize: 'md',
   welcomeStartIcon: 'send',
+  welcomeClamp: false,
   consent: '',
   placeholder: 'Write a message…',
   attachments: true,
   emoji: true,
   sendIcon: 'send',
+  maxLength: 0,
   poweredBy: '',
   poweredByLink: '',
 };
@@ -176,6 +371,9 @@ export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
 export const CHAT_NAME_MAX_LENGTH = 60;
 export const CHAT_LABEL_MAX_LENGTH = 40;
 export const CHAT_TEXT_MAX_LENGTH = 200;
+
+/** The highest `data-max-length` (the composer's message limit). */
+export const CHAT_MAX_MESSAGE_LENGTH = 2000;
 
 /** What the panel gets in its URL. */
 export interface PanelParams {
@@ -222,15 +420,62 @@ function readHint(dataset: DOMStringMap): EmbedHint | undefined {
   if (text.length > HINT_MAX_LENGTH) throw new Error(`[ds-chat] data-hint is longer than ${HINT_MAX_LENGTH} characters`);
   return {
     text,
-    trigger: readChoice(dataset, 'hintTrigger', 'data-hint-trigger', ['hover', 'always']),
-    placement: readChoice(dataset, 'hintPlacement', 'data-hint-placement', ['start', 'end', 'top', 'bottom']),
+    trigger: readChoice(dataset, 'hintTrigger', 'data-hint-trigger', HINT_CHOICES.trigger),
+    placement: readChoice(dataset, 'hintPlacement', 'data-hint-placement', HINT_CHOICES.placement),
     arrow: readFlag(dataset, 'hintArrow', 'data-hint-arrow', true),
-    tone: readChoice(dataset, 'hintTone', 'data-hint-tone', ['inverse', 'surface', 'brand']),
-    shape: readChoice(dataset, 'hintShape', 'data-hint-shape', ['rounded', 'bubble', 'pill']),
-    size: readChoice(dataset, 'hintSize', 'data-hint-size', ['sm', 'md']),
+    tone: readChoice(dataset, 'hintTone', 'data-hint-tone', HINT_CHOICES.tone),
+    shape: readChoice(dataset, 'hintShape', 'data-hint-shape', HINT_CHOICES.shape),
+    size: readChoice(dataset, 'hintSize', 'data-hint-size', HINT_CHOICES.size),
     outline: readFlag(dataset, 'hintOutline', 'data-hint-outline', false),
-    elevation: readChoice(dataset, 'hintElevation', 'data-hint-elevation', ['medium', 'none', 'low', 'high']),
+    elevation: readChoice(dataset, 'hintElevation', 'data-hint-elevation', HINT_CHOICES.elevation),
   };
+}
+
+function readLauncher(dataset: DOMStringMap): EmbedLauncher {
+  return {
+    size: readChoice(dataset, 'launcherSize', 'data-launcher-size', LAUNCHER_CHOICES.size),
+    shape: readChoice(dataset, 'launcherShape', 'data-launcher-shape', LAUNCHER_CHOICES.shape),
+    ring: readChoice(dataset, 'launcherRing', 'data-launcher-ring', LAUNCHER_CHOICES.ring),
+    hideOnOpen: readFlag(dataset, 'launcherHideOnOpen', 'data-launcher-hide-on-open', false),
+    hoverDots: readFlag(dataset, 'launcherHoverDots', 'data-launcher-hover-dots', false),
+    attention: readChoice(dataset, 'launcherAttention', 'data-launcher-attention', LAUNCHER_CHOICES.attention),
+    icon: readIconName(dataset, 'launcherIcon', 'data-launcher-icon', ''),
+    openIcon: readChoice(dataset, 'launcherOpenIcon', 'data-launcher-open-icon', LAUNCHER_CHOICES.openIcon),
+  };
+}
+
+function readLayout(dataset: DOMStringMap): EmbedLayout {
+  return {
+    trigger: readChoice(dataset, 'trigger', 'data-trigger', LAYOUT_CHOICES.trigger),
+    corner: readChoice(dataset, 'corner', 'data-corner', LAYOUT_CHOICES.corner),
+  };
+}
+
+function readChatbar(dataset: DOMStringMap): EmbedChatbar {
+  return {
+    text: readText(dataset, 'chatbarText', 'data-chatbar-text', GREET_PLACEHOLDER_MAX_LENGTH) || CHATBAR_DEFAULTS.text,
+    cardText: readText(dataset, 'chatbarCardText', 'data-chatbar-card-text', CHAT_TEXT_MAX_LENGTH),
+    cta: readText(dataset, 'chatbarCta', 'data-chatbar-cta', CHAT_LABEL_MAX_LENGTH) || CHATBAR_DEFAULTS.cta,
+    icon: readIconName(dataset, 'chatbarIcon', 'data-chatbar-icon', ''),
+    size: readChoice(dataset, 'chatbarSize', 'data-chatbar-size', CHATBAR_CHOICES.size),
+    shape: readChoice(dataset, 'chatbarShape', 'data-chatbar-shape', CHATBAR_CHOICES.shape),
+    tone: readChoice(dataset, 'chatbarTone', 'data-chatbar-tone', CHATBAR_CHOICES.tone),
+    align: readChoice(dataset, 'chatbarAlign', 'data-chatbar-align', CHATBAR_CHOICES.align),
+    fill: readChoice(dataset, 'chatbarFill', 'data-chatbar-fill', CHATBAR_CHOICES.fill),
+    flat: readFlag(dataset, 'chatbarFlat', 'data-chatbar-flat', false),
+    hideOnOpen: readFlag(dataset, 'chatbarHideOnOpen', 'data-chatbar-hide-on-open', false),
+    truncate: readFlag(dataset, 'chatbarTruncate', 'data-chatbar-truncate', false),
+    hoverZoom: readFlag(dataset, 'chatbarHoverZoom', 'data-chatbar-hover-zoom', false),
+  };
+}
+
+/** A whole number from 0 to `max` (absent or empty: `fallback`). */
+function readCount(dataset: DOMStringMap, key: string, attribute: string, max: number, fallback: number): number {
+  const value = dataset[key];
+  if (value === undefined || value.trim() === '') return fallback;
+  const count = Number(value);
+  if (!Number.isInteger(count) || count < 0 || count > max) throw new Error(`[ds-chat] invalid ${attribute} "${value}" (a whole number, 0 to ${max})`);
+  return count;
 }
 
 /** Trimmed text, at most `max` characters (absent: `fallback`). */
@@ -288,14 +533,14 @@ function readGreeting(dataset: DOMStringMap): EmbedGreeting | undefined {
     delay: readSeconds(dataset, 'greetDelay', 'data-greet-delay', 2),
     icon,
     ...(image ? { image } : {}),
-    mediaSize: readChoice(dataset, 'greetMediaSize', 'data-greet-media-size', ['md', 'sm', 'lg']),
-    mediaAlign: readChoice(dataset, 'greetMediaAlign', 'data-greet-media-align', ['start', 'center', 'end']),
-    mediaMotion: readChoice(dataset, 'greetMediaMotion', 'data-greet-media-motion', ['none', 'pulse', 'bounce', 'float', 'wiggle']),
-    textAlign: readChoice(dataset, 'greetTextAlign', 'data-greet-text-align', ['start', 'center', 'end']),
-    dismissPlacement: readChoice(dataset, 'greetDismissPlacement', 'data-greet-dismiss-placement', ['inside', 'outside']),
+    mediaSize: readChoice(dataset, 'greetMediaSize', 'data-greet-media-size', GREET_CHOICES.mediaSize),
+    mediaAlign: readChoice(dataset, 'greetMediaAlign', 'data-greet-media-align', GREET_CHOICES.mediaAlign),
+    mediaMotion: readChoice(dataset, 'greetMediaMotion', 'data-greet-media-motion', GREET_CHOICES.mediaMotion),
+    textAlign: readChoice(dataset, 'greetTextAlign', 'data-greet-text-align', GREET_CHOICES.textAlign),
+    dismissPlacement: readChoice(dataset, 'greetDismissPlacement', 'data-greet-dismiss-placement', GREET_CHOICES.dismissPlacement),
     input: readFlag(dataset, 'greetInput', 'data-greet-input', false),
-    inputLayout: readChoice(dataset, 'greetInputLayout', 'data-greet-input-layout', ['joined', 'separated']),
-    inputPlacement: readChoice(dataset, 'greetInputPlacement', 'data-greet-input-placement', ['inside', 'below']),
+    inputLayout: readChoice(dataset, 'greetInputLayout', 'data-greet-input-layout', GREET_CHOICES.inputLayout),
+    inputPlacement: readChoice(dataset, 'greetInputPlacement', 'data-greet-input-placement', GREET_CHOICES.inputPlacement),
     inputDelay: readSeconds(dataset, 'greetInputDelay', 'data-greet-input-delay', 0),
     placeholder: readText(dataset, 'greetPlaceholder', 'data-greet-placeholder', GREET_PLACEHOLDER_MAX_LENGTH) || 'Write your message…',
   };
@@ -313,7 +558,7 @@ export function readChat(dataset: DOMStringMap): EmbedChat {
   return {
     brand: readCopy(dataset, 'brand', 'data-brand', CHAT_NAME_MAX_LENGTH),
     agentName: readCopy(dataset, 'agentName', 'data-agent-name', CHAT_NAME_MAX_LENGTH),
-    presence: readChoice(dataset, 'presence', 'data-presence', ['none', 'online', 'away', 'busy', 'offline']),
+    presence: readChoice(dataset, 'presence', 'data-presence', CHAT_CHOICES.presence),
     expandable: readFlag(dataset, 'expandable', 'data-expandable', true),
     transcript: readFlag(dataset, 'transcript', 'data-transcript', true),
     endChat: readFlag(dataset, 'endChat', 'data-end-chat', true),
@@ -326,17 +571,19 @@ export function readChat(dataset: DOMStringMap): EmbedChat {
     welcomeStartHeading: readCopy(dataset, 'welcomeStartHeading', 'data-welcome-start-heading', GREET_PLACEHOLDER_MAX_LENGTH),
     welcomeStartLabel: readCopy(dataset, 'welcomeStartLabel', 'data-welcome-start-label', CHAT_NAME_MAX_LENGTH),
     welcomeReplyTime: readCopy(dataset, 'welcomeReplyTime', 'data-welcome-reply-time', GREET_PLACEHOLDER_MAX_LENGTH),
-    welcomeLayout: readChoice(dataset, 'welcomeLayout', 'data-welcome-layout', ['card', 'plain', 'boxed']),
-    welcomeFill: readChoice(dataset, 'welcomeFill', 'data-welcome-fill', ['bands', 'gradient']),
-    welcomeAlign: readChoice(dataset, 'welcomeAlign', 'data-welcome-align', ['start', 'center']),
+    welcomeLayout: readChoice(dataset, 'welcomeLayout', 'data-welcome-layout', CHAT_CHOICES.welcomeLayout),
+    welcomeFill: readChoice(dataset, 'welcomeFill', 'data-welcome-fill', CHAT_CHOICES.welcomeFill),
+    welcomeAlign: readChoice(dataset, 'welcomeAlign', 'data-welcome-align', CHAT_CHOICES.welcomeAlign),
     welcomeIcon: readIconName(dataset, 'welcomeIcon', 'data-welcome-icon', ''),
-    welcomeHeadingSize: readChoice(dataset, 'welcomeHeadingSize', 'data-welcome-heading-size', ['md', 'sm', 'lg']),
+    welcomeHeadingSize: readChoice(dataset, 'welcomeHeadingSize', 'data-welcome-heading-size', CHAT_CHOICES.welcomeHeadingSize),
     welcomeStartIcon: readIconName(dataset, 'welcomeStartIcon', 'data-welcome-start-icon', 'send'),
+    welcomeClamp: readFlag(dataset, 'welcomeClamp', 'data-welcome-clamp', false),
     consent: readCopy(dataset, 'consent', 'data-consent', CHAT_TEXT_MAX_LENGTH),
     placeholder: readCopy(dataset, 'placeholder', 'data-placeholder', GREET_PLACEHOLDER_MAX_LENGTH),
     attachments: readFlag(dataset, 'attachments', 'data-attachments', true),
     emoji: readFlag(dataset, 'emoji', 'data-emoji', true),
-    sendIcon: readChoice(dataset, 'sendIcon', 'data-send-icon', ['send', 'arrow-up']),
+    sendIcon: readChoice(dataset, 'sendIcon', 'data-send-icon', CHAT_CHOICES.sendIcon),
+    maxLength: readCount(dataset, 'maxLength', 'data-max-length', CHAT_MAX_MESSAGE_LENGTH, 0),
     poweredBy: readCopy(dataset, 'poweredBy', 'data-powered-by', CHAT_NAME_MAX_LENGTH),
     poweredByLink: readUrl(dataset, 'poweredByLink', 'data-powered-by-link') ?? '',
   };
@@ -344,7 +591,8 @@ export function readChat(dataset: DOMStringMap): EmbedChat {
 
 /**
  * Reads `data-system`, `data-mode`, `data-dir`, the hint (`data-hint`, `data-hint-*`), the
- * greeting (`data-greet`, `data-greet-*`) and the chat window (`EmbedChat`) from the loader's
+ * trigger and corner (`data-trigger`, `data-corner`), the launcher (`data-launcher-*`), the chat bar
+ * (`data-chatbar-*`), the greeting (`data-greet`, `data-greet-*`) and the chat window (`EmbedChat`) from the loader's
  * script element.
  */
 export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
@@ -352,9 +600,72 @@ export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
   assertValidSystemId(system);
   const mode = (dataset.mode || 'system') as ColorModePreference;
   if (!colorModePreferences.includes(mode)) throw new Error(`[ds-chat] invalid data-mode "${mode}"`);
+  return { system, mode, dir: readDirection(dataset.dir), ...readWidget(dataset) };
+}
+
+/**
+ * What a tenant customises (the Studio's Chat widget tab): the trigger and corner, the hint, the
+ * launcher, the chat bar, the greeting and the chat window. `layout`, `launcher` and `chatbar` are
+ * optional only for settings stored before they existed (absent: the defaults).
+ */
+export type EmbedWidget = Pick<EmbedConfig, 'hint' | 'greeting' | 'chat'> & Partial<Pick<EmbedConfig, 'layout' | 'launcher' | 'chatbar'>>;
+
+/** Reads every customisable setting from `data-*` dataset names (throws on any invalid value). */
+export function readWidget(dataset: DOMStringMap): EmbedWidget & Pick<EmbedConfig, 'layout' | 'launcher' | 'chatbar'> {
   const hint = readHint(dataset);
   const greeting = readGreeting(dataset);
-  return { system, mode, dir: readDirection(dataset.dir), ...(hint ? { hint } : {}), ...(greeting ? { greeting } : {}), chat: readChat(dataset) };
+  return {
+    layout: readLayout(dataset),
+    ...(hint ? { hint } : {}),
+    launcher: readLauncher(dataset),
+    chatbar: readChatbar(dataset),
+    ...(greeting ? { greeting } : {}),
+    chat: readChat(dataset),
+  };
+}
+
+/** `agentName` → `data-agent-name`. */
+const attributeOf = (datasetKey: string) => `data-${datasetKey.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+
+/**
+ * The chat window's settings that differ from `CHAT_DEFAULTS`, by dataset name. A setting missing from
+ * `chat` (stored before it existed) is its default.
+ */
+function chatChanges(chat: Partial<EmbedChat>): [keyof EmbedChat, string][] {
+  return (Object.keys(CHAT_DEFAULTS) as (keyof EmbedChat)[])
+    .filter((key) => chat[key] !== undefined && chat[key] !== CHAT_DEFAULTS[key])
+    .map((key) => [key, String(chat[key])]);
+}
+
+/** `key` → `prefixKey` (`hint` + `tone` → `hintTone`); no prefix: `key`. */
+const prefixed = (prefix: string, key: string) => (prefix ? `${prefix}${key[0]!.toUpperCase()}${key.slice(1)}` : key);
+
+/** The settings of `group` that differ from `defaults`, by dataset name; a missing one (stored before it existed) is its default. */
+function groupChanges<T extends object>(prefix: string, group: T, defaults: Readonly<Partial<T>>): [string, string][] {
+  return (Object.keys(defaults) as (keyof T & string)[])
+    .filter((key) => group[key] !== undefined && group[key] !== defaults[key])
+    .map((key) => [prefixed(prefix, key), String(group[key])]);
+}
+
+/**
+ * The loader attributes (`data-…` name, raw value) for `widget`, in a stable order: only what differs
+ * from the defaults, so `readWidget` of the result gives `widget` back. Values are not HTML-escaped.
+ */
+export function embedAttributes(widget: EmbedWidget): [string, string][] {
+  const keys: [string, string][] = [];
+  const { layout, hint, launcher, chatbar, greeting, chat } = widget;
+  if (layout) keys.push(...groupChanges('', layout, LAYOUT_DEFAULTS));
+  if (hint) keys.push(['hint', hint.text], ...groupChanges('hint', hint, HINT_DEFAULTS));
+  if (launcher) keys.push(...groupChanges('launcher', launcher, LAUNCHER_DEFAULTS));
+  if (chatbar) keys.push(...groupChanges('chatbar', chatbar, CHATBAR_DEFAULTS));
+  if (greeting) {
+    if (greeting.heading) keys.push(['greetHeading', greeting.heading]);
+    if (greeting.text) keys.push(['greet', greeting.text]);
+    keys.push(...groupChanges('greet', greeting, GREET_DEFAULTS));
+    if (greeting.image) keys.push(['greetImage', greeting.image]);
+  }
+  keys.push(...chatChanges(chat));
+  return keys.map(([key, value]) => [attributeOf(key), value]);
 }
 
 /** The CDN base: two levels above the loader (`<base>/embed/v1/loader.js`). https only, except localhost. */
@@ -382,9 +693,7 @@ export function panelUrl(base: URL, params: PanelParams): URL {
   url.searchParams.set('mode', params.mode);
   if (params.dir) url.searchParams.set('dir', params.dir);
   url.searchParams.set('origin', params.origin);
-  for (const key of Object.keys(CHAT_DEFAULTS) as (keyof EmbedChat)[]) {
-    if (params.chat[key] !== CHAT_DEFAULTS[key]) url.searchParams.set(key, String(params.chat[key]));
-  }
+  for (const [key, value] of chatChanges(params.chat)) url.searchParams.set(key, value);
   return url;
 }
 

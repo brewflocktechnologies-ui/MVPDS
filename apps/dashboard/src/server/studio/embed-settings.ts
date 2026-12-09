@@ -6,6 +6,7 @@
  * Every change is a locked, atomic read-modify-write in the Studio repository.
  */
 import { randomBytes } from 'node:crypto';
+import { embedAttributes, type EmbedWidget } from '@ds/embed/config';
 import { isValidOrigin } from '@ds/embed/origin';
 import { generateTenantSecret, hashTenantSecret } from '@ds/embed-auth';
 import type { Tenant } from '../../tenants';
@@ -25,6 +26,8 @@ export interface EmbedSettingsServiceOptions {
 
 export function createEmbedSettingsService({ repository, allowLocalhost, now = () => new Date(), generateSecret = generateTenantSecret }: EmbedSettingsServiceOptions) {
   const update = (tenant: Tenant, change: (current: EmbedSettings) => EmbedSettings) => repository.updateEmbedSettings(tenant.id, change);
+  /** Origins and keys only: the widget's customisation dropped. */
+  const withoutWidget = ({ allowedOrigins, keys }: EmbedSettings): EmbedSettings => ({ allowedOrigins, keys });
 
   return {
     get: (tenant: Tenant) => repository.getEmbedSettings(tenant.id),
@@ -57,6 +60,16 @@ export function createEmbedSettingsService({ repository, allowLocalhost, now = (
         return { ...current, keys: [...current.keys, { id, sha256: hashTenantSecret(secret), createdAt: at.toISOString() }] };
       });
       return { id, secret };
+    },
+
+    /** Stores the chat widget's customisation; settings equal to the defaults are stored as none. */
+    async saveWidget(tenant: Tenant, widget: EmbedWidget): Promise<void> {
+      await update(tenant, (current) => (embedAttributes(widget).length ? { ...withoutWidget(current), widget } : withoutWidget(current)));
+    },
+
+    /** Back to the defaults; origins and keys are kept. */
+    async resetWidget(tenant: Tenant): Promise<void> {
+      await update(tenant, withoutWidget);
     },
 
     async revokeKey(tenant: Tenant, keyId: string): Promise<void> {
