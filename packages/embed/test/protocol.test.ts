@@ -15,6 +15,8 @@ describe('protocol schema', () => {
     expect(parseLoaderMessage(envelope({ type: 'auth-unavailable' }))).toEqual({ type: 'auth-unavailable' });
     expect(parseLoaderMessage(envelope({ type: 'greet-message', text: 'Where is my order?' }))).toEqual({ type: 'greet-message', text: 'Where is my order?' });
     expect(parseLoaderMessage(envelope({ type: 'greet-message', text: 'x'.repeat(GREET_MESSAGE_MAX_LENGTH) }))).toBeDefined();
+    expect(parseLoaderMessage(envelope({ type: 'layout', compact: true }))).toEqual({ type: 'layout', compact: true });
+    expect(parseLoaderMessage(envelope({ type: 'layout', compact: false }))).toEqual({ type: 'layout', compact: false });
   });
 
   it('stamps the protocol name and version', () => {
@@ -41,6 +43,8 @@ describe('protocol schema', () => {
     ['a greet message without text', { protocol: PROTOCOL, version: 1, type: 'greet-message' }],
     ['a blank greet message', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: '   ' }],
     ['a non-string greet message', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: 42 }],
+    ['a layout without compact', { protocol: PROTOCOL, version: 1, type: 'layout' }],
+    ['a non-boolean layout', { protocol: PROTOCOL, version: 1, type: 'layout', compact: 'yes' }],
     ['a too long greet message', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: 'x'.repeat(GREET_MESSAGE_MAX_LENGTH + 1) }],
     ['a greet message with an extra field', { protocol: PROTOCOL, version: 1, type: 'greet-message', text: 'Hi', send: true }],
   ])('the panel rejects %s', (_case, data) => {

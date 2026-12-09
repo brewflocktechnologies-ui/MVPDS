@@ -27,7 +27,8 @@ export type LoaderMessage =
   | { type: 'mode'; mode: ColorMode } // resolved colour mode changed
   | { type: 'auth'; token: string } // session token: a short-lived, origin-bound JWT from the host's getToken()
   | { type: 'auth-unavailable' } // the host has no token for this visitor (signed out, or getToken failed)
-  | { type: 'greet-message'; text: string }; // the visitor's first message, typed in the greeting on the host page
+  | { type: 'greet-message'; text: string } // the visitor's first message, typed in the greeting on the host page
+  | { type: 'layout'; compact: boolean }; // compact: a phone-sized screen, where the panel fills it (no expand)
 
 /** Panel → loader. */
 export type PanelMessage =
@@ -58,6 +59,7 @@ const loaderSchema: Schema<LoaderMessage> = {
   auth: { token: isAuthToken },
   'auth-unavailable': {},
   'greet-message': { text: isGreetText },
+  layout: { compact: (v) => typeof v === 'boolean' },
 };
 
 const panelSchema: Schema<PanelMessage> = {

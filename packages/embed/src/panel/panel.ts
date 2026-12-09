@@ -120,6 +120,8 @@ function start(params: PanelParams): void {
     replies: [] as string[],
     overlay: '' as Overlay,
     expanded: false,
+    /** A phone-sized screen (the loader's `layout`): the panel fills it, so it has no expand. */
+    compact: false,
     confirmOpen: false,
     cropSrc: '',
     consentDismissed: false,
@@ -319,7 +321,7 @@ function start(params: PanelParams): void {
     heading=${chat.brand}
     status=${chatting && chat.presence !== 'none' ? `${chat.agentName} · ${PRESENCE_TEXT[chat.presence]}` : ''}
     presence=${chatting && chat.presence !== 'none' ? chat.presence : ''}
-    ?expandable=${chat.expandable}
+    ?expandable=${chat.expandable && !state.compact}
     ?expanded=${state.expanded}
     @ds-expand-toggle=${(e: CustomEvent<ExpandDetail>) => setExpanded(e.detail.expanded)}
     @ds-close=${() => post(params, { type: 'close' })}
@@ -482,6 +484,12 @@ function start(params: PanelParams): void {
         break;
       case 'auth-unavailable':
         session.unavailable();
+        break;
+      case 'layout':
+        state.compact = message.compact;
+        // Back to the regular size: a compact panel fills the screen and cannot expand.
+        if (state.compact && state.expanded) setExpanded(false);
+        else update();
         break;
       case 'greet-message':
         // Straight into the conversation, past the welcome card, as if the visitor had typed it here.

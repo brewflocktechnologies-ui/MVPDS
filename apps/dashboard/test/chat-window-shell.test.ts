@@ -60,6 +60,19 @@ describe('the preview window is the embed’s', () => {
 
   it('the margin around the dock', () => {
     expect(rule(widget, '.dock').inset).toBe('var(--ds-spacing-xxl)');
-    expect(read(join(__dirname, '..', 'src', 'app', 'studio', 'chat-widget-preview.tsx'))).toContain('absolute inset-xxl');
+    expect(rule(widget, '.dock[data-compact]').inset).toBe('var(--ds-spacing-m)');
+    const preview = read(join(__dirname, '..', 'src', 'app', 'studio', 'chat-widget-preview.tsx'));
+    // Regular, and on a phone (compact): smaller, none while the window fills the screen.
+    expect(preview).toContain("compact ? (visit.open ? 'inset-0' : 'inset-m') : 'inset-xxl'");
+  });
+
+  it('on a phone the window fills the screen with no frame of its own, as the embed', () => {
+    const panel = rule(widget, '.dock[data-compact] > .panel');
+    expect(panel).toMatchObject({ inset: '0', 'border-style': 'none', 'border-radius': '0', 'box-shadow': 'none' });
+    expect(rule(globals, '@utility chat-window-compact')).toMatchObject({ 'border-style': 'none', 'border-radius': '0', 'box-shadow': 'none' });
+    // The preview's phone is narrower than the embed's compact breakpoint, so it shows the phone layout.
+    expect(rule(globals, '@utility chat-phone')['inline-size']).toBe('calc(var(--ds-spacing-xxxl) * 12)');
+    const measure = rule(widget, '.measure')['inline-size'];
+    expect(measure).toBe('calc(var(--ds-spacing-xxxl) * 12 + var(--ds-spacing-xxl) * 2)');
   });
 });

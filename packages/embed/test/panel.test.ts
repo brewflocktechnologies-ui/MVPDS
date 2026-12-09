@@ -416,6 +416,21 @@ describe('header, popups and closing', () => {
     expect(main().dataset.view).toBe('welcome');
   });
 
+  it('has no expand on a phone-sized screen (compact): an expanded panel goes back to regular', async () => {
+    const panel = await startPanel();
+    await startChat(panel);
+    expect($('ds-chat-header')!.hasAttribute('expandable')).toBe(true);
+    await fire('ds-chat-header', 'ds-expand-toggle', { expanded: true });
+
+    await fromHost(panel, { type: 'layout', compact: true });
+    expect($('ds-chat-header')!.hasAttribute('expandable')).toBe(false);
+    expect($('ds-chat-header')!.hasAttribute('expanded')).toBe(false);
+    expect(postedTo(panel).at(-1)).toEqual({ type: 'resize', size: 'regular' });
+
+    await fromHost(panel, { type: 'layout', compact: false });
+    expect($('ds-chat-header')!.hasAttribute('expandable')).toBe(true);
+  });
+
   it('ends the chat after confirming in the options menu, then starts over', async () => {
     const panel = await startPanel();
     await startChat(panel);

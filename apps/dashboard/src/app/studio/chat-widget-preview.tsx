@@ -348,7 +348,7 @@ function downloadTranscript(messages: readonly Message[]) {
 }
 
 /** The chat window as the panel shows it: the welcome card, the conversation, or the ended chat. */
-function ChatWindow({ widget, visit }: Readonly<{ widget: EmbedWidget; visit: Visit }>) {
+function ChatWindow({ widget, visit, compact }: Readonly<{ widget: EmbedWidget; visit: Visit; /** A phone: no expand. */ compact: boolean }>) {
   const { chat } = widget;
   const chatting = visit.view === 'chat';
   const status = chatting && chat.presence !== 'none' ? `${chat.agentName} · ${presenceText[chat.presence]}` : '';
@@ -363,7 +363,7 @@ function ChatWindow({ widget, visit }: Readonly<{ widget: EmbedWidget; visit: Vi
             heading={chat.brand}
             status={status}
             presence={status ? chat.presence : ''}
-            expandable={chat.expandable}
+            expandable={chat.expandable && !compact}
             expanded={visit.expanded}
             onds-close={visit.closeChat}
             onds-expand-toggle={(e) => visit.setExpanded(e.detail.expanded)}
@@ -548,7 +548,14 @@ const cornerClass: Record<NonNullable<EmbedWidget['layout']>['corner'], string> 
 };
 
 /** The widget docked in the page's corner: the window or the greeting next to the trigger. */
-function Dock({ widget, visit, greeting, sample, zoom }: Readonly<{ widget: EmbedWidget; visit: Visit; greeting?: Greeting; sample: boolean; /** Over the page's zoom. */ zoom: number }>) {
+function Dock({
+  widget,
+  visit,
+  greeting,
+  sample,
+  zoom,
+  compact,
+}: Readonly<{ widget: EmbedWidget; visit: Visit; greeting?: Greeting; sample: boolean; /** Over the page's zoom. */ zoom: number; /** A phone-sized screen, as the embed's. */ compact: boolean }>) {
   const { layout = LAYOUT_DEFAULTS, chat } = widget;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // As the embed: Escape closes a popup first, then the chat (dialogs and menus handle their own).
@@ -558,24 +565,40 @@ function Dock({ widget, visit, greeting, sample, zoom }: Readonly<{ widget: Embe
   };
   return (
     <div
-      className={cn('pointer-events-none absolute inset-xxl flex justify-end gap-m *:pointer-events-auto', cornerClass[layout.corner])}
+      // As the embed: the margins, smaller on a phone, where the open window fills the screen.
+      className={cn(
+        'pointer-events-none absolute flex justify-end gap-m *:pointer-events-auto',
+        compact ? (visit.open ? 'inset-0' : 'inset-m') : 'inset-xxl',
+        cornerClass[layout.corner],
+      )}
       style={zoom === 1 ? undefined : { zoom }}
       data-testid="chat-preview-dock"
       data-corner={layout.corner}
+      data-compact={compact ? '' : undefined}
       onKeyDown={onKeyDown}
     >
       {visit.open ? (
         // As the loader's frame: its size, shrinking to fit a short page (the trigger keeps its own) and a narrow one.
-        <div className={cn('chat-window flex min-h-0 max-w-full flex-col', visit.expanded && 'chat-window-large')} data-testid="chat-preview-window" data-view={visit.view}>
-          <ChatWindow widget={widget} visit={visit} />
+        <div
+          className={cn(
+            'flex min-h-0 max-w-full flex-col',
+            compact ? 'chat-window-compact flex-1 self-stretch' : cn('chat-window', visit.expanded && 'chat-window-large'),
+          )}
+          data-testid="chat-preview-window"
+          data-view={visit.view}
+        >
+          <ChatWindow widget={widget} visit={visit} compact={compact} />
         </div>
       ) : null}
       {greeting && !visit.greetingRetired ? <GreetingCard greeting={greeting} open={visit.greetingShown} visit={visit} sample={sample} /> : null}
-      {layout.trigger === 'launcher' ? (
-        <Launcher widget={widget} visit={visit} label={chat.brand === 'Chat' ? 'Chat' : `Chat with ${chat.brand}`} />
-      ) : (
-        <Chatbar widget={widget} visit={visit} card={layout.trigger === 'chatcard'} />
-      )}
+      {/* Under the open window on a phone, as the embed hides it (kept, not remounted). */}
+      <div className={cn('contents', compact && visit.open && 'hidden')}>
+        {layout.trigger === 'launcher' ? (
+          <Launcher widget={widget} visit={visit} label={chat.brand === 'Chat' ? 'Chat' : `Chat with ${chat.brand}`} />
+        ) : (
+          <Chatbar widget={widget} visit={visit} card={layout.trigger === 'chatcard'} />
+        )}
+      </div>
     </div>
   );
 }
@@ -734,6 +757,8 @@ function useFitScale(frameRef: RefObject<HTMLDivElement | null>, on: boolean): n
     // The notes above the frame come and go; the window resizes.
     const observer = new ResizeObserver(measure);
     observer.observe(pinned ?? shell);
+    // The frame's own size changes with the device (a phone is shorter than the laptop screen).
+    observer.observe(frame);
     addEventListener('resize', measure);
     return () => {
       observer.disconnect();
@@ -754,7 +779,9 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
   }, [scale, onScale]);
   // The widget is drawn at WIDGET_MIN at least, larger than a page scaled further down, so its copy
   // stays legible; its window shrinks to the page's height as on a short screen.
-  const widgetZoom = scale !== undefined && scale < WIDGET_MIN ? Math.round((WIDGET_MIN / scale) * 100) / 100 : 1;
+  // A phone is scaled as one (its own size is a real phone's), never with the widget enlarged in it.
+  const phone = device === 'mobile';
+  const widgetZoom = !phone && scale !== undefined && scale < WIDGET_MIN ? Math.round((WIDGET_MIN / scale) * 100) / 100 : 1;
   const card = (widget.layout ?? LAYOUT_DEFAULTS).trigger === 'chatcard';
   const showSample = !widget.greeting && focus?.area === 'greeting';
   // The embed never shows the greeting with the chat card: the card takes its place.
@@ -773,7 +800,7 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
       ) : null}
       <div className="overflow-auto rounded-surface border-thin border-stroke-2 bg-background-3 p-m">
         <div
-          className={cn('mx-auto flex flex-col overflow-hidden rounded-surface border-thin border-stroke-2 shadow-8', device === 'mobile' ? 'max-w-sm' : 'w-full', scale === undefined && 'invisible')}
+          className={cn('mx-auto flex flex-col overflow-hidden rounded-surface border-thin border-stroke-2 shadow-8', phone ? 'w-fit' : 'w-full', scale === undefined && 'invisible')}
           ref={frameRef}
           style={scale === undefined ? undefined : { zoom: scale }}
           data-testid="chat-preview-frame"
@@ -788,10 +815,10 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
             <span className="flex-1 truncate rounded-circular bg-background-1 px-m py-xxs text-200 text-foreground-2">yourcompany.com</span>
           </div>
           <DesignSystemProvider scope="local" systems={systems} system={system.manifest.id} mode={mode}>
-            {/* Tall enough for the window at its full size above the trigger, as on a laptop screen. */}
-            <div className="relative h-200 bg-surface-canvas">
+            {/* A laptop screen tall enough for the window at its full size above the trigger, or a phone's. */}
+            <div className={cn('relative overflow-hidden bg-surface-canvas', phone ? 'chat-phone' : 'h-200')}>
               <HostPage device={device} zoom={widgetZoom} />
-              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} zoom={widgetZoom} />
+              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} zoom={widgetZoom} compact={phone} />
             </div>
           </DesignSystemProvider>
         </div>

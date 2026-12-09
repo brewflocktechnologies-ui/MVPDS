@@ -28,6 +28,26 @@
 }
 
 /* Expanded is wider only: the height stays. */
+/* On a phone-sized screen (compact) the embed's open panel fills the screen with no frame of its own. */
+@utility chat-window-compact {
+  border-style: none;
+  border-radius: 0;
+  box-shadow: none;
+  background-color: var(--ds-color-surface-canvas);
+  overflow: hidden;
+  & > ds-chat-panel::part(panel) {
+    border-style: none;
+    box-shadow: none;
+  }
+}
+
+/* The preview's phone screen: 12 × 21 of the spacing unit (384 × 672 by default), narrower than
+   the embed's compact breakpoint (the panel beside its margins), so the widget is compact on it. */
+@utility chat-phone {
+  inline-size: calc(var(--ds-spacing-xxxl) * 12);
+  block-size: calc(var(--ds-spacing-xxxl) * 21);
+}
+
 @utility chat-window-large {
   inline-size: calc(var(--ds-spacing-xxxl) * 20);
 }

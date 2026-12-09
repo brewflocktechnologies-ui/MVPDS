@@ -186,7 +186,19 @@ test('the preview follows every edit live on a sample page, in light and dark, d
   const frameWidth = async () => (await page.getByTestId('chat-preview-frame').boundingBox())!.width;
   const mobileWidth = await frameWidth();
   await conversation();
+  // A phone, as the embed on one: the window fills the screen, the trigger is under it, and there is no expand.
+  const dock = page.getByTestId('chat-preview-dock');
+  await expect(dock).toHaveAttribute('data-compact', '');
+  const screen = (await page.locator('.chat-phone').boundingBox())!;
+  const phoneWindow = (await window.boundingBox())!;
+  for (const key of ['x', 'y', 'width', 'height'] as const) expect(phoneWindow[key]).toBeCloseTo(screen[key], 0);
+  await expect(preview.getByRole('button', { name: 'Expand chat' })).toHaveCount(0);
+  await expect(page.getByTestId('chat-preview-launcher')).toBeHidden();
+  // Scaled as one, with no widget enlargement inside it.
+  expect(await dock.evaluate((el) => getComputedStyle(el).zoom)).toBe('1');
   await page.getByTestId('chat-preview-device-desktop').click();
+  await expect(dock).not.toHaveAttribute('data-compact');
+  await expect(preview.getByRole('button', { name: 'Expand chat' })).toBeVisible();
   expect(await frameWidth()).toBeGreaterThan(mobileWidth);
 
   // Escape closes the chat, as in the embed.

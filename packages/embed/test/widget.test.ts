@@ -103,7 +103,24 @@ function postedMessages(posted: MockInstance<Window['postMessage']>): (LoaderMes
   });
 }
 
+/** jsdom has no ResizeObserver: a stand-in the tests call when the screen "changes size". */
+class FakeResizeObserver {
+  static readonly observing = new Set<FakeResizeObserver>();
+  constructor(private readonly callback: () => void) {}
+  observe(): void {
+    FakeResizeObserver.observing.add(this);
+  }
+  disconnect(): void {
+    FakeResizeObserver.observing.delete(this);
+  }
+  static resize(): void {
+    for (const observer of FakeResizeObserver.observing) observer.callback();
+  }
+}
+
 beforeEach(() => {
+  FakeResizeObserver.observing.clear();
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
   systemDark = new FakeMediaQuery();
   vi.stubGlobal('matchMedia', (query: string) => (query === systemDark.media ? systemDark : new FakeMediaQuery()));
   fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('', { status: 404 }));
@@ -174,9 +191,38 @@ describe('panel frame and protocol', () => {
     expect(focused).not.toHaveBeenCalled();
     await fromPanel(widget, panel, { type: 'ready' });
     expect(frameOf(widget)!.hidden).toBe(false);
-    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'open' }]);
+    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'layout', compact: false }, { type: 'open' }]);
     // Focus moves into the frame through its window (WebKit needs this for a cross-origin frame).
     expect(focused).toHaveBeenCalledTimes(1);
+  });
+
+  it('on a phone-sized screen (narrower than the panel beside its margins) the panel fills it and hears it is compact', async () => {
+    const widget = await mount();
+    const root = widget.shadowRoot!;
+    const dock = root.querySelector<HTMLElement>('.dock')!;
+    const measure = root.querySelector<HTMLElement>('.measure')!;
+    expect(measure.getAttribute('aria-hidden')).toBe('true');
+    expect(dock.hasAttribute('data-compact')).toBe(false);
+    const { panel, posted } = await openPanel(widget);
+    await fromPanel(widget, panel, { type: 'ready' });
+    expect(dock.hasAttribute('data-open')).toBe(true);
+    posted.mockClear();
+
+    // The breakpoint is measured (the test DOM lays nothing out): wider than the window is compact.
+    const width = vi.spyOn(measure, 'getBoundingClientRect').mockReturnValue({ width: window.innerWidth + 1 } as DOMRect);
+    FakeResizeObserver.resize();
+    await settle(widget);
+    expect(dock.hasAttribute('data-compact')).toBe(true);
+    expect(postedMessages(posted)).toEqual([{ type: 'layout', compact: true }]);
+
+    width.mockReturnValue({ width: window.innerWidth } as DOMRect);
+    FakeResizeObserver.resize();
+    await settle(widget);
+    expect(dock.hasAttribute('data-compact')).toBe(false);
+    expect(postedMessages(posted)).toEqual([{ type: 'layout', compact: true }, { type: 'layout', compact: false }]);
+
+    widget.remove();
+    expect(FakeResizeObserver.observing.size).toBe(0);
   });
 
   it('ignores messages from another origin or another window', async () => {
@@ -460,7 +506,7 @@ describe('hint and greeting', () => {
     const { panel, posted } = attachPanel(widget);
 
     await fromPanel(widget, panel, { type: 'ready' });
-    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'open' }, { type: 'greet-message', text: 'Where is my order?' }]);
+    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'layout', compact: false }, { type: 'open' }, { type: 'greet-message', text: 'Where is my order?' }]);
 
     // Sent once only.
     posted.mockClear();

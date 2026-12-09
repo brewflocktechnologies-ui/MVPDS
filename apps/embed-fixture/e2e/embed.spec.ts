@@ -789,6 +789,44 @@ test.describe('keyboard', () => {
   });
 });
 
+test.describe('phone-sized screens', () => {
+  const compact = (page: Page) => page.locator('ds-chat-widget-v1 .dock[data-compact]');
+
+  test('narrower than the panel beside its margins, the open panel fills the screen with no expand; wider again, it is the regular window', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 700 });
+    await openHost(page, '/hostile.html');
+    await expect(compact(page)).toHaveCount(1);
+    await launcherButton(page).click();
+    const panel = panelContent(page);
+    await startButton(page).click();
+    await expect(panel.locator('main')).toHaveAttribute('data-view', 'chat');
+    await expect.poll(async () => panelElement(page).boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 700 });
+    await expect(panel.getByRole('button', { name: 'Chat options' })).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Expand chat' })).toHaveCount(0);
+    // The trigger is under the panel, out of reach: the panel's own close button closes it.
+    await expect(launcherElement(page)).toBeHidden();
+
+    // A wider screen (a rotation, a resized window): the regular window, with expand.
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await expect(compact(page)).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Expand chat' })).toBeVisible();
+    const box = (await panelElement(page).boundingBox())!;
+    expect(box.width).toBeLessThan(1024 / 2);
+    expect(box.x + box.width).toBeLessThan(1024);
+
+    // Expanded, then narrow again: back to the regular size, filling the screen.
+    await panel.getByRole('button', { name: 'Expand chat' }).click();
+    await expect(panelElement(page)).toHaveAttribute('data-size', 'large');
+    await page.setViewportSize({ width: 375, height: 700 });
+    await expect(panelElement(page)).toHaveAttribute('data-size', 'regular');
+    await expect.poll(async () => panelElement(page).boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 700 });
+
+    await panel.getByRole('button', { name: 'Close chat' }).click();
+    await expect(panelElement(page)).toBeHidden();
+    await expect(launcherElement(page)).toBeVisible();
+  });
+});
+
 test.describe('launcher hint', () => {
   test('shows until the visitor first opens the chat, and stays hidden after the panel closes', async ({ page }) => {
     await openHost(page, '/hint.html'); // data-hint="Chat with us" data-hint-trigger="always"

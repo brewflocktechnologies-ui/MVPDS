@@ -14,6 +14,10 @@
  *   panel; Escape (in the page or the panel) closes it and focus returns to
  *   the launcher.
  * - No inline styles: the panel's size is a `data-size` class styled here.
+ * - Phone-sized screens (`compact`: narrower than the panel beside its
+ *   margins, measured from the tokens, as no media query may hold a length):
+ *   smaller margins, and the open panel fills the screen above the trigger,
+ *   without expand (the panel hears `layout`), as the old widget's mobile view.
  * - The trigger (`data-trigger`) is the launcher, the chat bar or the chat
  *   card (`ds-chatbar`, from `data-chatbar-*`; the card collapses to the bar
  *   once the chat has been opened and closed). `data-corner` docks the widget
@@ -107,6 +111,34 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     .dock > .panel[data-size='large'] {
       inline-size: calc(var(--ds-spacing-xxxl) * 20);
     }
+    /* A phone-sized screen (compact): smaller margins, and the open panel fills the screen above
+       the trigger, with no frame of its own. After the size rules, so they give way. */
+    .dock[data-compact] {
+      inset: var(--ds-spacing-m);
+    }
+    .dock[data-compact] > .panel {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      inline-size: 100%;
+      block-size: 100%;
+      max-inline-size: none;
+      border-style: none;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .dock[data-compact][data-open] > .trigger {
+      visibility: hidden;
+    }
+    /* The compact breakpoint: the panel's full width beside its regular margins (measured, never shown). */
+    .measure {
+      position: fixed;
+      inset-block-start: 0;
+      inset-inline-start: 0;
+      inline-size: calc(var(--ds-spacing-xxxl) * 12 + var(--ds-spacing-xxl) * 2);
+      visibility: hidden;
+      pointer-events: none;
+    }
     /* A closed greeting is invisible: its box must not catch clicks meant for the page. */
     .dock > .greet:not([open]) {
       pointer-events: none;
@@ -124,6 +156,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   @state() private accessor panelSrc: string | undefined = undefined;
   @state() private accessor panelReady = false;
   @state() private accessor panelSize: PanelSize = 'regular';
+  /** A phone-sized screen: the open panel fills it. */
+  @state() private accessor compact = false;
   /** The visitor has opened the chat (or sent a message): the hint is retired. */
   @state() private accessor hintRetired = false;
   /** The greeting's delay has passed. */
@@ -132,6 +166,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   @state() private accessor greetingRetired = false;
 
   @query('iframe') private accessor frame!: HTMLIFrameElement | null;
+  @query('.measure') private accessor measure!: HTMLElement | null;
   /** The trigger: the launcher, or the chat bar / card. */
   @query('.dock > .trigger') private accessor launcher!: DsChatLauncher | DsChatbar | null;
 
@@ -159,6 +194,13 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       listen({ origin: this.#panelOrigin, source: () => this.frame?.contentWindow }, parsePanelMessage, (message) => this.#onPanelMessage(message)),
     );
     this.addEventListener('keydown', this.#onKeydown);
+    // The dock is fixed to the screen: its size changes with the screen's (a resize, a rotation, a zoom).
+    const layout = new ResizeObserver(() => this.#measureLayout());
+    void this.updateComplete.then(() => {
+      const dock = this.renderRoot.querySelector('.dock');
+      if (dock && this.isConnected) layout.observe(dock);
+    });
+    this.#cleanup.push(() => layout.disconnect());
     const greeting = this.#greeting;
     this.#launcherIcon = this.#registryIcon(this.options.launcher.icon, 'data-launcher-icon');
     this.#chatbarIcon = this.#registryIcon(this.options.chatbar.icon, 'data-chatbar-icon');
@@ -198,11 +240,19 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   protected override updated(changed: PropertyValues): void {
     if (changed.has('mode') && this.panelReady) this.#post({ type: 'mode', mode: this.mode });
+    if (changed.has('compact') && this.panelReady) this.#post({ type: 'layout', compact: this.compact });
+  }
+
+  /** Compact while the screen is narrower than the panel at its full width beside its margins. */
+  #measureLayout(): void {
+    const width = this.measure?.getBoundingClientRect().width;
+    if (width) this.compact = window.innerWidth < width;
   }
 
   protected override render(): TemplateResult {
     return html`<div class=${EMBED_ROOT_CLASS} dir=${this.options.dir ?? nothing}>
-      <div class="dock" data-corner=${this.options.layout.corner}>
+      <span class="measure" aria-hidden="true"></span>
+      <div class="dock" data-corner=${this.options.layout.corner} ?data-compact=${this.compact} ?data-open=${this.open}>
         ${this.panelSrc
           ? html`<iframe
               class="panel"
@@ -402,6 +452,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
         this.#readyTimer = undefined;
         this.panelReady = true;
         this.#post({ type: 'mode', mode: this.mode }); // in case it changed while the panel loaded
+        this.#post({ type: 'layout', compact: this.compact });
         if (this.open) await this.#focusPanel();
         this.#sendPendingGreet();
         break;
