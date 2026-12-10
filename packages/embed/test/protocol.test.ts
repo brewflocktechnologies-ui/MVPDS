@@ -4,6 +4,7 @@ import { envelope, GREET_MESSAGE_MAX_LENGTH, isAuthToken, listen, parseLoaderMes
 describe('protocol schema', () => {
   it('round-trips every message type', () => {
     expect(parseLoaderMessage(envelope({ type: 'open' }))).toEqual({ type: 'open' });
+    expect(parseLoaderMessage(envelope({ type: 'pointer-open' }))).toEqual({ type: 'pointer-open' });
     expect(parseLoaderMessage(envelope({ type: 'mode', mode: 'dark' }))).toEqual({ type: 'mode', mode: 'dark' });
     expect(parseLoaderMessage(envelope({ type: 'auth', token: 'eyJhbGciOi.payload.sig' }))).toEqual({ type: 'auth', token: 'eyJhbGciOi.payload.sig' });
     expect(parsePanelMessage(envelope({ type: 'ready' }))).toEqual({ type: 'ready' });
@@ -34,6 +35,7 @@ describe('protocol schema', () => {
     ['an unknown type', { protocol: PROTOCOL, version: 1, type: 'eval' }],
     ['an inherited type', { protocol: PROTOCOL, version: 1, type: 'toString' }],
     ['a missing field', { protocol: PROTOCOL, version: 1, type: 'mode' }],
+    ['a pointer open with a field', { protocol: PROTOCOL, version: 1, type: 'pointer-open', keyboard: false }],
     ['an invalid mode', { protocol: PROTOCOL, version: 1, type: 'mode', mode: 'purple' }],
     ['an extra field', { protocol: PROTOCOL, version: 1, type: 'open', html: '<img>' }],
     ['an empty token', { protocol: PROTOCOL, version: 1, type: 'auth', token: '' }],

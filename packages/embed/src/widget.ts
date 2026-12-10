@@ -198,6 +198,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       listen({ origin: this.#panelOrigin, source: () => this.frame?.contentWindow }, parsePanelMessage, (message) => this.#onPanelMessage(message)),
     );
     this.addEventListener('keydown', this.#onKeydown);
+    this.addEventListener('keydown', this.#onInput, true);
+    this.addEventListener('pointerdown', this.#onInput, true);
     // The dock is fixed to the screen: its size changes with the screen's (a resize, a rotation, a zoom).
     const layout = new ResizeObserver(() => this.#measureLayout());
     void this.updateComplete.then(() => {
@@ -221,6 +223,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     super.disconnectedCallback();
     for (const stop of this.#cleanup.splice(0)) stop();
     this.removeEventListener('keydown', this.#onKeydown);
+    this.removeEventListener('keydown', this.#onInput, true);
+    this.removeEventListener('pointerdown', this.#onInput, true);
     clearTimeout(this.#readyTimer);
     clearTimeout(this.#greetingTimer);
   }
@@ -399,6 +403,15 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     this.frame?.contentWindow?.postMessage(envelope(message), this.#panelOrigin);
   }
 
+  /**
+   * How the visitor last used the widget: a key, or a pointer. Opening with the keyboard moves focus to the panel's
+   * first control with its focus ring; opening with a pointer leaves no ring on a button the visitor did not tab to.
+   */
+  #keyboardInput = false;
+  readonly #onInput = (event: Event): void => {
+    this.#keyboardInput = event.type === 'keydown';
+  };
+
   #onOpenChange(event: CustomEvent<OpenChangeDetail>): void {
     event.stopPropagation();
     if (event.detail.open) void this.#open();
@@ -458,7 +471,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     this.frame?.focus();
     // WebKit only moves focus into a cross-origin frame through its window.
     this.frame?.contentWindow?.focus();
-    this.#post({ type: 'open' });
+    // A panel from before `pointer-open` ignores it: focus then stays on its frame, with no ring.
+    this.#post({ type: this.#keyboardInput ? 'open' : 'pointer-open' });
   }
 
   async #onPanelMessage(message: PanelMessage): Promise<void> {

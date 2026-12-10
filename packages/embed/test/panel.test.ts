@@ -296,6 +296,26 @@ describe('host messages and the session', () => {
     await fromHost(panel, { type: 'open' });
     expect(focusComposer).toHaveBeenCalled();
   });
+
+  it('opened with a pointer, leaves the start button unfocused (no focus ring on a button not tabbed to); the composer still takes focus', async () => {
+    const panel = await startPanel();
+    const card = $('ds-welcome-card')!;
+    // A control still focused from before (Firefox gives the frame's last focused control its focus back): a pointer
+    // open lets go of it.
+    const earlier = document.body.appendChild(document.createElement('button'));
+    earlier.focus();
+    expect(document.activeElement).toBe(earlier);
+    const focusCard = vi.spyOn(card, 'focus');
+    await fromHost(panel, { type: 'pointer-open' });
+    expect(focusCard).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+    earlier.remove();
+
+    await startChat(panel);
+    const focusComposer = vi.spyOn(composer()!, 'focus');
+    await fromHost(panel, { type: 'pointer-open' });
+    expect(focusComposer).toHaveBeenCalled();
+  });
 });
 
 describe('conversation', () => {

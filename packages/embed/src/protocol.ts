@@ -23,7 +23,8 @@ export type PanelSize = (typeof panelSizes)[number];
 
 /** Loader → panel. */
 export type LoaderMessage =
-  | { type: 'open' } // the panel was opened: move focus in
+  | { type: 'open' } // the panel was opened with the keyboard: move focus to its first control
+  | { type: 'pointer-open' } // opened with a pointer: focus in, on no control (no focus ring the visitor did not tab to)
   | { type: 'mode'; mode: ColorMode } // resolved colour mode changed
   | { type: 'auth'; token: string } // session token: a short-lived, origin-bound JWT from the host's getToken()
   | { type: 'auth-unavailable' } // the host has no token for this visitor (signed out, or getToken failed)
@@ -55,6 +56,7 @@ const isPanelSize: FieldCheck = (v) => panelSizes.includes(v as PanelSize);
 
 const loaderSchema: Schema<LoaderMessage> = {
   open: {},
+  'pointer-open': {},
   mode: { mode: isMode },
   auth: { token: isAuthToken },
   'auth-unavailable': {},

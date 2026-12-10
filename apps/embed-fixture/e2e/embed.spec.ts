@@ -753,9 +753,12 @@ test.describe('keyboard', () => {
     await page.keyboard.press('Escape');
     await expect(launcher).toBeFocused();
 
-    // Escape on the launcher (panel open) closes too.
+    // Opened with a pointer, focus is in the panel but not on the start button: no focus ring on a button the visitor
+    // did not tab to. Escape on the launcher (panel open) closes too.
     await launcher.click();
-    await expectFocusInPanel();
+    const frame = await panelFrame(page);
+    await expect.poll(() => frame.evaluate(() => document.hasFocus())).toBe(true);
+    await expect(startButton(page)).not.toBeFocused();
     await launcher.focus();
     await page.keyboard.press('Escape');
     await expect(panelElement(page)).toBeHidden();

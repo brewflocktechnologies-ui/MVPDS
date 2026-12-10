@@ -172,14 +172,24 @@ function start(params: PanelParams): void {
   const visitorName = () => (session.state.status === 'authenticated' ? session.state.session.name : undefined);
 
   // Opening moves focus into the panel: to the welcome card's start button, the
-  // closed view's "Start a new chat", or in the conversation to the composer
+  // closed view's "Start a new chat" (opened with the keyboard only: a button the
+  // visitor did not tab to would show its focus ring after a click; opened with a
+  // pointer, focus stays on the panel's document), or in the conversation to the composer
   // (until the session token arrives and enables it, to the conversation, then
   // on to the composer). WebKit ignores
   // programmatic focus inside a cross-origin frame without user activation in
   // it: there the frame itself is focused (the loader focuses it) and Tab
   // continues into the panel.
   let composerFocusPending = false;
-  const moveFocusIn = async () => {
+  const moveFocusIn = async (keyboard = true) => {
+    if ((state.view === 'welcome' || state.view === 'closed') && !keyboard) {
+      // Some browsers (Firefox) give the frame's last focused control its focus back: let go of it (the control
+      // itself, inside the components' shadow roots: blurring their hosts does nothing).
+      let focused = document.activeElement;
+      while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
+      (focused as HTMLElement | null)?.blur();
+      return;
+    }
     if (state.view === 'welcome') {
       const card = document.querySelector<DsWelcomeCard>('ds-welcome-card');
       await card?.updateComplete;
@@ -505,6 +515,9 @@ function start(params: PanelParams): void {
     switch (message.type) {
       case 'open':
         void moveFocusIn();
+        break;
+      case 'pointer-open':
+        void moveFocusIn(false);
         break;
       case 'mode':
         applySelection(document.documentElement, params.system, message.mode);

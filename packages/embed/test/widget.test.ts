@@ -191,9 +191,22 @@ describe('panel frame and protocol', () => {
     expect(focused).not.toHaveBeenCalled();
     await fromPanel(widget, panel, { type: 'ready' });
     expect(frameOf(widget)!.hidden).toBe(false);
-    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'layout', compact: false }, { type: 'open' }]);
+    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'layout', compact: false }, { type: 'pointer-open' }]);
     // Focus moves into the frame through its window (WebKit needs this for a cross-origin frame).
     expect(focused).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the panel how it was opened: with the keyboard, or with a pointer', async () => {
+    const widget = await mount();
+    widget.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true }));
+    const { panel, posted } = await openPanel(widget);
+    await fromPanel(widget, panel, { type: 'ready' });
+    expect(postedMessages(posted).at(-1)).toEqual({ type: 'open' });
+
+    await toggleLauncher(widget, false);
+    widget.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, composed: true })); // jsdom has no PointerEvent
+    await toggleLauncher(widget, true);
+    expect(postedMessages(posted).at(-1)).toEqual({ type: 'pointer-open' });
   });
 
   it('on a phone-sized screen (narrower than the panel beside its margins) the panel fills it and hears it is compact', async () => {
@@ -286,7 +299,7 @@ describe('panel frame and protocol', () => {
     await toggleLauncher(widget, true);
     expect(frameOf(widget)).toBe(frame);
     expect(frameOf(widget)!.hidden).toBe(false);
-    expect(postedMessages(posted)).toEqual([{ type: 'open' }]);
+    expect(postedMessages(posted)).toEqual([{ type: 'pointer-open' }]);
   });
 
   it('closes from the launcher and on Escape, but lets Escape through while closed', async () => {
@@ -532,7 +545,7 @@ describe('hint and greeting', () => {
     const { panel, posted } = attachPanel(widget);
 
     await fromPanel(widget, panel, { type: 'ready' });
-    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'layout', compact: false }, { type: 'open' }, { type: 'greet-message', text: 'Where is my order?' }]);
+    expect(postedMessages(posted)).toEqual([{ type: 'mode', mode: 'light' }, { type: 'layout', compact: false }, { type: 'pointer-open' }, { type: 'greet-message', text: 'Where is my order?' }]);
 
     // Sent once only.
     posted.mockClear();
