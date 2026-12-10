@@ -35,9 +35,20 @@
 import '@ds/lit/define';
 import { isIconName, type CropDetail, type DsChatComposer, type DsChatStatus, type DsWelcomeCard, type ExpandDetail, type IconName, type MessageSender } from '@ds/lit';
 import { applySelection } from '@ds/engine';
+import { adoptStyles, embedTokenRule } from '@ds/engine/embed';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { cdnBase, CHAT_DEFAULTS, listItems, readPanelParams, sessionUrl, tokensUrl, type EmbedChat, type PanelParams } from '../config';
+import {
+  cdnBase,
+  CHAT_DEFAULTS,
+  listItems,
+  readPanelParams,
+  sessionUrl,
+  tokensUrl,
+  welcomeColorTokens,
+  type EmbedChat,
+  type PanelParams,
+} from '../config';
 import { loadSystemFonts } from '../fonts';
 import { envelope, listen, parseLoaderMessage, type LoaderMessage, type PanelMessage } from '../protocol';
 import { PanelSession, type AuthState } from './session';
@@ -99,6 +110,17 @@ function loadTokens(params: PanelParams): Promise<void> {
   });
   document.head.append(link);
   return loaded;
+}
+
+/**
+ * The welcome card's own colours (a `custom` colour source), per mode: they override the brand tokens on the card only.
+ * The rules follow the document's `data-ds-mode`, so a mode switch needs no new sheet.
+ */
+function applyWelcomeColors(chat: EmbedChat): void {
+  const rules = (['light', 'dark'] as const).map((mode) =>
+    embedTokenRule(`[data-ds-mode='${mode}'] ds-welcome-card`, welcomeColorTokens(chat, mode)),
+  );
+  adoptStyles(document, 'welcome-colors', rules.join('\n'));
 }
 
 /** Reads a picture the visitor chose as a data URL (the panel's CSP allows `data:` images). */
@@ -534,6 +556,7 @@ async function main(): Promise<void> {
   if (window.parent === window) throw new Error('[ds-chat] the panel only runs inside the chat widget');
   const params = readPanelParams({ search: location.search, ancestorOrigins: location.ancestorOrigins, referrer: document.referrer });
   await loadTokens(params);
+  applyWelcomeColors(params.chat);
   start(params);
 }
 

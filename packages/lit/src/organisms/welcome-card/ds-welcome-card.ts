@@ -2,7 +2,6 @@ import { css, nothing, type TemplateResult } from 'lit';
 import { property, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
 import { DsElement, emit, slotHasContent } from '../../base/ds-element.ts';
-import { brandGradient } from '../../base/brand-gradient.ts';
 import { closeIcon } from '../../base/icons.ts';
 import type { IconName } from '../../base/icon-glyphs.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
@@ -17,23 +16,19 @@ import {
 } from '../../molecules/welcome-hero/ds-welcome-hero.ts';
 
 /**
- * `card`: the hero on the brand fill and a card with a heading, the reply time and a button.
+ * `card`: the logo on the brand gradient, then a translucent glass panel holding the hero text and a card with a
+ * heading, the reply time and a button.
  * `plain`: the hero and one large card-coloured start button on the brand fill.
- * `boxed`: the logo on the brand fill, then one card holding the hero and a large brand start button.
+ * `boxed`: the logo on the brand fill, then one glass panel over the gradient holding the hero and a large card-coloured start button.
  */
 export type WelcomeCardLayout = 'card' | 'plain' | 'boxed';
-
-/**
- * `bands` (default): the hero and the footer on solid brand fills, the gradient only behind the start action.
- * `gradient`: one brand gradient behind the whole card, at `gradient.brand.angle`.
- */
-export type WelcomeCardFill = 'bands' | 'gradient';
+/** `gradient`: the layered brand gradient. `solid`: one plain `color.brand.background` fill, without the gradient, sheens or wave. */
+export type WelcomeCardFill = 'gradient' | 'solid';
 
 /**
  * The first screen of a chat panel before a conversation starts: a hero on the
- * brand gradient (`color.brand.background` toward
- * `color.brand.background-gradient-end`), a "Start a conversation" card with
- * the expected reply time, and a close button. `focus()` focuses the start
+ * brand gradient, a "Start a conversation" card with the expected reply time,
+ * and a close button. `focus()` focuses the start
  * button, the card's main action.
  *
  * `layout` picks how the start action sits on the card (see `WelcomeCardLayout`):
@@ -41,11 +36,15 @@ export type WelcomeCardFill = 'bands' | 'gradient';
  * button and leave out `start-heading`. `align`, `icon`, `heading-size` and
  * `clamp` go to the hero.
  *
- * `fill="gradient"` puts one brand gradient behind the whole card, as the chat
- * platform's `bgGradient` did. It is opt-in: the contrast gate checks
- * `color.foreground.on-brand` against every stop, but axe cannot measure text
- * over a gradient, so the default keeps text on solid bands, and with the
- * gradient the footer sits on a solid pill in the gradient's end colour.
+ * `fill="solid"` is one plain `color.brand.background`. The default,
+ * `fill="gradient"`, is one fixed layout whose colours come from the design
+ * system (a host may override those tokens on the element, per mode): a top-to-bottom gradient from `color.brand.background` to
+ * `color.brand.background-gradient-end` (flat until a system authors the end),
+ * a diagonal sheen at the top, a curved wave in
+ * `color.brand.background-pressed` and a sheen at the bottom, the sheens in
+ * `color.foreground.on-brand` fading to transparent. Text on it is
+ * `color.foreground.on-brand`, which the contrast gate checks against both
+ * gradient colours.
  *
  * @slot logo - A logo for the hero.
  * @slot footer - Under the card, e.g. a "powered by" line.
@@ -71,17 +70,118 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         flex-direction: column;
       }
       /*
-       * Three bands, so that no text sits on the gradient (axe cannot measure contrast over one): the hero on solid
-       * color.brand.background, the gradient behind the start card, and the footer on solid gradient-end.
+       * Layer 1: the base gradient, top to bottom. The colour hint at 61 % keeps the brand colour for longer, so the
+       * middle is about 62 % brand and 38 % end, without a third colour.
        */
       .card {
         position: relative;
+        isolation: isolate;
+        overflow: hidden;
         display: flex;
         flex: 1 1 auto;
         flex-direction: column;
         background-color: var(--ds-color-brand-background);
+        background-image: linear-gradient(
+          180deg,
+          var(--ds-color-brand-background) 0%,
+          61%,
+          var(--ds-color-brand-background-gradient-end) 100%
+        );
         color: var(--ds-color-foreground-on-brand);
         font-family: var(--ds-font-family-base);
+      }
+      /*
+       * The layers are faint on purpose: each one tints what is behind the on-brand text towards that text (or, the
+       * wave, towards the pressed brand colour), so together they lower its contrast. At these strengths the small text
+       * (the description, the footer) keeps 4.5:1 wherever the brand colours alone have about 5:1 (the Studio checks
+       * custom colours with that margin, in the dashboard's studio/welcome-colors.ts).
+       *
+       * The sheens and the wave are drawn on boxes of one fixed shape (the design's 340 × 540), as wide as the card: one
+       * at its top, one at its bottom. So the layout looks the same on any card, a tall panel, a short preview or a phone;
+       * a card shorter than the shape crops the boxes, a taller one leaves the base gradient between them.
+       */
+      .decor {
+        position: absolute;
+        z-index: 0;
+        inset-inline: 0;
+        aspect-ratio: 340 / 540;
+        pointer-events: none;
+      }
+      /* Layer 2: a diagonal sheen at the top (on-brand fading to transparent). */
+      .decor-top {
+        inset-block-start: 0;
+      }
+      .decor-top::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: linear-gradient(116deg, transparent 55%, var(--ds-color-foreground-on-brand) 55.3%, transparent 112%);
+        opacity: 0.06;
+      }
+      /* Layer 4: a lighter diagonal cut at the bottom. */
+      .decor-bottom {
+        inset-block-end: 0;
+        background-image: linear-gradient(62deg, transparent 74%, var(--ds-color-foreground-on-brand) 74.3%, transparent 120%);
+        opacity: 0.05;
+      }
+      /* Layer 3: a curved wave in the pressed brand colour sweeping across the top (sized on the top box). */
+      .wave {
+        position: absolute;
+        z-index: 0;
+        inset-block-start: -18%;
+        inset-inline-start: -25%;
+        inline-size: 160%;
+        block-size: 72%;
+        border-radius: 50%;
+        background-image: radial-gradient(circle at 60% 75%, var(--ds-color-brand-background-pressed) 0%, transparent 74%);
+        opacity: 0.17;
+        transform: rotate(-12deg);
+        pointer-events: none;
+      }
+      /* solid: one plain brand fill, none of the gradient layers. */
+      :host([fill='solid']) .card {
+        background-image: none;
+      }
+      :host([fill='solid']) .decor {
+        display: none;
+      }
+      /* The content sits above the layers. */
+      .top,
+      .middle,
+      .bottom {
+        position: relative;
+        z-index: 1;
+      }
+      /*
+       * Layer 5 (the card and boxed layouts): a translucent glass panel holding the hero text and the start card (card)
+       * or the start button (boxed), a little lighter towards the bottom, with a highlight along its top edge. The
+       * gradient, its sheens and the wave show through it.
+       */
+      .glass {
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: var(--ds-spacing-xl);
+        padding-block: var(--ds-spacing-xxl) var(--ds-spacing-xl);
+        padding-inline: var(--ds-spacing-xl);
+        border-radius: var(--ds-radius-xlarge);
+      }
+      .glass::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        border-radius: inherit;
+        background-image: linear-gradient(180deg, transparent -78%, var(--ds-color-foreground-on-brand) 100%);
+        box-shadow: inset 0 var(--ds-stroke-width-thin) 0 var(--ds-color-foreground-on-brand);
+        opacity: 0.1;
+        pointer-events: none;
+      }
+      .glass .start {
+        box-shadow: var(--ds-shadow-8);
       }
       .top {
         padding-block-start: var(--ds-spacing-xxl);
@@ -93,24 +193,14 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         flex-direction: column;
         padding-block-start: var(--ds-spacing-xl);
         padding-inline: var(--ds-spacing-xxl);
-        /* Always top to bottom: the bands above and below are solid, so any other angle would show seams. */
-        background-image: ${brandGradient(css`to bottom`)};
       }
       .bottom {
         padding-block-end: var(--ds-spacing-xxl);
         padding-inline: var(--ds-spacing-xxl);
-        background-color: var(--ds-color-brand-background-gradient-end);
-      }
-      /* One gradient behind the whole card; the bands go clear. */
-      :host([fill='gradient']) .card {
-        background-image: ${brandGradient()};
-      }
-      :host([fill='gradient']) :is(.middle, .bottom) {
-        background-color: transparent;
-        background-image: none;
       }
       .close {
         position: absolute;
+        z-index: 2;
         inset-block-start: var(--ds-spacing-s);
         inset-inline-end: var(--ds-spacing-s);
       }
@@ -194,30 +284,6 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         font-size: var(--ds-font-size-200);
         line-height: var(--ds-line-height-200);
       }
-      /* boxed: the hero and the start button on one card, the button in the brand colours. */
-      .box {
-        display: flex;
-        flex: 1 1 auto;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: var(--ds-spacing-xl);
-        padding: var(--ds-spacing-xl);
-        border-radius: var(--ds-radius-xlarge);
-        background-color: var(--ds-color-surface-card);
-        color: var(--ds-color-foreground-1);
-        box-shadow: var(--ds-shadow-8);
-      }
-      .box .cta {
-        background-color: var(--ds-color-brand-background);
-        color: var(--ds-color-foreground-on-brand);
-        box-shadow: none;
-      }
-      .box .cta:hover {
-        background-color: var(--ds-color-brand-background-hover);
-      }
-      .box :is(.cta-icon, .cta-sub) {
-        color: var(--ds-color-foreground-on-brand);
-      }
       @media (prefers-reduced-motion: reduce) {
         .cta {
           transition: none;
@@ -229,20 +295,11 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
         font-size: var(--ds-font-size-200);
         text-align: center;
       }
-      /*
-       * Over the whole-card gradient the footer text gets a solid pill in the gradient's end colour (gated against
-       * color.foreground.on-brand), so its contrast is fixed and measurable rather than depending on where it lands.
-       */
-      :host([fill='gradient']) .footer slot {
-        display: inline-block;
-        padding-block: var(--ds-spacing-xxs);
-        padding-inline: var(--ds-spacing-m);
-        border-radius: var(--ds-radius-circular);
-        background-color: var(--ds-color-brand-background-gradient-end);
-      }
     `,
   ];
 
+  /** The brand fill: the layered gradient (default) or one plain colour. Its colours are always the design system's tokens. */
+  @property({ reflect: true }) accessor fill: WelcomeCardFill = 'gradient';
   @property() accessor heading = '';
   @property() accessor description = '';
   @property({ attribute: false }) accessor avatars: HeroAvatar[] = [];
@@ -255,8 +312,6 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
   /** Hides the close button (when the card is not in a closable panel). */
   @property({ type: Boolean, attribute: 'hide-close' }) accessor hideClose = false;
   @property({ reflect: true }) accessor layout: WelcomeCardLayout = 'card';
-  /** `bands` (text on solid fills) or one brand `gradient` behind the whole card. */
-  @property({ reflect: true }) accessor fill: WelcomeCardFill = 'bands';
   /** Centres the hero (and, in `card`, the start card's text). */
   @property({ reflect: true }) accessor align: WelcomeHeroAlign = 'start';
   /** Registry icon in the logo's place while the `logo` slot is empty. Empty: none. */
@@ -278,12 +333,15 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
     emit(this, 'ds-start', null);
   }
 
-  /** The hero: everything (`card`, `plain`), the logo only on the brand fill, or the text on the box (`boxed`). */
+  /**
+   * The hero: everything (`plain`), the logo only on the brand fill (`card`, `boxed`), or the text, on the glass panel
+   * (`card`, `boxed`).
+   */
   #renderHero(part: 'all' | 'logo' | 'text'): TemplateResult {
     const hero = this.scopedTag('ds-welcome-hero');
     const text = part !== 'logo';
     return html`<${hero}
-      tone=${part === 'text' ? 'surface' : 'brand'}
+      tone="brand"
       align=${this.align}
       heading-size=${this.headingSize}
       ?clamp=${this.clamp}
@@ -323,17 +381,20 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
 
   protected override render(): TemplateResult {
     const iconButton = this.scopedTag('ds-icon-button');
-    const boxed = this.layout === 'boxed';
+    const plain = this.layout === 'plain';
     let middle: TemplateResult;
-    if (boxed) middle = html`<div class="box">${this.#renderHero('text')}${this.#renderCta()}</div>`;
-    else middle = this.layout === 'plain' ? this.#renderCta() : this.#renderStartCard();
+    if (this.layout === 'boxed') middle = html`<div class="glass box">${this.#renderHero('text')}${this.#renderCta()}</div>`;
+    else if (plain) middle = this.#renderCta();
+    else middle = html`<div class="glass">${this.#renderHero('text')}${this.#renderStartCard()}</div>`;
     return html`<div part="card" class="card">
+      <div class="decor decor-top" aria-hidden="true"><div class="wave"></div></div>
+      <div class="decor decor-bottom" aria-hidden="true"></div>
       ${this.hideClose
         ? nothing
         : html`<${iconButton} class="close" variant="subtle" .label=${this.closeLabel} @click=${() => emit(this, 'ds-close', null)}
             >${closeIcon}</${iconButton}
           >`}
-      <div class="top">${this.#renderHero(boxed ? 'logo' : 'all')}</div>
+      <div class="top">${this.#renderHero(plain ? 'all' : 'logo')}</div>
       <div class="middle">
         ${middle}
       </div>

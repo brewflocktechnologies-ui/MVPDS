@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { findSystem } from '@ds/tokens/catalog';
-import { applyEmbedTokens, EMBED_ROOT_CLASS } from '../src/embed';
+import { adoptStyles, applyEmbedTokens, EMBED_ROOT_CLASS, embedTokenRule } from '../src/embed';
 
 const system = findSystem('default')!;
 const HOSTILE = '#ff0000';
@@ -88,5 +88,23 @@ describe('embed theming in a real browser', () => {
     shadow.append(root);
     applyEmbedTokens(shadow, system.tokens.light, 'light');
     expect(getComputedStyle(root).direction).toBe('rtl');
+  });
+
+  it('embedTokenRule overrides validated tokens on a selector, and refuses unknown names and unsafe values', () => {
+    expect(embedTokenRule('.x', {})).toBe('');
+    expect(embedTokenRule('.x', { 'color.brand.background': '#0095ff' })).toBe('.x { --ds-color-brand-background: #0095ff; }');
+    expect(() => embedTokenRule('.x', { 'color.brand.background': 'red; } body { color: red' })).toThrow(/unsafe value/);
+    expect(() => embedTokenRule('.x', { 'brand.colour': '#0095ff' } as never)).toThrow(/not a canonical token/);
+    // Applied with adoptStyles, the rule wins over the inherited token on matching elements only.
+    const card = document.createElement('section');
+    card.className = 'override-me';
+    const other = document.createElement('section');
+    document.body.append(card, other);
+    adoptStyles(document, 'test-override', embedTokenRule('.override-me', { 'color.brand.background': '#0095ff' }));
+    expect(getComputedStyle(card).getPropertyValue('--ds-color-brand-background').trim()).toBe('#0095ff');
+    expect(getComputedStyle(other).getPropertyValue('--ds-color-brand-background').trim()).not.toBe('#0095ff');
+    adoptStyles(document, 'test-override', '');
+    card.remove();
+    other.remove();
   });
 });

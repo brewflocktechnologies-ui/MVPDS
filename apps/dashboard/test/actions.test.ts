@@ -34,6 +34,8 @@ vi.mock('../src/server/design-systems', () => ({
   get embedSettings() {
     return state.embedSettings;
   },
+  // The design system a widget is saved for: the built-in default (white text on its brand), as before a first publish.
+  publishedSystem: async () => (await import('@ds/tokens/catalog')).findSystem('default'),
 }));
 vi.mock('../src/server/storage', () => ({
   get tenantRegistry() {
@@ -358,6 +360,30 @@ describe('chat widget', () => {
     await actions.saveWidgetAction(idle, form({ brand: 'Acme' }));
     const { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS } = await import('@ds/embed/config');
     expect(await widgetOf('initech')).toEqual({ layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS, badge: BADGE_DEFAULTS, chat: { ...CHAT_DEFAULTS, brand: 'Acme' } });
+  });
+
+  it("saves the welcome card's background and custom colours when the design system's text stays readable on them", async () => {
+    const fields = { welcomeFill: 'solid', welcomeColors: 'custom', welcomeTop: '#0B4F8A', welcomeBottom: '', welcomeTopDark: '#1D4ED8', welcomeBottomDark: '' };
+    expect(await actions.saveWidgetAction(idle, form(fields))).toMatchObject({ status: 'success' });
+    expect((await widgetOf('initech'))?.chat).toMatchObject({ welcomeFill: 'solid', welcomeColors: 'custom', welcomeTop: '#0b4f8a', welcomeTopDark: '#1d4ed8' });
+    // The solid background shows no bottom colour, so an unreadable one does not matter there.
+    expect(await actions.saveWidgetAction(idle, form({ ...fields, welcomeBottom: '#7ed0ff' }))).toMatchObject({ status: 'success' });
+  });
+
+  it("refuses custom welcome colours the design system's text is not readable on, in either mode, and keeps the saved ones", async () => {
+    await actions.saveWidgetAction(idle, form({ brand: 'Before' }));
+    const light = await actions.saveWidgetAction(idle, form({ brand: 'After', welcomeColors: 'custom', welcomeTop: '#0b4f8a', welcomeBottom: '#7ed0ff' }));
+    expect(light).toMatchObject({ status: 'error', message: expect.stringMatching(/not readable on the light bottom colour #7ed0ff \(\d\.\d\d:1\)/) });
+    const dark = await actions.saveWidgetAction(idle, form({ welcomeColors: 'custom', welcomeTop: '#0b4f8a', welcomeTopDark: '#ffd700' }));
+    expect(dark).toMatchObject({ status: 'error', message: expect.stringMatching(/the dark top colour #ffd700.*the dark bottom colour #ffd700/) });
+    expect((await widgetOf('initech'))?.chat).toMatchObject({ brand: 'Before', welcomeColors: 'system' });
+    // The system's colours are never checked here: the publish gate already has.
+    expect(await actions.saveWidgetAction(idle, form({ welcomeColors: 'system', welcomeTop: '#ffd700' }))).toMatchObject({ status: 'success' });
+  });
+
+  it('an invalid welcome colour is a field error', async () => {
+    const result = await actions.saveWidgetAction(idle, form({ welcomeColors: 'custom', welcomeTop: 'blue' }));
+    expect(result).toMatchObject({ status: 'error', fieldErrors: { welcomeTop: expect.stringMatching(/#rrggbb/) } });
   });
 
   it('an invalid value is a field error and nothing is saved', async () => {

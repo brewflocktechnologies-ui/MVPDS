@@ -485,7 +485,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
               { label: 'Limit lines', paths: [], keys: ['welcomeClamp'] },
               { label: 'Welcome Description', paths: ['chatWindow.welcome.description'], keys: ['welcomeDescription'] },
               { label: 'Subtext Color & Description Size', paths: ['chatWindow.welcome.subtextColor', 'chatWindow.welcome.descriptionFontSize'], tokens: ['color.foreground.on-brand', 'font.size.300'] },
-              { label: 'Welcome Background Style', paths: ['welcome-bg-type', 'welcome-bg-angle', 'welcome-bg-solid-pick', 'welcome-bg-solid-text', 'welcome-bg-grad-start-pick', 'welcome-bg-grad-start-text', 'welcome-bg-grad-end-pick', 'welcome-bg-grad-end-text'], keys: ['welcomeFill'], tokens: ['color.brand.background', 'color.brand.background-gradient-mid', 'color.brand.background-gradient-end', 'gradient.brand.angle'] },
+              { label: 'Welcome Background Style', paths: ['welcome-bg-type', 'welcome-bg-angle', 'welcome-bg-solid-pick', 'welcome-bg-solid-text', 'welcome-bg-grad-start-pick', 'welcome-bg-grad-start-text', 'welcome-bg-grad-end-pick', 'welcome-bg-grad-end-text'], keys: ['welcomeFill', 'welcomeColors', 'welcomeTop', 'welcomeBottom', 'welcomeTopDark', 'welcomeBottomDark'], tokens: ['color.brand.background', 'color.brand.background-gradient-end'], note: 'The gradient always runs top to bottom, under a fixed layout of sheens and a wave; the angle is not carried over.' },
               { label: 'Footer Padding Bottom (px)', paths: ['chatWindow.welcome.footerPaddingBottom'], tokens: ['spacing.l'] },
             ],
           },

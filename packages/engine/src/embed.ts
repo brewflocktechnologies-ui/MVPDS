@@ -49,6 +49,15 @@ export function embedStyleText(tokens: Partial<CanonicalTokenMap>, colorScheme: 
   return `.${EMBED_ROOT_CLASS} { ${body}; }`;
 }
 
+/**
+ * One rule setting validated `tokens` on `selector`, for overriding a few tokens on part of an embed (empty when there
+ * are none). `selector` must be the caller's own constant, never host or tenant input.
+ */
+export function embedTokenRule(selector: string, tokens: Partial<CanonicalTokenMap>): string {
+  const declarations = embedDeclarations(tokens);
+  return declarations.length ? `${selector} { ${declarations.map(([k, v]) => `${k}: ${v}`).join('; ')}; }` : '';
+}
+
 type StyleTarget = Document | ShadowRoot;
 const sheets = new WeakMap<StyleTarget, Map<string, CSSStyleSheet>>();
 

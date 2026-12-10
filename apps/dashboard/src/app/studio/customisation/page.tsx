@@ -1,9 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { parseArtifacts, type DesignSystem } from '@ds/tokens';
 import { variantName, type Tenant } from '../../../tenants';
-import { presets } from '../../../server/catalog';
-import { embedSettings, repository, resolvePublished, store } from '../../../server/design-systems';
+import { embedSettings, publishedSystem, repository } from '../../../server/design-systems';
 import { platformOrigin } from '../../../server/embed/config';
 import { studioTenant } from '../../../server/studio-access';
 import { systemWidget } from '../../../server/studio/embed-settings';
@@ -15,13 +13,6 @@ export const metadata: Metadata = {
   title: 'Chat widget Customisation · Canonical DS Dashboard',
   description: "Chat widget Customisation: the embedded chat's copy, trigger, greeting and features, and its snippet.",
 };
-
-/** A published design system of the tenant (the built-in default until its first publish): what the embed renders with it. */
-async function publishedSystem(id: string): Promise<DesignSystem> {
-  const { systemId, version } = await resolvePublished(id);
-  const artifacts = await store.getVersion(systemId, version).catch(() => undefined);
-  return artifacts ? parseArtifacts(artifacts) : presets.find((p) => p.manifest.id === 'default')!;
-}
 
 /**
  * The design system the page previews and names in the snippet: the tenant's default, or `?system=`, which must be one

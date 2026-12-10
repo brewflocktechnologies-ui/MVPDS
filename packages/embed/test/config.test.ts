@@ -15,6 +15,8 @@ import {
   GREET_TEXT_MAX_LENGTH,
   CHAT_CHOICES,
   embedAttributes,
+  welcomeColors,
+  welcomeColorTokens,
   GREET_CHOICES,
   GREET_DEFAULTS,
   HINT_CHOICES,
@@ -28,6 +30,7 @@ import {
   LAYOUT_CHOICES,
   LAYOUT_DEFAULTS,
   readWidget,
+  type EmbedChat,
   type EmbedWidget,
   panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
 
@@ -317,7 +320,8 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
       brand: ' Acme ', agentName: 'Sarah', presence: 'online', expandable: 'false', transcript: 'false', endChat: '',
       endChatMessage: 'End it?', endChatConfirmLabel: 'Yes', endChatCancelLabel: 'No', welcome: 'false',
       welcomeHeading: 'Welcome', welcomeDescription: 'We reply fast.', welcomeStartHeading: 'Talk to us', welcomeStartLabel: 'Start',
-      welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeFill: 'gradient', welcomeAlign: 'center',
+      welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeAlign: 'center', welcomeFill: 'solid', welcomeColors: 'custom',
+      welcomeTop: '#0095FF', welcomeBottom: '#7ed0ff', welcomeTopDark: '#003a66', welcomeBottomDark: '#0f5e99',
       welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
       placeholder: 'Ask away', attachments: 'false', emoji: 'false', sendIcon: 'arrow-up', poweredBy: 'Acme',
       poweredByLink: 'https://acme.example/about', welcomeClamp: '', maxLength: '500',
@@ -328,7 +332,8 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
       brand: 'Acme', agentName: 'Sarah', presence: 'online', expandable: false, transcript: false, endChat: true,
       endChatMessage: 'End it?', endChatConfirmLabel: 'Yes', endChatCancelLabel: 'No', welcome: false,
       welcomeHeading: 'Welcome', welcomeDescription: 'We reply fast.', welcomeStartHeading: 'Talk to us', welcomeStartLabel: 'Start',
-      welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeFill: 'gradient', welcomeAlign: 'center',
+      welcomeReplyTime: 'Replies in minutes', welcomeLayout: 'boxed', welcomeAlign: 'center', welcomeFill: 'solid', welcomeColors: 'custom',
+      welcomeTop: '#0095ff', welcomeBottom: '#7ed0ff', welcomeTopDark: '#003a66', welcomeBottomDark: '#0f5e99',
       welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
       placeholder: 'Ask away', attachments: false, emoji: false, sendIcon: 'arrow-up', poweredBy: 'Acme',
       poweredByLink: 'https://acme.example/about', welcomeClamp: true, maxLength: 500,
@@ -345,11 +350,65 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
     expect(listItems('')).toEqual([]);
   });
 
+  it('reads the welcome background: the gradient by default, solid, and the old bands as the gradient', () => {
+    expect(chat({}).welcomeFill).toBe('gradient');
+    expect(chat({ welcomeFill: 'solid' }).welcomeFill).toBe('solid');
+    // A snippet pasted before bands went keeps working.
+    expect(chat({ welcomeFill: 'bands' }).welcomeFill).toBe('gradient');
+  });
+
+  it("reads the welcome card's colours: the design system's by default, or custom #rrggbb (lower-cased)", () => {
+    expect(chat({})).toMatchObject({ welcomeColors: 'system', welcomeTop: '', welcomeBottom: '', welcomeTopDark: '', welcomeBottomDark: '' });
+    const custom = chat({ welcomeColors: 'custom', welcomeTop: '#0095FF', welcomeBottom: ' #7ed0ff ', welcomeTopDark: '#003a66', welcomeBottomDark: '#0f5e99' });
+    expect(custom).toMatchObject({ welcomeColors: 'custom', welcomeTop: '#0095ff', welcomeBottom: '#7ed0ff', welcomeTopDark: '#003a66', welcomeBottomDark: '#0f5e99' });
+  });
+
+  it('gives the welcome card its custom colours per mode, with empty ones falling back', () => {
+    const settings = (extra: Partial<EmbedChat>) => ({ ...CHAT_DEFAULTS, welcomeColors: 'custom' as const, ...extra });
+    // The system's: no override, also custom without a top colour.
+    expect(welcomeColors(CHAT_DEFAULTS, 'light')).toBeUndefined();
+    expect(welcomeColors(settings({ welcomeBottom: '#7ed0ff' }), 'light')).toBeUndefined();
+    expect(welcomeColorTokens({ ...CHAT_DEFAULTS, welcomeTop: '#0095ff' }, 'dark')).toEqual({});
+    // A top only: one colour, in both modes.
+    expect(welcomeColors(settings({ welcomeTop: '#0095ff' }), 'light')).toEqual({ top: '#0095ff', bottom: '#0095ff' });
+    expect(welcomeColors(settings({ welcomeTop: '#0095ff' }), 'dark')).toEqual({ top: '#0095ff', bottom: '#0095ff' });
+    // Light colours only: dark uses them (and a dark bottom alone, when set).
+    const light = settings({ welcomeTop: '#0095ff', welcomeBottom: '#7ed0ff' });
+    expect(welcomeColors(light, 'dark')).toEqual({ top: '#0095ff', bottom: '#7ed0ff' });
+    expect(welcomeColors({ ...light, welcomeBottomDark: '#123456' }, 'dark')).toEqual({ top: '#0095ff', bottom: '#123456' });
+    // A dark top: its own bottom, or the dark top.
+    expect(welcomeColors({ ...light, welcomeTopDark: '#003a66' }, 'dark')).toEqual({ top: '#003a66', bottom: '#003a66' });
+    const both = { ...light, welcomeTopDark: '#003a66', welcomeBottomDark: '#0f5e99' };
+    expect(welcomeColors(both, 'light')).toEqual({ top: '#0095ff', bottom: '#7ed0ff' });
+    expect(welcomeColorTokens(both, 'dark')).toEqual({
+      'color.brand.background': '#003a66',
+      'color.brand.background-hover': '#003a66',
+      'color.brand.background-pressed': '#003a66',
+      'color.brand.background-gradient-end': '#0f5e99',
+    });
+  });
+
+  it('writes the welcome background and colours back as attributes that read the same', () => {
+    const widget = readWidget({ welcomeFill: 'solid', welcomeColors: 'custom', welcomeTop: '#0095ff', welcomeTopDark: '#003a66' });
+    expect(embedAttributes(widget)).toEqual([
+      ['data-welcome-fill', 'solid'],
+      ['data-welcome-colors', 'custom'],
+      ['data-welcome-top', '#0095ff'],
+      ['data-welcome-top-dark', '#003a66'],
+    ]);
+    expect(readWidget(Object.fromEntries(embedAttributes(widget).map(([k, v]) => [k.slice(5).replace(/-([a-z])/g, (_, c: string) => c.toUpperCase()), v]))).chat).toEqual(widget.chat);
+  });
+
   it.each([
     [{ presence: 'idle' }, /data-presence/],
     [{ welcomeLayout: 'glassy' }, /data-welcome-layout/],
-    [{ welcomeFill: 'image' }, /data-welcome-fill/],
     [{ welcomeAlign: 'end' }, /data-welcome-align/],
+    [{ welcomeFill: 'glass' }, /data-welcome-fill/],
+    [{ welcomeColors: 'brand' }, /data-welcome-colors/],
+    [{ welcomeTop: 'blue' }, /data-welcome-top "blue" \(#rrggbb\)/],
+    [{ welcomeBottom: '#fff' }, /data-welcome-bottom/],
+    [{ welcomeTopDark: '#0095ff80' }, /data-welcome-top-dark/],
+    [{ welcomeBottomDark: 'red;}' }, /data-welcome-bottom-dark/],
     [{ welcomeHeadingSize: 'xl' }, /data-welcome-heading-size/],
     [{ sendIcon: 'arrow' }, /data-send-icon/],
     [{ welcome: 'no' }, /data-welcome/],

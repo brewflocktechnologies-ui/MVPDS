@@ -45,6 +45,7 @@ import type {
 } from '../../index.ts';
 import { iconNames } from '../../index.ts';
 import { BRAND_GRADIENT_CLASS, brandGradientArgTypes, previewBrandGradient, type BrandGradientArgs } from '../../../.storybook/brand-gradient.ts';
+import { previewWelcomeColors, WELCOME_COLORS_CLASS, welcomeColorArgTypes, type WelcomeColorArgs } from '../../../.storybook/welcome-colors.ts';
 import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
 
 /**
@@ -66,8 +67,8 @@ import { findByRole, host, spyOn } from '../../../.storybook/play.ts';
 
 type Trigger = 'launcher' | 'chatbar' | 'chatcard';
 
-/** The widget's configuration: every control of the story (`BrandGradientArgs`: story-only token preview). */
-interface WidgetConfig extends BrandGradientArgs {
+/** The widget's configuration: every control of the story (`BrandGradientArgs`, `WelcomeColorArgs`: story-only token previews). */
+interface WidgetConfig extends BrandGradientArgs, WelcomeColorArgs {
   corner: WidgetCorner;
   trigger: Trigger;
   brand: string;
@@ -238,7 +239,9 @@ const defaults: WidgetConfig = {
   welcomeTeam: true,
   welcomeTeamPhotos: [],
   welcomeLayout: 'card',
-  welcomeFill: 'bands',
+  welcomeFill: 'gradient',
+  welcomePreset: '',
+  welcomeColors: 'system',
   welcomeAlign: 'start',
   welcomeIcon: '',
   welcomeLogo: [],
@@ -573,7 +576,7 @@ class StoryChatWidget extends LitElement {
     const c = this.config;
     switch (this.view) {
       case 'welcome':
-        return html`<ds-welcome-card heading=${c.welcomeHeading} description=${c.welcomeDescription} start-heading=${c.welcomeStartHeading}
+        return html`<ds-welcome-card class=${WELCOME_COLORS_CLASS} heading=${c.welcomeHeading} description=${c.welcomeDescription} start-heading=${c.welcomeStartHeading}
           start-label=${c.welcomeStartLabel} reply-time=${c.welcomeReplyTime} avatars-label="Our support team"
           layout=${c.welcomeLayout} fill=${c.welcomeFill} align=${c.welcomeAlign} icon=${c.welcomeIcon} heading-size=${c.welcomeHeadingSize}
           ?clamp=${c.welcomeClamp} start-icon=${c.welcomeStartIcon}
@@ -890,21 +893,21 @@ const argTypes: Partial<ArgTypes<WidgetConfig>> = {
   welcome: { name: 'Show welcome card', control: 'boolean', description: 'Off: opening goes straight to the pre-chat form or the conversation.', table: { category: WELCOME } },
   welcomeHeading: { name: 'Heading', control: 'text', if: onWelcome, table: { category: WELCOME } },
   welcomeDescription: { name: 'Description', control: 'text', if: onWelcome, table: { category: WELCOME } },
+  welcomeFill: {
+    name: 'Background',
+    control: 'inline-radio',
+    options: ['gradient', 'solid'],
+    description: 'gradient: the layered brand gradient. solid: one plain brand colour. Its colours are the design system’s, unless Colours is custom.',
+    if: onWelcome,
+    table: { category: WELCOME },
+  },
+  ...welcomeColorArgTypes({ if: onWelcome, table: { category: WELCOME } }),
   welcomeLayout: {
     name: 'Layout',
     control: 'inline-radio',
     options: ['card', 'plain', 'boxed'],
     description:
-      'card: a start card with a heading, the reply time and a button. plain: one large start button on the brand fill. boxed: the logo on the brand fill, then one card with the text and a large start button.',
-    if: onWelcome,
-    table: { category: WELCOME },
-  },
-  welcomeFill: {
-    name: 'Fill',
-    control: 'inline-radio',
-    options: ['bands', 'gradient'],
-    description:
-      'bands: text on solid brand fills, the gradient only behind the start action. gradient: one brand gradient behind the whole card (Launcher group: gradient colours and angle); axe cannot check text contrast on it.',
+      'card: a start card with a heading, the reply time and a button. plain: one large start button on the brand fill. boxed: the logo on the brand fill, then a glass panel over the gradient with the text and a large start button.',
     if: onWelcome,
     table: { category: WELCOME },
   },
@@ -1005,6 +1008,7 @@ const meta = {
     // (`args` leaves out a hidden control's value, so the check reads `allArgs`.)
     if (allArgs.trigger === 'chatcard' && allArgs.greet) updateArgs({ greet: false });
     previewBrandGradient(args);
+    previewWelcomeColors(args);
     return html`<ds-story-chat-widget .config=${{ ...args }}></ds-story-chat-widget>`;
   },
 } satisfies Meta<WidgetConfig>;

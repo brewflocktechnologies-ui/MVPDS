@@ -8,6 +8,9 @@ import { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, GREET_DEFAULTS, HINT_D
 import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
 import { parseWidget } from '../src/server/studio/validation';
 import { datasetKey, defaultWidget, escapeAttribute, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
+import { contrastRatio, type DesignSystem } from '@ds/tokens';
+import { findSystem } from '@ds/tokens/catalog';
+import { presetColors, WELCOME_LAYER_TINT, WELCOME_PRESETS, welcomeContrastProblem, welcomeContrasts } from '../src/app/studio/welcome-colors';
 import { initech, tempStudio } from './helpers';
 
 const ORIGIN = 'https://platform.example.com';
@@ -302,5 +305,60 @@ describe('embed settings: the widget', () => {
     const settings = await service.get(tenant);
     expect(settings.allowedOrigins).toHaveLength(8);
     expect(settings.widget).toEqual(widget);
+  });
+});
+
+describe('welcome card colour presets', () => {
+  const white = '#ffffff';
+  const nearBlack = '#1c1917';
+  const defaultSystem = findSystem('default')!;
+  /** Default with dark on-brand text in dark mode (as a system with a light brand colour there, e.g. a pale green). */
+  const darkText: DesignSystem = { ...defaultSystem, tokens: { ...defaultSystem.tokens, dark: { ...defaultSystem.tokens.dark, 'color.foreground.on-brand': '#003913' } } };
+  const custom = (colors: Record<string, string>) => ({ ...CHAT_DEFAULTS, welcomeColors: 'custom' as const, ...colors });
+
+  it('are distinct, labelled, lower-case #rrggbb, top and bottom', () => {
+    expect(new Set(WELCOME_PRESETS.map((p) => p.id)).size).toBe(WELCOME_PRESETS.length);
+    expect(WELCOME_PRESETS.length).toBeGreaterThanOrEqual(6);
+    for (const preset of WELCOME_PRESETS) {
+      expect(preset.label, preset.id).not.toBe('');
+      for (const color of [preset.deep.top, preset.deep.bottom, preset.pale.top, preset.pale.bottom]) expect(color, preset.id).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it('keep 4.5:1, bare and under the layers: the deep pair with white text, the pale pair with near-black text', () => {
+    for (const preset of WELCOME_PRESETS) {
+      for (const color of [preset.deep.top, preset.deep.bottom]) expect(contrastRatio(white, color), `${preset.id} deep ${color}`).toBeGreaterThanOrEqual(4.5);
+      for (const color of [preset.pale.top, preset.pale.bottom]) expect(contrastRatio(nearBlack, color), `${preset.id} pale ${color}`).toBeGreaterThanOrEqual(4.5);
+      // Under the layers too: no failing colour with white or near-black text.
+      for (const [system, pair] of [[defaultSystem, preset.deep], [darkText, preset.pale]] as const) {
+        const chat = { ...custom({ welcomeTop: pair.top, welcomeBottom: pair.bottom, welcomeTopDark: pair.top, welcomeBottomDark: pair.bottom }), welcomeFill: 'gradient' as const };
+        const failing = welcomeContrasts(chat, system).filter((c) => c.ratio < 4.5 && (system === defaultSystem || c.mode === 'dark'));
+        expect(failing, preset.id).toEqual([]);
+      }
+    }
+  });
+
+  it('are checked as the text sees them through the gradient layers: 4.5:1 on its own is not enough', () => {
+    // #767676 is 4.54:1 with white: readable bare, not once the layers tint it towards the white text.
+    expect(contrastRatio(white, '#767676')).toBeGreaterThanOrEqual(4.5);
+    const chat = { ...custom({ welcomeTop: '#767676' }), welcomeFill: 'solid' as const };
+    const [light] = welcomeContrasts(chat, defaultSystem);
+    expect(light).toMatchObject({ mode: 'light', edge: 'top', color: '#767676' });
+    expect(light.ratio).toBeLessThan(4.5);
+    expect(welcomeContrastProblem(chat, defaultSystem)).toMatch(/#767676 \(\d\.\d\d:1\).*under the card's gradient layers/);
+    expect(WELCOME_LAYER_TINT).toBeGreaterThan(0);
+  });
+
+  it("pick, per mode, the pair the system's text reads on, and always save", () => {
+    for (const preset of WELCOME_PRESETS) {
+      // White text in both modes: the deep pair in both.
+      expect(presetColors(preset, defaultSystem)).toEqual({ welcomeTop: preset.deep.top, welcomeBottom: preset.deep.bottom, welcomeTopDark: preset.deep.top, welcomeBottomDark: preset.deep.bottom });
+      // Dark text in dark mode: the pale pair there.
+      const mixed = presetColors(preset, darkText);
+      expect(mixed).toEqual({ welcomeTop: preset.deep.top, welcomeBottom: preset.deep.bottom, welcomeTopDark: preset.pale.top, welcomeBottomDark: preset.pale.bottom });
+      for (const [system, colors] of [[defaultSystem, presetColors(preset, defaultSystem)], [darkText, mixed]] as const) {
+        expect(welcomeContrastProblem({ ...custom(colors), welcomeFill: 'gradient' }, system), preset.id).toBeUndefined();
+      }
+    }
   });
 });

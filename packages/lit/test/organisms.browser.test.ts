@@ -229,7 +229,62 @@ describe('ds-chat-form', () => {
 });
 
 describe('ds-welcome-card', () => {
-  it('starts and closes, with the brand gradient behind the start card only (tenant check)', async () => {
+  it('solid: one plain brand colour, without the gradient, sheens or wave', async () => {
+    const host = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi" fill="solid"></ds-welcome-card>', { system: 'alt' });
+    const t = systemTokens('alt', 'light');
+    const card = getComputedStyle(part(host, 'card'));
+    expect(card.backgroundImage).toBe('none');
+    expect(card.backgroundColor).toBe(rgb(t['color.brand.background']));
+    const decor = () => [...host.shadowRoot!.querySelectorAll('.decor')].map((el) => getComputedStyle(el).display);
+    expect(decor()).toEqual(['none', 'none']);
+    // Back to the gradient: every layer again.
+    host.fill = 'gradient';
+    await host.updateComplete;
+    expect(getComputedStyle(part(host, 'card')).backgroundImage).toMatch(/^linear-gradient\(/);
+    expect(decor()).toEqual(['block', 'block']);
+  });
+
+  it('draws the sheens and the wave on one fixed shape, so a short preview and a tall panel show the same layout', async () => {
+    const boxes = async (inline: number, block: number) => {
+      const wrap = await mount<HTMLElement>(`<div style="display: grid; inline-size: ${inline}px; block-size: ${block}px"><ds-welcome-card heading="Hi"></ds-welcome-card></div>`);
+      const host = wrap.querySelector<DsWelcomeCard>('ds-welcome-card')!;
+      await host.updateComplete;
+      const card = part(host, 'card').getBoundingClientRect();
+      const box = (name: string) => host.shadowRoot!.querySelector(`.${name}`)!.getBoundingClientRect();
+      return { card, top: box('decor-top'), bottom: box('decor-bottom'), wave: box('wave') };
+    };
+    for (const [inline, block] of [[300, 400], [384, 392], [340, 640]]) {
+      const { card, top, bottom } = await boxes(inline, block);
+      // As wide as the card, 340 × 540 in shape, one at the top and one at the bottom, whatever the card's height.
+      for (const box of [top, bottom]) {
+        expect(box.width).toBeCloseTo(card.width, 0);
+        expect(box.height / box.width).toBeCloseTo(540 / 340, 2);
+      }
+      expect(top.top).toBeCloseTo(card.top, 0);
+      expect(bottom.bottom).toBeCloseTo(card.bottom, 0);
+    }
+    // The wave scales with the width only: the same shape on a square card as on a tall one.
+    const square = await boxes(384, 392);
+    const tall = await boxes(384, 700);
+    expect(square.wave.height).toBeCloseTo(tall.wave.height, 0);
+  });
+
+  it('takes brand colours a host overrides on the element: the gradient, the fill and the start button, nothing outside', async () => {
+    const host = await mount<DsWelcomeCard>(
+      '<ds-welcome-card heading="Hi" style="--ds-color-brand-background: #0095ff; --ds-color-brand-background-hover: #0095ff; --ds-color-brand-background-pressed: #0095ff; --ds-color-brand-background-gradient-end: #7ed0ff"></ds-welcome-card>',
+    );
+    const card = getComputedStyle(part(host, 'card'));
+    expect(card.backgroundImage).toContain(rgb('#0095ff'));
+    expect(card.backgroundImage).toContain(rgb('#7ed0ff'));
+    expect(getComputedStyle(host.shadowRoot!.querySelector('.wave')!).backgroundImage).toContain(rgb('#0095ff'));
+    const start = host.shadowRoot!.querySelector('.start-button')!;
+    const button = (start.shadowRoot?.querySelector('button') ?? start) as Element;
+    expect(getComputedStyle(button).backgroundColor).toBe(rgb('#0095ff'));
+    // The rest of the page keeps the design system's brand.
+    expect(getComputedStyle(host.parentElement!).getPropertyValue('--ds-color-brand-background').trim().toLowerCase()).not.toBe('#0095ff');
+  });
+
+  it('starts and closes, on the layered brand gradient in the design system’s colours (tenant check)', async () => {
     const card = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi there" reply-time="Typically replies in 5 minutes"></ds-welcome-card>');
     const onStart = vi.fn();
     const onClose = vi.fn();
@@ -245,14 +300,34 @@ describe('ds-welcome-card', () => {
       const host = await mount<DsWelcomeCard>('<ds-welcome-card heading="Hi"></ds-welcome-card>', { system });
       const t = systemTokens(system, 'light');
       const band = (name: string) => getComputedStyle(host.shadowRoot!.querySelector(`.${name}`)!);
-      // Text sits on solid fills only (axe cannot measure contrast over a gradient): the hero on the brand background,
-      // the footer on the gradient's end.
-      expect(getComputedStyle(part(host, 'card')).backgroundColor).toBe(rgb(t['color.brand.background']));
-      expect(getComputedStyle(part(host, 'card')).backgroundImage).toBe('none');
-      expect(band('bottom').backgroundColor).toBe(rgb(t['color.brand.background-gradient-end']));
-      const image = band('middle').backgroundImage;
-      expect(image).toContain(rgb(t['color.brand.background']));
-      expect(image).toContain(rgb(t['color.brand.background-gradient-end']));
+      // One fixed gradient layout; only its colours are the design system's ('alt' authors a gradient end).
+      const card = getComputedStyle(part(host, 'card'));
+      expect(card.backgroundImage).toMatch(/^linear-gradient\(/);
+      expect(card.backgroundImage).toContain(rgb(t['color.brand.background']));
+      expect(card.backgroundImage).toContain(rgb(t['color.brand.background-gradient-end']));
+      // The sheens and the wave are layers in the design system's colours, behind the content.
+      const sheen = getComputedStyle(host.shadowRoot!.querySelector('.decor-top')!, '::before');
+      expect(sheen.backgroundImage).toContain(rgb(t['color.foreground.on-brand']));
+      // Faint, so the small on-brand text keeps its contrast through them (the Studio's WELCOME_LAYER_TINT relies on it).
+      expect(Number(sheen.opacity)).toBeCloseTo(0.06);
+      expect(Number(getComputedStyle(host.shadowRoot!.querySelector('.decor-bottom')!).opacity)).toBeCloseTo(0.05);
+      expect(Number(getComputedStyle(host.shadowRoot!.querySelector('.wave')!).opacity)).toBeCloseTo(0.17);
+      expect(Number(getComputedStyle(host.shadowRoot!.querySelector('.glass')!, '::before').opacity)).toBeCloseTo(0.1);
+      expect(getComputedStyle(host.shadowRoot!.querySelector('.decor-bottom')!).backgroundImage).toContain(rgb(t['color.foreground.on-brand']));
+      const wave = host.shadowRoot!.querySelector('.wave')!;
+      expect(wave.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(getComputedStyle(wave).backgroundImage).toContain(rgb(t['color.brand.background-pressed']));
+      for (const name of ['top', 'middle', 'bottom']) expect(band(name).backgroundImage, name).toBe('none');
+      // The card layout: the logo on the gradient, the hero text and the start card on the glass panel.
+      const glass = host.shadowRoot!.querySelector('.glass')!;
+      expect(glass.querySelector('.start')).not.toBeNull();
+      expect(glass.querySelector('ds-welcome-hero, [tone]')!.getAttribute('tone')).toBe('brand');
+      expect(getComputedStyle(glass, '::before').backgroundImage).toContain(rgb(t['color.foreground.on-brand']));
+      // The fill option is gone: an old attribute changes nothing.
+      const before = card.backgroundImage;
+      host.setAttribute('fill', 'gradient');
+      await host.updateComplete;
+      expect(getComputedStyle(part(host, 'card')).backgroundImage).toBe(before);
     }
   });
 
@@ -279,7 +354,7 @@ describe('ds-welcome-card', () => {
     expect(getComputedStyle(start.element()).backgroundColor).toBe(rgb(tokens['color.surface.card']));
   });
 
-  it('boxed: the logo icon on the brand fill, the text and a brand start button on one card', async () => {
+  it('boxed: the logo icon on the brand fill, then the text and a large start button on a glass panel the gradient shows through', async () => {
     const card = await mount<DsWelcomeCard>(
       '<ds-welcome-card layout="boxed" heading="Hi there" description="Ask us anything." icon="message-circle" align="center"></ds-welcome-card>',
     );
@@ -290,33 +365,18 @@ describe('ds-welcome-card', () => {
     expect(textHero.shadowRoot!.querySelector('.heading')!.textContent).toBe('Hi there');
     expect(textHero.shadowRoot!.querySelector('.logo-icon')).toBeNull();
     expect(textHero.getAttribute('align')).toBe('center');
-    expect(getComputedStyle(root.querySelector('.box')!).backgroundColor).toBe(rgb(tokens['color.surface.card']));
+    // The box is the glass panel: no fill of its own, so the gradient, its sheens and the wave show through.
+    const box = root.querySelector('.box')!;
+    expect(box.classList.contains('glass')).toBe(true);
+    expect(getComputedStyle(box).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    expect(getComputedStyle(box).backgroundImage).toBe('none');
+    expect(getComputedStyle(box, '::before').backgroundImage).toContain(rgb(tokens['color.foreground.on-brand']));
+    expect(getComputedStyle(part(card, 'card')).backgroundImage).toMatch(/^linear-gradient\(/);
+    // The text is on the brand (on-brand colours); the start button is card-coloured, as in the plain layout.
+    expect(textHero.getAttribute('tone')).toBe('brand');
     const start = page.getByRole('button', { name: 'Send us a message' });
-    expect(getComputedStyle(start.element()).backgroundColor).toBe(rgb(tokens['color.brand.background']));
-    expect(getComputedStyle(start.element()).color).toBe(rgb(tokens['color.foreground.on-brand']));
-  });
-
-  it('fill="gradient": one brand gradient behind the whole card, the bands clear, the footer on a solid pill (tenant check)', async () => {
-    for (const system of ['default', 'alt']) {
-      const host = await mount<DsWelcomeCard>(
-        '<ds-welcome-card heading="Hi" fill="gradient"><span slot="footer">Powered by Acme</span></ds-welcome-card>',
-        { system },
-      );
-      const t = systemTokens(system, 'light');
-      const image = getComputedStyle(part(host, 'card')).backgroundImage;
-      expect(image).toContain('linear-gradient');
-      expect(image).toContain(rgb(t['color.brand.background']));
-      expect(image).toContain(rgb(t['color.brand.background-gradient-end']));
-      for (const band of ['middle', 'bottom']) {
-        const style = getComputedStyle(host.shadowRoot!.querySelector(`.${band}`)!);
-        expect(style.backgroundImage).toBe('none');
-        expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-      }
-      // No text on the gradient itself (axe cannot measure it): the footer sits on gradient-end, which the gate checks.
-      const pill = getComputedStyle(host.shadowRoot!.querySelector('.footer slot')!);
-      expect(pill.backgroundColor).toBe(rgb(t['color.brand.background-gradient-end']));
-      expect(pill.borderTopLeftRadius).toBe(t['radius.circular']);
-    }
+    expect(getComputedStyle(start.element()).backgroundColor).toBe(rgb(tokens['color.surface.card']));
+    expect(getComputedStyle(start.element()).color).toBe(rgb(tokens['color.foreground.1']));
   });
 
   it('card: an empty start heading leaves no empty heading; start-icon reaches the button', async () => {

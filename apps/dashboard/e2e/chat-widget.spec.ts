@@ -491,6 +491,88 @@ test('saving: the snippets carry the changed settings only, and the form shows t
   await expect(snippet(page)).toContainText('data-brand="Vandelay Industries"');
 });
 
+test('the welcome card: a gradient or solid background, in the design system’s colours or custom ones per mode, checked for contrast', async ({ page }) => {
+  await onboard(page, 'honeydukes', 'Honeydukes');
+  await openChatTab(page, 'honeydukes');
+  const preview = page.getByTestId('chat-preview');
+  const card = preview.locator('ds-welcome-card');
+  const background = () => card.evaluate((el) => getComputedStyle(el.shadowRoot!.querySelector('.card')!).backgroundImage);
+  const fill = () => card.evaluate((el) => getComputedStyle(el.shadowRoot!.querySelector('.card')!).backgroundColor);
+  const contrast = page.getByTestId('chat-widget-contrast');
+
+  // The design system's colours by default: the colour fields are hidden, and so is the contrast note.
+  await (await field(page, 'welcomeFill')).selectOption('gradient');
+  await expect(card).toHaveAttribute('fill', 'gradient');
+  expect(await background()).toMatch(/^linear-gradient/);
+  await expect(page.getByTestId('chat-widget-welcomeTop')).toBeHidden();
+  await expect(contrast).toHaveCount(0);
+
+  // Custom: the fields appear; the preview takes the light colours, then the dark ones.
+  await (await field(page, 'welcomeColors')).selectOption('custom');
+  await expect(contrast).toContainText('Choose a top colour');
+  await (await field(page, 'welcomeTop')).fill('#0b4f8a');
+  await (await field(page, 'welcomeBottom')).fill('#1d4ed8');
+  await (await field(page, 'welcomeTopDark')).fill('#1e293b');
+  await expect(page.getByTestId('chat-widget-welcomeTop-picker')).toHaveValue('#0b4f8a');
+  await expect(card).toHaveAttribute('fill', 'gradient');
+  await expect.poll(background).toContain('rgb(11, 79, 138)');
+  expect(await background()).toContain('rgb(29, 78, 216)');
+  await expect(contrast.locator('li')).toHaveCount(4);
+  await expect(contrast.locator('li[data-ok="false"]')).toHaveCount(0);
+  await page.getByTestId('chat-preview-mode-dark').click();
+  await expect.poll(background).toContain('rgb(30, 41, 59)');
+  expect(await background()).not.toContain('rgb(11, 79, 138)');
+  await page.getByTestId('chat-preview-mode-light').click();
+
+  // Solid: one plain colour, the top.
+  await (await field(page, 'welcomeFill')).selectOption('solid');
+  await expect(card).toHaveAttribute('fill', 'solid');
+  await expect.poll(background).toBe('none');
+  expect(await fill()).toBe('rgb(11, 79, 138)');
+  await expect(contrast.locator('li')).toHaveCount(2);
+  await (await field(page, 'welcomeFill')).selectOption('gradient');
+
+  // Saved, the snippet carries them, and a reload shows them again.
+  await save(page);
+  for (const attribute of ['data-welcome-colors="custom"', 'data-welcome-top="#0b4f8a"', 'data-welcome-bottom="#1d4ed8"', 'data-welcome-top-dark="#1e293b"']) {
+    await expect(snippet(page)).toContainText(attribute);
+  }
+  await expect(snippet(page)).not.toContainText('data-welcome-fill');
+  await page.reload();
+  await expect(await field(page, 'welcomeTop')).toHaveValue('#0b4f8a');
+
+  // A colour the text is not readable on: flagged live, and saving is refused with nothing changed.
+  await (await field(page, 'welcomeBottom')).fill('#7ed0ff');
+  await expect(contrast.locator('li[data-ok="false"]')).toHaveCount(1); // the light bottom (dark has its own top, so its bottom follows that)
+  const form = page.getByRole('form', { name: 'Chat widget' });
+  await form.getByRole('button', { name: 'Save chat widget' }).click();
+  await expect(form.getByRole('status')).toContainText('not readable on the light bottom colour #7ed0ff');
+  await page.reload();
+  await expect(snippet(page)).toContainText('data-welcome-bottom="#1d4ed8"');
+
+  // Back to the design system's colours: the custom ones are kept (hidden) but no longer apply.
+  await (await field(page, 'welcomeColors')).selectOption('system');
+  await expect(page.getByTestId('chat-widget-welcomeTop')).toBeHidden();
+  await expect.poll(background).not.toContain('rgb(11, 79, 138)');
+  await expect(page.getByTestId('chat-widget-preset-system')).toHaveAttribute('aria-pressed', 'true');
+
+  // A preset in one click: custom colours, all four filled, readable, and saved as they are.
+  await page.getByTestId('chat-widget-preset-emerald').click();
+  await expect(page.getByTestId('chat-widget-preset-emerald')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('chat-widget-preset-system')).toHaveAttribute('aria-pressed', 'false');
+  await expect(await field(page, 'welcomeColors')).toHaveValue('custom');
+  await expect(await field(page, 'welcomeTop')).toHaveValue('#064e3b');
+  await expect(await field(page, 'welcomeBottomDark')).toHaveValue('#047857');
+  await expect(contrast.locator('li[data-ok="false"]')).toHaveCount(0);
+  await expect.poll(background).toContain('rgb(6, 78, 59)');
+  // Editing a colour afterwards makes it custom: the preset is no longer pressed.
+  await (await field(page, 'welcomeBottom')).fill('#065f46');
+  await expect(page.getByTestId('chat-widget-preset-emerald')).toHaveAttribute('aria-pressed', 'false');
+  await page.getByTestId('chat-widget-preset-emerald').click();
+  await save(page);
+  await expect(snippet(page)).toContainText('data-welcome-top="#064e3b"');
+});
+
 test('an invalid value is a field error, and nothing is saved', async ({ page }) => {
   await onboard(page, 'gringotts', 'Gringotts');
   await openChatTab(page, 'gringotts');

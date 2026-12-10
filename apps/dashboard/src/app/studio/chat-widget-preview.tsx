@@ -21,8 +21,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { cn } from '@ds/react';
 import { DesignSystemProvider } from '@ds/engine/react';
-import { BADGE_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, listItems, type EmbedWidget } from '@ds/embed/config';
-import type { ColorMode, DesignSystem } from '@ds/tokens';
+import { BADGE_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, listItems, welcomeColorTokens, type EmbedWidget } from '@ds/embed/config';
+import { cssVarName, type ColorMode, type DesignSystem } from '@ds/tokens';
 
 type LitElementProps<T = object> = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & T;
 /** A Lit event listener: React 19 adds `on<event name>` on a custom element with addEventListener. */
@@ -437,7 +437,18 @@ function downloadTranscript(messages: readonly Message[]) {
 }
 
 /** The chat window as the panel shows it: the welcome card, the conversation, or the ended chat. */
-function ChatWindow({ widget, visit, compact }: Readonly<{ widget: EmbedWidget; visit: Visit; /** A phone: no expand. */ compact: boolean }>) {
+/** The welcome card's own colours in `mode` as its custom properties (none: the design system's), as the panel sets them. */
+function welcomeStyle(widget: EmbedWidget, mode: ColorMode): Record<string, string> | undefined {
+  const properties = Object.entries(welcomeColorTokens(widget.chat, mode)).flatMap(([name, value]) => (value ? [[cssVarName(name), value] as const] : []));
+  return properties.length ? Object.fromEntries(properties) : undefined;
+}
+
+function ChatWindow({
+  widget,
+  visit,
+  compact,
+  mode,
+}: Readonly<{ widget: EmbedWidget; visit: Visit; /** A phone: no expand. */ compact: boolean; mode: ColorMode }>) {
   const { chat } = widget;
   const chatting = visit.view === 'chat';
   const status = chatting && chat.presence !== 'none' ? `${chat.agentName} · ${presenceText[chat.presence]}` : '';
@@ -492,6 +503,7 @@ function ChatWindow({ widget, visit, compact }: Readonly<{ widget: EmbedWidget; 
             reply-time={chat.welcomeReplyTime}
             layout={chat.welcomeLayout}
             fill={chat.welcomeFill}
+            style={welcomeStyle(widget, mode)}
             align={chat.welcomeAlign}
             icon={chat.welcomeIcon}
             heading-size={chat.welcomeHeadingSize}
@@ -678,6 +690,7 @@ function Dock({
   zoom,
   compact,
   unread,
+  mode,
 }: Readonly<{
   widget: EmbedWidget;
   visit: Visit;
@@ -689,6 +702,7 @@ function Dock({
   compact: boolean;
   /** The unread count on the closed trigger (a sample: the real one comes from the chat backend). */
   unread: number;
+  mode: ColorMode;
 }>) {
   const { layout = LAYOUT_DEFAULTS, chat } = widget;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -721,7 +735,7 @@ function Dock({
           data-testid="chat-preview-window"
           data-view={visit.view}
         >
-          <ChatWindow widget={widget} visit={visit} compact={compact} />
+          <ChatWindow widget={widget} visit={visit} compact={compact} mode={mode} />
         </div>
       ) : null}
       {greeting && !visit.greetingRetired ? <GreetingCard greeting={greeting} open={visit.greetingShown} visit={visit} sample={sample} /> : null}
@@ -973,7 +987,7 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
             {/* A laptop screen tall enough for the window at its full size above the trigger, or a phone's. */}
             <div className={cn('relative overflow-hidden bg-surface-canvas', phone ? 'chat-phone' : 'h-200')}>
               <HostPage device={device} zoom={widgetZoom} />
-              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} zoom={widgetZoom} compact={phone} unread={sampleUnread ? SAMPLE_UNREAD : 0} />
+              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} zoom={widgetZoom} compact={phone} unread={sampleUnread ? SAMPLE_UNREAD : 0} mode={mode} />
             </div>
           </DesignSystemProvider>
         </div>

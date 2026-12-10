@@ -333,7 +333,6 @@ export interface EmbedChat {
   welcomeStartLabel: string;
   welcomeReplyTime: string;
   welcomeLayout: (typeof CHAT_CHOICES.welcomeLayout)[number];
-  welcomeFill: (typeof CHAT_CHOICES.welcomeFill)[number];
   welcomeAlign: (typeof CHAT_CHOICES.welcomeAlign)[number];
   /** Registry icon name for the logo place; empty: none. */
   welcomeIcon: string;
@@ -343,6 +342,21 @@ export interface EmbedChat {
   welcomeClamp: boolean;
   /** An image in the welcome card's logo place, instead of the icon (https, http only on localhost); empty: the icon. */
   welcomeLogo: string;
+  /** The welcome card's brand fill: the layered gradient, or one plain colour. */
+  welcomeFill: (typeof CHAT_CHOICES.welcomeFill)[number];
+  /**
+   * Where the welcome card's colours come from: the design system's brand tokens, or the four colours below
+   * (`custom`), which override those tokens on the welcome card only.
+   */
+  welcomeColors: (typeof CHAT_CHOICES.welcomeColors)[number];
+  /** `#rrggbb`. The top of the gradient (the plain fill and the start button too), in light mode; empty: the system's. */
+  welcomeTop: string;
+  /** `#rrggbb`. The bottom of the gradient in light mode; empty: the top colour. */
+  welcomeBottom: string;
+  /** `#rrggbb`. The top in dark mode; empty: the light top. */
+  welcomeTopDark: string;
+  /** `#rrggbb`. The bottom in dark mode; empty: the dark top. */
+  welcomeBottomDark: string;
   /** The team's names for the welcome card's avatars, separated by `|` (at most 5); empty: no avatars. */
   welcomeTeam: string;
   /** Photos for those avatars, in the same order, separated by `|` (https URLs); an avatar without one shows initials. */
@@ -380,8 +394,9 @@ export interface EmbedChat {
 export const CHAT_CHOICES = {
   presence: ['none', 'online', 'away', 'busy', 'offline'],
   welcomeLayout: ['card', 'plain', 'boxed'],
-  welcomeFill: ['bands', 'gradient'],
   welcomeAlign: ['start', 'center'],
+  welcomeFill: ['gradient', 'solid'],
+  welcomeColors: ['system', 'custom'],
   welcomeHeadingSize: ['md', 'sm', 'lg'],
   sendIcon: ['send', 'arrow-up'],
 } as const;
@@ -403,13 +418,18 @@ export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
   welcomeStartLabel: 'Send us a message',
   welcomeReplyTime: '',
   welcomeLayout: 'card',
-  welcomeFill: 'bands',
   welcomeAlign: 'start',
   welcomeIcon: '',
   welcomeHeadingSize: 'md',
   welcomeStartIcon: 'send',
   welcomeClamp: false,
   welcomeLogo: '',
+  welcomeFill: 'gradient',
+  welcomeColors: 'system',
+  welcomeTop: '',
+  welcomeBottom: '',
+  welcomeTopDark: '',
+  welcomeBottomDark: '',
   welcomeTeam: '',
   welcomeTeamPhotos: '',
   consent: '',
@@ -472,6 +492,14 @@ function readChoice<T extends string>(dataset: DOMStringMap, key: string, attrib
   if (value === undefined || value === '') return values[0]!;
   if (!(values as readonly string[]).includes(value)) throw new Error(`[ds-chat] invalid ${attribute} "${value}" (${values.join(', ')})`);
   return value as T;
+}
+
+/** An opaque `#rrggbb` colour, lower-cased; absent or empty: empty. */
+function readColor(dataset: DOMStringMap, key: string, attribute: string): string {
+  const value = dataset[key]?.trim() ?? '';
+  if (value === '') return '';
+  if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`[ds-chat] invalid ${attribute} "${value}" (#rrggbb)`);
+  return value.toLowerCase();
 }
 
 /** A boolean attribute: absent gives `fallback`; present (or `true`) is on; `false` is off. */
@@ -671,13 +699,19 @@ export function readChat(dataset: DOMStringMap): EmbedChat {
     welcomeStartLabel: readCopy(dataset, 'welcomeStartLabel', 'data-welcome-start-label', CHAT_NAME_MAX_LENGTH),
     welcomeReplyTime: readCopy(dataset, 'welcomeReplyTime', 'data-welcome-reply-time', GREET_PLACEHOLDER_MAX_LENGTH),
     welcomeLayout: readChoice(dataset, 'welcomeLayout', 'data-welcome-layout', CHAT_CHOICES.welcomeLayout),
-    welcomeFill: readChoice(dataset, 'welcomeFill', 'data-welcome-fill', CHAT_CHOICES.welcomeFill),
     welcomeAlign: readChoice(dataset, 'welcomeAlign', 'data-welcome-align', CHAT_CHOICES.welcomeAlign),
     welcomeIcon: readIconName(dataset, 'welcomeIcon', 'data-welcome-icon', ''),
     welcomeHeadingSize: readChoice(dataset, 'welcomeHeadingSize', 'data-welcome-heading-size', CHAT_CHOICES.welcomeHeadingSize),
     welcomeStartIcon: readIconName(dataset, 'welcomeStartIcon', 'data-welcome-start-icon', 'send'),
     welcomeClamp: readFlag(dataset, 'welcomeClamp', 'data-welcome-clamp', false),
     welcomeLogo: readUrl(dataset, 'welcomeLogo', 'data-welcome-logo') ?? '',
+    // `bands` (an earlier fill, now gone) reads as the gradient, so a snippet pasted before keeps working.
+    welcomeFill: dataset.welcomeFill === 'bands' ? 'gradient' : readChoice(dataset, 'welcomeFill', 'data-welcome-fill', CHAT_CHOICES.welcomeFill),
+    welcomeColors: readChoice(dataset, 'welcomeColors', 'data-welcome-colors', CHAT_CHOICES.welcomeColors),
+    welcomeTop: readColor(dataset, 'welcomeTop', 'data-welcome-top'),
+    welcomeBottom: readColor(dataset, 'welcomeBottom', 'data-welcome-bottom'),
+    welcomeTopDark: readColor(dataset, 'welcomeTopDark', 'data-welcome-top-dark'),
+    welcomeBottomDark: readColor(dataset, 'welcomeBottomDark', 'data-welcome-bottom-dark'),
     welcomeTeam: readList(dataset, 'welcomeTeam', 'data-welcome-team', { maxItems: CHAT_TEAM_MAX, maxLength: CHAT_NAME_MAX_LENGTH }),
     welcomeTeamPhotos: readList(dataset, 'welcomeTeamPhotos', 'data-welcome-team-photos', { maxItems: CHAT_TEAM_MAX, maxLength: 0, url: true }),
     consent: readCopy(dataset, 'consent', 'data-consent', CHAT_TEXT_MAX_LENGTH),
@@ -745,6 +779,32 @@ function chatChanges(chat: Partial<EmbedChat>): [keyof EmbedChat, string][] {
   return (Object.keys(CHAT_DEFAULTS) as (keyof EmbedChat)[])
     .filter((key) => chat[key] !== undefined && chat[key] !== CHAT_DEFAULTS[key])
     .map((key) => [key, String(chat[key])]);
+}
+
+type WelcomeColorSettings = Pick<EmbedChat, 'welcomeColors' | 'welcomeTop' | 'welcomeBottom' | 'welcomeTopDark' | 'welcomeBottomDark'>;
+
+/**
+ * The welcome card's own colours in `mode`: `{ top, bottom }` for a `custom` source with a top colour, else undefined
+ * (the design system's). An empty bottom is its mode's top; without a dark top, dark uses the light colours (and the dark
+ * bottom, when set).
+ */
+export function welcomeColors(chat: WelcomeColorSettings, mode: ColorMode): { top: string; bottom: string } | undefined {
+  if (chat.welcomeColors !== 'custom' || !chat.welcomeTop) return undefined;
+  const light = { top: chat.welcomeTop, bottom: chat.welcomeBottom || chat.welcomeTop };
+  if (mode === 'light' || !chat.welcomeTopDark) return { top: light.top, bottom: mode === 'dark' ? chat.welcomeBottomDark || light.bottom : light.bottom };
+  return { top: chat.welcomeTopDark, bottom: chat.welcomeBottomDark || chat.welcomeTopDark };
+}
+
+/** The canonical token overrides for the welcome card in `mode` (see `welcomeColors`); empty: the design system's. */
+export function welcomeColorTokens(chat: WelcomeColorSettings, mode: ColorMode): Partial<CanonicalTokenMap> {
+  const colors = welcomeColors(chat, mode);
+  if (!colors) return {};
+  return {
+    'color.brand.background': colors.top,
+    'color.brand.background-hover': colors.top,
+    'color.brand.background-pressed': colors.top,
+    'color.brand.background-gradient-end': colors.bottom,
+  };
 }
 
 /** `key` → `prefixKey` (`hint` + `tone` → `hintTone`); no prefix: `key`. */

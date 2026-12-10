@@ -188,6 +188,28 @@ describe('startup', () => {
     expect($('input[type="file"]')?.hidden).toBe(true);
   });
 
+  it("gives the welcome card the snippet's background and its custom colours per mode, and nothing else", async () => {
+    const css = () =>
+      [
+        ...[...(document.adoptedStyleSheets ?? [])].flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)),
+        ...[...document.querySelectorAll('style[data-ds-embed="welcome-colors"]')].map((style) => style.textContent ?? ''),
+      ].join('\n');
+    await startPanel({ query: { welcomeFill: 'solid', welcomeColors: 'custom', welcomeTop: '#0095ff', welcomeBottom: '#7ed0ff', welcomeTopDark: '#003a66' } });
+    expect($('ds-welcome-card')!.getAttribute('fill')).toBe('solid');
+    const rules = css();
+    expect(rules).toMatch(/\[data-ds-mode=["']light["']\] ds-welcome-card \{[^}]*--ds-color-brand-background: #0095ff[^}]*--ds-color-brand-background-gradient-end: #7ed0ff/);
+    expect(rules).toMatch(/\[data-ds-mode=["']dark["']\] ds-welcome-card \{[^}]*--ds-color-brand-background: #003a66[^}]*--ds-color-brand-background-gradient-end: #003a66/);
+    expect(rules).not.toMatch(/ds-chat-panel|:root|html \{/);
+  });
+
+  it("leaves the welcome card on the design system's colours by default", async () => {
+    await startPanel();
+    expect($('ds-welcome-card')!.getAttribute('fill')).toBe('gradient');
+    const own = [...document.querySelectorAll('style[data-ds-embed="welcome-colors"]')].map((style) => style.textContent).join('');
+    const adopted = [...(document.adoptedStyleSheets ?? [])].flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)).join('');
+    expect(own + adopted).not.toContain('ds-welcome-card');
+  });
+
   it('stops when its tokens.css cannot load', async () => {
     const panel = await startPanel({ tokensFail: true });
     expect(errors).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('could not load') }));

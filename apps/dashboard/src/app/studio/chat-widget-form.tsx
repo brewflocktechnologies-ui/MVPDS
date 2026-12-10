@@ -15,7 +15,7 @@
  * Without JavaScript every tab and accordion is still in the page (the tabs need script), and the
  * form submits as usual.
  */
-import { useEffect, useMemo, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, cn } from '@ds/react';
 import {
   BADGE_CHOICES,
@@ -47,13 +47,15 @@ import { ChatWidgetPreview, previewAreaOf, previewDevices, type PreviewDevice, t
 import { CodeBlock } from './code-block';
 import { CheckboxField, controlClass, Field, FormStatus } from './ui';
 import { useFormAction } from './use-form-action';
+import { presetColors, WELCOME_MIN_CONTRAST, WELCOME_PRESETS, welcomeContrasts } from './welcome-colors';
 
 type FieldSpec =
   | { key: string; label: string; kind: 'text'; max: number; hint?: string; placeholder?: string; url?: boolean }
   | { key: string; label: string; kind: 'choice'; options: readonly string[]; hint?: string }
   | { key: string; label: string; kind: 'flag'; hint?: string }
   | { key: string; label: string; kind: 'seconds'; hint?: string }
-  | { key: string; label: string; kind: 'count'; max: number; hint?: string };
+  | { key: string; label: string; kind: 'count'; max: number; hint?: string }
+  | { key: string; label: string; kind: 'color'; hint?: string };
 
 const text = (key: string, label: string, max: number, extra: { hint?: string; placeholder?: string; url?: boolean } = {}): FieldSpec => ({ key, label, kind: 'text', max, ...extra });
 /** The longest URL a field takes. */
@@ -66,6 +68,10 @@ const choice = (key: string, label: string, options: readonly string[], hint?: s
 const flag = (key: string, label: string, hint?: string): FieldSpec => ({ key, label, kind: 'flag', ...(hint ? { hint } : {}) });
 const seconds = (key: string, label: string, hint?: string): FieldSpec => ({ key, label, kind: 'seconds', ...(hint ? { hint } : {}) });
 const count = (key: string, label: string, max: number, hint?: string): FieldSpec => ({ key, label, kind: 'count', max, ...(hint ? { hint } : {}) });
+const color = (key: string, label: string, hint: string): FieldSpec => ({ key, label, kind: 'color', hint });
+
+/** The welcome card's own colours: shown while its colour source is custom. */
+const WELCOME_COLOR_KEYS: ReadonlySet<string> = new Set(['welcomeTop', 'welcomeBottom', 'welcomeTopDark', 'welcomeBottomDark']);
 
 /** Every setting the embed reads, by its dataset name; the catalogue places each one once. */
 export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.fromEntries(
@@ -86,9 +92,14 @@ export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.from
     image('welcomeLogo', 'Logo image', 'Your logo in the logo’s place, instead of the icon; empty for the icon.'),
     text('welcomeTeam', 'Team names', CHAT_TEAM_MAX * (CHAT_NAME_MAX_LENGTH + 1), { hint: `Up to ${CHAT_TEAM_MAX} names separated by |, shown as avatars; empty for none.`, placeholder: 'Sarah Chen | Omar Haddad' }),
     text('welcomeTeamPhotos', 'Team photos', CHAT_TEAM_MAX * (URL_MAX + 1), { hint: 'Their photos, in the same order, separated by |; an avatar without one shows initials. https addresses.', placeholder: 'https://…/sarah.jpg | https://…/omar.jpg', url: true }),
-    choice('welcomeLayout', 'Layout', CHAT_CHOICES.welcomeLayout, 'card, plain (the old normal) or boxed (the old glassy, without the glass).'),
-    choice('welcomeFill', 'Background', CHAT_CHOICES.welcomeFill, 'gradient: the brand gradient behind the whole card.'),
+    choice('welcomeLayout', 'Layout', CHAT_CHOICES.welcomeLayout, 'card, plain (the old normal) or boxed (the old glassy: the text and the start button on a glass panel over the gradient).'),
     choice('welcomeAlign', 'Alignment', CHAT_CHOICES.welcomeAlign),
+    choice('welcomeFill', 'Background', CHAT_CHOICES.welcomeFill, 'gradient: the layered brand gradient. solid: one plain colour.'),
+    choice('welcomeColors', 'Colours', CHAT_CHOICES.welcomeColors, 'system: the design system’s brand colours. custom: your own colours below, on the welcome card only, in light and dark mode.'),
+    color('welcomeTop', 'Top colour (light mode)', 'The gradient’s top, the plain background and the start button. #rrggbb.'),
+    color('welcomeBottom', 'Bottom colour (light mode)', 'The gradient’s bottom; empty: the top colour. Not used by the solid background.'),
+    color('welcomeTopDark', 'Top colour (dark mode)', 'Empty: the light mode colours.'),
+    color('welcomeBottomDark', 'Bottom colour (dark mode)', 'Empty: the dark top colour (or the light bottom, without a dark top).'),
     choice('welcomeHeadingSize', 'Heading size', CHAT_CHOICES.welcomeHeadingSize),
     flag('welcomeClamp', 'Limit lines', 'The heading at most three lines and the description at most two, ending in ….'),
     text('consent', 'Consent note', CHAT_TEXT_MAX_LENGTH, { hint: 'Shown above the conversation until dismissed; empty for none.' }),
@@ -290,7 +301,7 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet, follows }: 
     document.getElementById(`chat-widget-tab-${id}`)?.focus();
   };
 
-  const rowContext: RowContext = { values, errors: save.errors, onChange: set, snippet };
+  const rowContext: RowContext = { values, errors: save.errors, onChange: set, snippet, system };
 
   return (
     // Wide: one row as tall as the page's pinned area; only the form column scrolls.
@@ -466,6 +477,97 @@ interface RowContext {
   errors: Record<string, string>;
   onChange: (key: string, value: string) => void;
   snippet: string;
+  /** The design system being edited: the colour pickers start from its colours, and the contrast note checks against its text. */
+  system: DesignSystem;
+}
+
+/** The design system's colour a welcome colour field replaces (where its picker starts while the field is empty). */
+function systemColorOf(key: string, system: DesignSystem): string {
+  const tokens = system.tokens[key.endsWith('Dark') ? 'dark' : 'light'];
+  return (key.startsWith('welcomeTop') ? tokens['color.brand.background'] : tokens['color.brand.background-gradient-end']) ?? '';
+}
+
+const isHexColor = (value: string | undefined): value is string => value !== undefined && /^#[0-9a-f]{6}$/i.test(value.trim());
+
+/**
+ * One click to a colour scheme for the welcome card: the design system's own, or a preset, which fills the four custom
+ * colours with the pair this system's text reads best on in each mode. The fields below stay editable.
+ */
+function WelcomePresets({ values, system, onChange }: Readonly<{ values: Record<string, string>; system: DesignSystem; onChange: (key: string, value: string) => void }>) {
+  const custom = values.welcomeColors === 'custom';
+  const swatch = (top: string, bottom: string) => (
+    <span aria-hidden="true" className="inline-block size-em shrink-0 rounded-circular border-thin border-stroke-1" style={{ backgroundImage: `linear-gradient(${top}, ${bottom})` }} />
+  );
+  const brand = system.tokens.light;
+  return (
+    <div className="flex flex-col gap-xs">
+      <p className="text-200 text-foreground-3" id="welcome-presets-label">
+        Colour presets: one click, readable with this design system&apos;s text in light and dark mode.
+      </p>
+      <div className="flex flex-wrap gap-xs" role="group" aria-labelledby="welcome-presets-label" data-testid="chat-widget-presets">
+        <Button
+          type="button"
+          variant={custom ? 'secondary' : 'primary'}
+          aria-pressed={!custom}
+          data-testid="chat-widget-preset-system"
+          onClick={() => onChange('welcomeColors', 'system')}
+        >
+          {swatch(brand['color.brand.background'] ?? '', brand['color.brand.background-gradient-end'] ?? brand['color.brand.background'] ?? '')}
+          Design system
+        </Button>
+        {WELCOME_PRESETS.map((preset) => {
+          const colors = presetColors(preset, system);
+          const pressed = custom && Object.entries(colors).every(([key, value]) => values[key]?.trim().toLowerCase() === value);
+          return (
+            <Button
+              key={preset.id}
+              type="button"
+              variant={pressed ? 'primary' : 'secondary'}
+              aria-pressed={pressed}
+              data-testid={`chat-widget-preset-${preset.id}`}
+              onClick={() => {
+                onChange('welcomeColors', 'custom');
+                for (const [key, value] of Object.entries(colors)) onChange(key, value);
+              }}
+            >
+              {swatch(colors.welcomeTop, colors.welcomeBottom)}
+              {preset.label}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** The text's contrast on each custom welcome colour, as saving checks it. */
+function WelcomeContrastNote({ values, system }: Readonly<{ values: Record<string, string>; system: DesignSystem }>) {
+  const color = (key: string) => (isHexColor(values[key]) ? values[key].trim().toLowerCase() : '');
+  const contrasts = welcomeContrasts(
+    {
+      welcomeFill: values.welcomeFill === 'solid' ? 'solid' : 'gradient',
+      welcomeColors: values.welcomeColors === 'custom' ? 'custom' : 'system',
+      welcomeTop: color('welcomeTop'),
+      welcomeBottom: color('welcomeBottom'),
+      welcomeTopDark: color('welcomeTopDark'),
+      welcomeBottomDark: color('welcomeBottomDark'),
+    },
+    system,
+  );
+  if (values.welcomeColors !== 'custom') return null;
+  if (!contrasts.length) return <p className="text-200 text-foreground-3" data-testid="chat-widget-contrast">Choose a top colour: until then the welcome card uses the design system&apos;s colours.</p>;
+  return (
+    <ul className="flex flex-col gap-xxs text-200" data-testid="chat-widget-contrast" aria-label="Text contrast on the welcome card, under its gradient layers">
+      {contrasts.map((c) => {
+        const ok = c.ratio >= WELCOME_MIN_CONTRAST;
+        return (
+          <li key={`${c.mode}-${c.edge}`} className={ok ? 'text-foreground-2' : 'font-semibold text-danger-foreground'} data-ok={ok}>
+            {c.mode === 'light' ? 'Light' : 'Dark'} {c.edge} {c.color}: text {c.ratio.toFixed(2)}:1 {ok ? '(readable)' : `(needs ${WELCOME_MIN_CONTRAST}:1: saving is refused)`}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 function SectionCard({ section, heading: Heading, context }: Readonly<{ section: CatalogSection; heading: 'h4' | 'h5'; context: RowContext }>) {
@@ -508,14 +610,25 @@ function Row({ row, context }: Readonly<{ row: CatalogRow; context: RowContext }
           {row.keys?.length === 1 && widgetFieldSpecs[row.keys[0]!]!.label.toLowerCase() === row.label.toLowerCase() ? null : (
             <p className="text-300 font-semibold text-foreground-1">{row.label}</p>
           )}
+          {row.keys?.includes('welcomeColors') ? <WelcomePresets values={context.values} system={context.system} onChange={context.onChange} /> : null}
           {row.keys ? (
             <div className="grid gap-m sm:grid-cols-2">
               {row.keys.map((key) => {
                 const spec = widgetFieldSpecs[key]!;
-                return <WidgetField key={key} field={spec} value={context.values[key] ?? ''} error={context.errors[key]} onChange={context.onChange} />;
+                const field = <WidgetField field={spec} value={context.values[key] ?? ''} error={context.errors[key]} onChange={context.onChange} swatch={systemColorOf(key, context.system)} />;
+                // The welcome colours only matter with custom colours; hidden, they are still sent and kept.
+                if (WELCOME_COLOR_KEYS.has(key)) {
+                  return (
+                    <div key={key} hidden={context.values.welcomeColors !== 'custom'}>
+                      {field}
+                    </div>
+                  );
+                }
+                return <Fragment key={key}>{field}</Fragment>;
               })}
             </div>
           ) : null}
+          {row.keys?.includes('welcomeTop') ? <WelcomeContrastNote values={context.values} system={context.system} /> : null}
           {row.note ? <p className="text-200 text-foreground-3">{row.note}</p> : null}
         </>
       )}
@@ -581,12 +694,20 @@ function inputProps(field: Exclude<FieldSpec, { kind: 'choice' | 'flag' }>): Inp
       return { type: 'number', min: 0, max: GREET_MAX_DELAY_SEC, step: 0.5, inputMode: 'decimal' };
     case 'count':
       return { type: 'number', min: 0, max: field.max, step: 1, inputMode: 'numeric' };
+    case 'color':
+      return { type: 'text', maxLength: 7, placeholder: '#rrggbb', spellCheck: false, autoComplete: 'off' };
     default:
       return { type: 'text', ...(field.url ? { inputMode: 'url' } : {}), maxLength: field.max, ...(field.placeholder ? { placeholder: field.placeholder } : {}) };
   }
 }
 
-function WidgetField({ field, value, error, onChange }: Readonly<{ field: FieldSpec; value: string; error?: string; onChange: (key: string, value: string) => void }>) {
+function WidgetField({
+  field,
+  value,
+  error,
+  onChange,
+  swatch,
+}: Readonly<{ field: FieldSpec; value: string; error?: string; onChange: (key: string, value: string) => void; swatch?: string }>) {
   if (field.kind === 'flag') {
     return (
       <div className="flex flex-col gap-xs">
@@ -607,8 +728,27 @@ function WidgetField({ field, value, error, onChange }: Readonly<{ field: FieldS
   }
   return (
     <Field label={field.label} hint={field.hint} error={error}>
-      {(control) =>
-        field.kind === 'choice' ? (
+      {(control) => {
+        if (field.kind === 'color') {
+          // The text field holds the value (empty is allowed); the picker is a shortcut that starts from the system's colour.
+          const picked = isHexColor(value) ? value.trim().toLowerCase() : swatch;
+          return (
+            <div className="flex gap-s">
+              <input {...control} name={field.key} value={value} onChange={(e) => onChange(field.key, e.currentTarget.value)} className={controlClass} data-testid={`chat-widget-${field.key}`} {...inputProps(field)} />
+              {isHexColor(picked) ? (
+                <input
+                  type="color"
+                  value={picked}
+                  onChange={(e) => onChange(field.key, e.currentTarget.value)}
+                  aria-label={`${field.label}: pick a colour`}
+                  className="min-h-input w-xxl shrink-0 cursor-pointer rounded-input border-thin border-stroke-1 bg-background-1"
+                  data-testid={`chat-widget-${field.key}-picker`}
+                />
+              ) : null}
+            </div>
+          );
+        }
+        return field.kind === 'choice' ? (
           <select {...control} name={field.key} value={value} onChange={(e) => onChange(field.key, e.currentTarget.value)} className={controlClass} data-testid={`chat-widget-${field.key}`}>
             {field.options.map((o) => (
               <option key={o} value={o}>
@@ -626,8 +766,8 @@ function WidgetField({ field, value, error, onChange }: Readonly<{ field: FieldS
             data-testid={`chat-widget-${field.key}`}
             {...inputProps(field)}
           />
-        )
-      }
+        );
+      }}
     </Field>
   );
 }

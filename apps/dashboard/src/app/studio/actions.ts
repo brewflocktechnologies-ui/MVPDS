@@ -14,7 +14,8 @@ import { redirect } from 'next/navigation';
 import type { DesignSystem } from '@ds/tokens';
 import { PublishBlockedError } from '@ds/token-compiler';
 import type { Tenant } from '../../tenants';
-import { embedSettings, studio, tenantRegistry } from '../../server/design-systems';
+import { embedSettings, publishedSystem, studio, tenantRegistry } from '../../server/design-systems';
+import { welcomeContrastProblem } from './welcome-colors';
 import { studioMutationsAllowed } from '../../server/embed/config';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { createRateLimiter } from '../../server/studio/rate-limit';
@@ -279,6 +280,9 @@ export async function revokeEmbedKeyAction(_prev: ActionState, form: FormData): 
 /** Saves the chat widget settings of the form's design system (each system of the tenant has its own). */
 export async function saveWidgetAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   return run(form, () => parseWidget(form), async (tenant, widget, systemId) => {
+    // The welcome card's own colours must keep the design system's text on them readable, in both modes.
+    const problem = welcomeContrastProblem(widget.chat, await publishedSystem(systemId));
+    if (problem) throw new StudioError(problem);
     await embedSettings.saveWidget(tenant, widget, systemId);
     const own = systemId === tenant.id || systemId === tenant.systemId;
     return own ? 'Chat widget settings saved. Copy the updated snippet to your sites.' : `Chat widget settings of ${systemId} saved. Copy the updated snippet to your sites.`;

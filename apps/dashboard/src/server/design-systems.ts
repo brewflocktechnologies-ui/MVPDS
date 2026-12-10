@@ -1,4 +1,5 @@
 import 'server-only';
+import { parseArtifacts, type DesignSystem } from '@ds/tokens';
 import { DEFAULT_TENANT, seedTenants } from '../tenants';
 import { builtInKinds, presets } from './catalog';
 import { createCatalogApi } from './catalog-api';
@@ -19,6 +20,13 @@ export const resolvePublished = createPublishedResolver(store, {
   missTtlMs: 5_000,
   stamp: pointerStamp,
 });
+
+/** A published design system (the built-in default until the tenant's first publish): what the embed renders with it. */
+export async function publishedSystem(id: string): Promise<DesignSystem> {
+  const { systemId, version } = await resolvePublished(id);
+  const artifacts = await store.getVersion(systemId, version).catch(() => undefined);
+  return artifacts ? parseArtifacts(artifacts) : presets.find((p) => p.manifest.id === 'default')!;
+}
 
 /** Allowed origins and tenant secrets of each tenant's chat embed (the embed auth API reads them). */
 export const embedSettings = createEmbedSettingsService({ repository, allowLocalhost: embedAllowsLocalhost(process.env) });
