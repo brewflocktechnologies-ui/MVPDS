@@ -38,6 +38,8 @@ export interface EmbedConfig {
   launcher: EmbedLauncher;
   /** The chat bar or chat card (`data-chatbar-*`), when the trigger is one of them. */
   chatbar: EmbedChatbar;
+  /** The unread badge on the launcher, the chat bar and the card (`data-badge-*`). */
+  badge: EmbedBadge;
   /** The greeting above the launcher (`data-greet` and `data-greet-*`); absent without a text or heading. */
   greeting?: EmbedGreeting;
   /** The chat window (the panel): `data-brand`, `data-welcome-*`, … (see `EmbedChat`). */
@@ -109,6 +111,10 @@ export interface EmbedLauncher {
   icon: string;
   /** The icon while the chat is open. */
   openIcon: (typeof LAUNCHER_CHOICES.openIcon)[number];
+  /** An image (logo, photo or SVG) in the icon's place (https, http only on localhost); empty: the icon. */
+  image: string;
+  /** The image covers the whole launcher, clipped to its shape. */
+  iconFill: boolean;
 }
 
 /** The allowed values of the launcher's choices; the first is the default. */
@@ -130,6 +136,8 @@ export const LAUNCHER_DEFAULTS: Readonly<EmbedLauncher> = {
   attention: 'none',
   icon: '',
   openIcon: 'close',
+  image: '',
+  iconFill: false,
 };
 
 /**
@@ -183,6 +191,8 @@ export interface EmbedChatbar {
   truncate: boolean;
   /** Grows slightly on hover (never under reduced motion). */
   hoverZoom: boolean;
+  /** An image (logo or SVG) in the icon's place (https, http only on localhost); empty: the icon. */
+  image: string;
 }
 
 export const CHATBAR_CHOICES = {
@@ -208,7 +218,28 @@ export const CHATBAR_DEFAULTS: Readonly<EmbedChatbar> = {
   hideOnOpen: false,
   truncate: false,
   hoverZoom: false,
+  image: '',
 };
+
+/**
+ * The unread badge on the launcher, the chat bar and the card, from the loader's `data-badge-*`
+ * attributes: the `badge-*` attributes of `ds-chat-launcher` and `ds-chatbar`. The unread count
+ * itself comes from the chat backend; until it lands the badge has nothing to count.
+ */
+export interface EmbedBadge {
+  placement: (typeof BADGE_CHOICES.placement)[number];
+  tone: (typeof BADGE_CHOICES.tone)[number];
+  /** Pulses three times when the count appears (never under reduced motion). */
+  pulse: boolean;
+}
+
+export const BADGE_CHOICES = {
+  placement: ['top-end', 'top-start', 'bottom-end', 'bottom-start'],
+  tone: ['danger', 'brand', 'info', 'success'],
+} as const;
+
+/** The badge's settings without any `data-badge-*` (what `readBadge` gives; tested; literal, like `HINT_DEFAULTS`). */
+export const BADGE_DEFAULTS: Readonly<EmbedBadge> = { placement: 'top-end', tone: 'danger', pulse: false };
 
 /**
  * The greeting, from the loader's `data-greet-*` attributes: the same names and values as the
@@ -310,8 +341,16 @@ export interface EmbedChat {
   welcomeStartIcon: string;
   /** The welcome heading at most three lines and the description at most two, ending in …. */
   welcomeClamp: boolean;
+  /** An image in the welcome card's logo place, instead of the icon (https, http only on localhost); empty: the icon. */
+  welcomeLogo: string;
+  /** The team's names for the welcome card's avatars, separated by `|` (at most 5); empty: no avatars. */
+  welcomeTeam: string;
+  /** Photos for those avatars, in the same order, separated by `|` (https URLs); an avatar without one shows initials. */
+  welcomeTeamPhotos: string;
   /** A consent note above the conversation; empty: none. */
   consent: string;
+  /** Suggested replies under the agent's first message, separated by `|` (at most 4); empty: none. */
+  quickReplies: string;
   placeholder: string;
   attachments: boolean;
   emoji: boolean;
@@ -322,6 +361,19 @@ export interface EmbedChat {
   poweredBy: string;
   /** Link for the powered-by name (https, http only on localhost); empty: plain text. */
   poweredByLink: string;
+  // Settings for features of the chat backend. Read and carried in the snippet now; the panel shows them once the backend lands.
+  /** Dots while the agent is typing. */
+  typingIndicator: boolean;
+  /** Sent, delivered and read ticks on the visitor's messages. */
+  deliveryTicks: boolean;
+  /** A voice call action in the header. */
+  voiceCall: boolean;
+  /** A video call action in the header. */
+  videoCall: boolean;
+  /** A form before the conversation starts (the visitor's name and email). */
+  prechat: boolean;
+  /** A feedback form after the chat ends. */
+  postchat: boolean;
 }
 
 /** The allowed values of the chat window's choices; the first is the default. */
@@ -357,7 +409,11 @@ export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
   welcomeHeadingSize: 'md',
   welcomeStartIcon: 'send',
   welcomeClamp: false,
+  welcomeLogo: '',
+  welcomeTeam: '',
+  welcomeTeamPhotos: '',
   consent: '',
+  quickReplies: 'Track my order|Talk to a person',
   placeholder: 'Write a message…',
   attachments: true,
   emoji: true,
@@ -365,6 +421,12 @@ export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
   maxLength: 0,
   poweredBy: '',
   poweredByLink: '',
+  typingIndicator: false,
+  deliveryTicks: false,
+  voiceCall: false,
+  videoCall: false,
+  prechat: false,
+  postchat: false,
 };
 
 /** Longest names and button labels, and longest messages, in characters. */
@@ -374,6 +436,13 @@ export const CHAT_TEXT_MAX_LENGTH = 200;
 
 /** The highest `data-max-length` (the composer's message limit). */
 export const CHAT_MAX_MESSAGE_LENGTH = 2000;
+
+/** The most team avatars on the welcome card, and the most quick replies. */
+export const CHAT_TEAM_MAX = 5;
+export const CHAT_REPLIES_MAX = 4;
+
+/** Splits a `|`-separated list setting into its items (empty: none). */
+export const listItems = (list: string): string[] => (list ? list.split('|') : []);
 
 /** What the panel gets in its URL. */
 export interface PanelParams {
@@ -441,6 +510,8 @@ function readLauncher(dataset: DOMStringMap): EmbedLauncher {
     attention: readChoice(dataset, 'launcherAttention', 'data-launcher-attention', LAUNCHER_CHOICES.attention),
     icon: readIconName(dataset, 'launcherIcon', 'data-launcher-icon', ''),
     openIcon: readChoice(dataset, 'launcherOpenIcon', 'data-launcher-open-icon', LAUNCHER_CHOICES.openIcon),
+    image: readUrl(dataset, 'launcherImage', 'data-launcher-image') ?? '',
+    iconFill: readFlag(dataset, 'launcherIconFill', 'data-launcher-icon-fill', false),
   };
 }
 
@@ -466,6 +537,15 @@ function readChatbar(dataset: DOMStringMap): EmbedChatbar {
     hideOnOpen: readFlag(dataset, 'chatbarHideOnOpen', 'data-chatbar-hide-on-open', false),
     truncate: readFlag(dataset, 'chatbarTruncate', 'data-chatbar-truncate', false),
     hoverZoom: readFlag(dataset, 'chatbarHoverZoom', 'data-chatbar-hover-zoom', false),
+    image: readUrl(dataset, 'chatbarImage', 'data-chatbar-image') ?? '',
+  };
+}
+
+function readBadge(dataset: DOMStringMap): EmbedBadge {
+  return {
+    placement: readChoice(dataset, 'badgePlacement', 'data-badge-placement', BADGE_CHOICES.placement),
+    tone: readChoice(dataset, 'badgeTone', 'data-badge-tone', BADGE_CHOICES.tone),
+    pulse: readFlag(dataset, 'badgePulse', 'data-badge-pulse', false),
   };
 }
 
@@ -512,6 +592,25 @@ function readUrl(dataset: DOMStringMap, key: string, attribute: string): string 
   }
   if (!isSecureOrLocal(url)) throw new Error(`[ds-chat] invalid ${attribute} "${value}" (https only, except localhost)`);
   return url.href;
+}
+
+/**
+ * A `|`-separated list of at most `maxItems` items of at most `maxLength` characters each, trimmed and
+ * joined again (empty items dropped); absent: `fallback`, empty: none. `url`: every item an absolute
+ * https URL (http only on localhost).
+ */
+function readList(dataset: DOMStringMap, key: string, attribute: string, limits: { maxItems: number; maxLength: number; url?: boolean }, fallback = ''): string {
+  const value = dataset[key];
+  if (value === undefined) return fallback;
+  const items = value.split('|').map((item) => item.trim()).filter(Boolean);
+  if (items.length > limits.maxItems) throw new Error(`[ds-chat] ${attribute} has more than ${limits.maxItems} items`);
+  return items
+    .map((item) => {
+      if (limits.url) return readUrl({ [key]: item }, key, attribute)!;
+      if (item.length > limits.maxLength) throw new Error(`[ds-chat] an item of ${attribute} is longer than ${limits.maxLength} characters`);
+      return item;
+    })
+    .join('|');
 }
 
 /** A registry icon name (the format only; the panel and the widget check the registry); empty: `fallback`. */
@@ -578,7 +677,11 @@ export function readChat(dataset: DOMStringMap): EmbedChat {
     welcomeHeadingSize: readChoice(dataset, 'welcomeHeadingSize', 'data-welcome-heading-size', CHAT_CHOICES.welcomeHeadingSize),
     welcomeStartIcon: readIconName(dataset, 'welcomeStartIcon', 'data-welcome-start-icon', 'send'),
     welcomeClamp: readFlag(dataset, 'welcomeClamp', 'data-welcome-clamp', false),
+    welcomeLogo: readUrl(dataset, 'welcomeLogo', 'data-welcome-logo') ?? '',
+    welcomeTeam: readList(dataset, 'welcomeTeam', 'data-welcome-team', { maxItems: CHAT_TEAM_MAX, maxLength: CHAT_NAME_MAX_LENGTH }),
+    welcomeTeamPhotos: readList(dataset, 'welcomeTeamPhotos', 'data-welcome-team-photos', { maxItems: CHAT_TEAM_MAX, maxLength: 0, url: true }),
     consent: readCopy(dataset, 'consent', 'data-consent', CHAT_TEXT_MAX_LENGTH),
+    quickReplies: readList(dataset, 'quickReplies', 'data-quick-replies', { maxItems: CHAT_REPLIES_MAX, maxLength: CHAT_LABEL_MAX_LENGTH }, CHAT_DEFAULTS.quickReplies),
     placeholder: readCopy(dataset, 'placeholder', 'data-placeholder', GREET_PLACEHOLDER_MAX_LENGTH),
     attachments: readFlag(dataset, 'attachments', 'data-attachments', true),
     emoji: readFlag(dataset, 'emoji', 'data-emoji', true),
@@ -586,13 +689,19 @@ export function readChat(dataset: DOMStringMap): EmbedChat {
     maxLength: readCount(dataset, 'maxLength', 'data-max-length', CHAT_MAX_MESSAGE_LENGTH, 0),
     poweredBy: readCopy(dataset, 'poweredBy', 'data-powered-by', CHAT_NAME_MAX_LENGTH),
     poweredByLink: readUrl(dataset, 'poweredByLink', 'data-powered-by-link') ?? '',
+    typingIndicator: readFlag(dataset, 'typingIndicator', 'data-typing-indicator', false),
+    deliveryTicks: readFlag(dataset, 'deliveryTicks', 'data-delivery-ticks', false),
+    voiceCall: readFlag(dataset, 'voiceCall', 'data-voice-call', false),
+    videoCall: readFlag(dataset, 'videoCall', 'data-video-call', false),
+    prechat: readFlag(dataset, 'prechat', 'data-prechat', false),
+    postchat: readFlag(dataset, 'postchat', 'data-postchat', false),
   };
 }
 
 /**
  * Reads `data-system`, `data-mode`, `data-dir`, the hint (`data-hint`, `data-hint-*`), the
  * trigger and corner (`data-trigger`, `data-corner`), the launcher (`data-launcher-*`), the chat bar
- * (`data-chatbar-*`), the greeting (`data-greet`, `data-greet-*`) and the chat window (`EmbedChat`) from the loader's
+ * (`data-chatbar-*`), the unread badge (`data-badge-*`), the greeting (`data-greet`, `data-greet-*`) and the chat window (`EmbedChat`) from the loader's
  * script element.
  */
 export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
@@ -604,14 +713,14 @@ export function readEmbedConfig(dataset: DOMStringMap): EmbedConfig {
 }
 
 /**
- * What a tenant customises (the Studio's Chat widget tab): the trigger and corner, the hint, the
- * launcher, the chat bar, the greeting and the chat window. `layout`, `launcher` and `chatbar` are
- * optional only for settings stored before they existed (absent: the defaults).
+ * What a tenant customises (the Customisation page): the trigger and corner, the hint, the launcher,
+ * the chat bar, the unread badge, the greeting and the chat window. `layout`, `launcher`, `chatbar` and
+ * `badge` are optional only for settings stored before they existed (absent: the defaults).
  */
-export type EmbedWidget = Pick<EmbedConfig, 'hint' | 'greeting' | 'chat'> & Partial<Pick<EmbedConfig, 'layout' | 'launcher' | 'chatbar'>>;
+export type EmbedWidget = Pick<EmbedConfig, 'hint' | 'greeting' | 'chat'> & Partial<Pick<EmbedConfig, 'layout' | 'launcher' | 'chatbar' | 'badge'>>;
 
 /** Reads every customisable setting from `data-*` dataset names (throws on any invalid value). */
-export function readWidget(dataset: DOMStringMap): EmbedWidget & Pick<EmbedConfig, 'layout' | 'launcher' | 'chatbar'> {
+export function readWidget(dataset: DOMStringMap): EmbedWidget & Pick<EmbedConfig, 'layout' | 'launcher' | 'chatbar' | 'badge'> {
   const hint = readHint(dataset);
   const greeting = readGreeting(dataset);
   return {
@@ -619,6 +728,7 @@ export function readWidget(dataset: DOMStringMap): EmbedWidget & Pick<EmbedConfi
     ...(hint ? { hint } : {}),
     launcher: readLauncher(dataset),
     chatbar: readChatbar(dataset),
+    badge: readBadge(dataset),
     ...(greeting ? { greeting } : {}),
     chat: readChat(dataset),
   };
@@ -653,11 +763,12 @@ function groupChanges<T extends object>(prefix: string, group: T, defaults: Read
  */
 export function embedAttributes(widget: EmbedWidget): [string, string][] {
   const keys: [string, string][] = [];
-  const { layout, hint, launcher, chatbar, greeting, chat } = widget;
+  const { layout, hint, launcher, chatbar, badge, greeting, chat } = widget;
   if (layout) keys.push(...groupChanges('', layout, LAYOUT_DEFAULTS));
   if (hint) keys.push(['hint', hint.text], ...groupChanges('hint', hint, HINT_DEFAULTS));
   if (launcher) keys.push(...groupChanges('launcher', launcher, LAUNCHER_DEFAULTS));
   if (chatbar) keys.push(...groupChanges('chatbar', chatbar, CHATBAR_DEFAULTS));
+  if (badge) keys.push(...groupChanges('badge', badge, BADGE_DEFAULTS));
   if (greeting) {
     if (greeting.heading) keys.push(['greetHeading', greeting.heading]);
     if (greeting.text) keys.push(['greet', greeting.text]);

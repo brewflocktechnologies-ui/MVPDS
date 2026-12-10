@@ -12,6 +12,7 @@ import { mappingChoices, sourcePaths } from '../../server/studio/inputs';
 import type { StudioDraft, VersionRecord } from '../../server/studio/repository';
 import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
 import { nextVersion, publishBumps } from '../../server/studio/versions';
+import { systemWidget } from '../../server/studio/embed-settings';
 import { storedWidget, widgetSnippet } from '../../server/studio/widget';
 import { fontStacks } from '../../studio/options';
 import {
@@ -372,12 +373,22 @@ async function VersionsSection({ tenant, systemId }: Readonly<{ tenant: Tenant; 
   );
 }
 
-async function EmbedSection({ tenant }: Readonly<{ tenant: Tenant }>) {
+/** The Embed card, for the design system the Studio edits (`systemId`): its snippet names it once it is published. */
+async function EmbedSection({ tenant, systemId }: Readonly<{ tenant: Tenant; systemId: string }>) {
   const origin = platformOrigin(process.env);
   // The embed auth API's own registry decides, so the card never disagrees with the token endpoint.
   const [settings, embeddable] = await Promise.all([embedSettings.get(tenant), embedRegistry.byId(tenant.id).then(Boolean)]);
-  const snippet = widgetSnippet(origin, tenant.systemId, storedWidget(settings.widget));
+  // A variant the Studio edits is embedded by its own id once published; until then (a draft), the default's snippet.
+  const variant = systemId !== tenant.systemId && isVariantOf(tenant.id, systemId) ? systemId : undefined;
+  const embedded = variant && tenant.systems.includes(variant) ? variant : tenant.systemId;
+  // Each system's own widget settings (a variant follows the default's until it has its own).
+  const snippet = widgetSnippet(origin, embedded, storedWidget(systemWidget(settings, tenant, embedded).widget));
   const own = tenant.systemId === tenant.id;
+  let systemNote = `Until the first publish, ${tenant.host} renders the built-in ${tenant.systemId}. Publishing switches it, once, to its own id "${tenant.id}", which then never changes: update the snippet after the first publish.`;
+  if (own) systemNote = `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`;
+  if (embedded === variant) {
+    systemNote = `data-system="${variant}" is the design system you are editing, embedded with the same widget settings, origins and secrets as ${tenant.id}. Its id never changes: publishing and rollbacks change what it renders.`;
+  }
   const variants = tenant.systems.filter((s) => isVariantOf(tenant.id, s));
   const tokenExample = [
     `curl -X POST ${origin}/api/embed/token \\`,
@@ -409,15 +420,22 @@ async function EmbedSection({ tenant }: Readonly<{ tenant: Tenant }>) {
           <CodeBlock code={snippet} label="the snippet" testid="embed-snippet" />
           <p className="text-300 text-foreground-2">
             The launcher hint, the greeting and the chat window&apos;s copy and features are its data-* attributes:{' '}
-            <a href="/studio/customisation" className="text-brand-foreground underline" data-testid="embed-customise-link">
+            <a
+              href={embedded === tenant.systemId ? '/studio/customisation' : `/studio/customisation?system=${encodeURIComponent(embedded)}`}
+              className="text-brand-foreground underline"
+              data-testid="embed-customise-link"
+            >
               customise them on the Customisation page
             </a>
             .
           </p>
+          {variant && embedded !== variant ? (
+            <p className="text-300 text-foreground-2" data-testid="embed-variant-draft">
+              {variant} is not published yet, so the snippet names {tenant.systemId}: the embed serves published design systems only. Publish {variant} to embed it.
+            </p>
+          ) : null}
           <p className="text-300 text-foreground-2">
-            {own
-              ? `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`
-              : `Until the first publish, ${tenant.host} renders the built-in ${tenant.systemId}. Publishing switches it, once, to its own id "${tenant.id}", which then never changes: update the snippet after the first publish.`}
+            {systemNote}
           </p>
           {variants.length ? (
             <div className="flex flex-col gap-xs" data-testid="embed-variants">
@@ -628,7 +646,7 @@ function DesignTab({ tenant, systemId, colors, admin }: Readonly<{ tenant: Tenan
         <DraftSections tenant={tenant} systemId={systemId} />
         <VersionsSection tenant={tenant} systemId={systemId} />
       </SystemProvider>
-      <EmbedSection tenant={tenant} />
+      <EmbedSection tenant={tenant} systemId={systemId} />
     </>
   );
 }

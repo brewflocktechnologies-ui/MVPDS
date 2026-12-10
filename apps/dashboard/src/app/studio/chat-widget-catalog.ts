@@ -7,15 +7,14 @@
  * - `tokens`: canonical tokens of the tenant's design system (shown with their published values,
  *   edited in the Studio);
  * - `status`: why it cannot be edited here: `component` (the Lit component has the option, the
- *   embed does not expose it yet), `backend` (needs the chat backend), `image` (needs an upload
- *   store; the panel's CSP allows only its own images), `dropped` (not carried over, see `note`),
- *   or `note` (an explanation beside the settings or tokens above).
+ *   embed does not expose it yet), `backend` (needs the chat backend), `dropped` (not carried
+ *   over, see `note`), or `note` (an explanation beside the settings or tokens above).
  *
  * `control` is how the old form showed a row that cannot be edited here, for a disabled copy.
  * Mapping: docs/integration/chat-components.md ("Config keys become tokens").
  */
 
-export type CatalogStatus = 'component' | 'backend' | 'image' | 'dropped' | 'note';
+export type CatalogStatus = 'component' | 'backend' | 'dropped' | 'note';
 
 export type OldControl =
   | { type: 'checkbox'; checked: boolean }
@@ -69,6 +68,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: 'Appearance Settings',
             description: '',
             rows: [
+              { label: 'Layout Type', paths: ['chatbar.layout'], keys: ['trigger'] },
               { label: 'Website Theme Synchronization', paths: ['useWebsiteTheme'], status: 'dropped', note: 'The design system is the theme: the widget always uses the tenant’s published tokens.', control: { type: 'checkbox', checked: true } },
               { label: 'Widget Accent Color', paths: ['global-accent-color-pick', 'accentColor'], tokens: ['color.brand.background', 'color.brand.background-hover', 'color.brand.background-pressed'] },
               { label: 'Client / Brand Name', paths: ['clientName'], keys: ['brand'] },
@@ -114,9 +114,9 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
               { label: 'Icon Symbol Color', paths: ['greet-icon-color-pick', 'greetWindow.iconColor'], tokens: ['color.brand.foreground'] },
               { label: 'Eye-Catcher Motion Animation', paths: ['greetWindow.iconAnimation'], keys: ['greetMediaMotion'] },
               { label: 'Motion Loop Duration (seconds)', paths: ['greetWindow.iconAnimationDuration'], tokens: ['motion.duration.attention'] },
-              { label: 'Custom Image Web URL', paths: ['greetWindow.imageUrl'], status: 'image', control: { type: 'text' } },
-              { label: 'Image Dimensions (Width x Height)', paths: ['greetWindow.imageWidth', 'greetWindow.imageHeight'], status: 'image', control: { type: 'text' } },
-              { label: 'Image Margin Cushioning (px)', paths: ['greetWindow.imagePadding'], status: 'image', control: { type: 'text' } },
+              { label: 'Custom Image Web URL', paths: ['greetWindow.imageUrl'], keys: ['greetImage'] },
+              { label: 'Image Dimensions (Width x Height)', paths: ['greetWindow.imageWidth', 'greetWindow.imageHeight'], status: 'dropped', note: 'The image takes the icon’s size (Icon size), from the design system.', control: { type: 'text' } },
+              { label: 'Image Margin Cushioning (px)', paths: ['greetWindow.imagePadding'], status: 'dropped', note: 'The space around the image is the design system’s spacing.', control: { type: 'text' } },
               { label: 'Custom SVG Markup / Code', paths: ['greetWindow.customSvg'], status: 'dropped', note: 'Not carried over: custom SVG markup in the configuration.', control: { type: 'textarea' } },
             ],
           },
@@ -136,6 +136,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: 'Interactive Quick Reply Bar',
             description: 'Enable visitors to type a message directly inside the card to start talking instantly.',
             rows: [
+              { label: 'Quick Greet Input', paths: ['greetWindow.inputBox.enabled'], keys: ['greetInput'] },
               { label: 'Input Reveal Delay (seconds)', paths: ['greetWindow.inputBox.openingTimeAfterInitialLoadSec'], keys: ['greetInputDelay'] },
               { label: 'Input Reveal Speed (seconds)', paths: ['greetWindow.inputBox.animationOpeningSec'], tokens: ['motion.duration.slow'] },
               { label: 'Reply Bar Layout Style', paths: ['greetWindow.inputBox.layout'], keys: ['greetInputLayout'] },
@@ -160,6 +161,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
               { label: 'Bubble Size (Width x Height)', paths: ['bubble.width', 'bubble.height'], keys: ['launcherSize'] },
               { label: 'Hide Bubble on Open', paths: ['bubble.hideOnOpen'], keys: ['launcherHideOnOpen'] },
               { label: 'Launcher icon', paths: [], keys: ['launcherIcon'] },
+              { label: 'Launcher image', paths: [], keys: ['launcherImage', 'launcherIconFill'] },
               { label: 'Icon while open', paths: [], keys: ['launcherOpenIcon'] },
             ],
           },
@@ -229,13 +231,13 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: 'Unread Badge',
             description: 'Notification counter pill shown on the bubble corner.',
             rows: [
-              { label: 'Badge Position & Size', paths: ['bubble.badge.position', 'bubble.badge.size'], status: 'backend', note: 'An unread count needs the chat backend; the launcher and the chat bar then show it in a badge (badge-placement, badge-tone, badge-pulse).', control: { type: 'select', options: ['top-right', 'top-left', 'bottom-right'] } },
-              { label: 'Badge Offset (X, Y)', paths: ['bubble.badge.offsetX', 'bubble.badge.offsetY'], status: 'backend', note: 'An unread count needs the chat backend; the launcher and the chat bar then show it in a badge (badge-placement, badge-tone, badge-pulse).', control: { type: 'number' } },
-              { label: 'Badge Font Size & Weight', paths: ['bubble.badge.fontSize', 'bubble.badge.fontWeight'], status: 'backend', note: 'An unread count needs the chat backend; the launcher and the chat bar then show it in a badge (badge-placement, badge-tone, badge-pulse).', control: { type: 'number' } },
-              { label: 'Badge BG & Text Color', paths: ['bubble.badge.backgroundColor', 'bubble.badge.textColor'], status: 'backend', note: 'An unread count needs the chat backend; the launcher and the chat bar then show it in a badge (badge-placement, badge-tone, badge-pulse).', control: { type: 'color' } },
-              { label: 'Badge Border Width & Color', paths: ['bubble.badge.borderWidth', 'bubble.badge.borderColor'], status: 'backend', note: 'An unread count needs the chat backend; the launcher and the chat bar then show it in a badge (badge-placement, badge-tone, badge-pulse).', control: { type: 'number' } },
-              { label: 'Badge Padding', paths: ['bubble.badge.padding'], status: 'backend', note: 'An unread count needs the chat backend; the launcher and the chat bar then show it in a badge (badge-placement, badge-tone, badge-pulse).', control: { type: 'text' } },
-              { label: 'Badge Shadow & Animation', paths: ['bubble.badge.boxShadow', 'bubble.badge.animation'], status: 'backend', note: 'An unread count needs the chat backend; the launcher and the chat bar then show it in a badge (badge-placement, badge-tone, badge-pulse).', control: { type: 'text' } },
+              { label: 'Badge Position & Size', paths: ['bubble.badge.position', 'bubble.badge.size'], keys: ['badgePlacement'], note: 'The unread count comes with the chat backend; the badge’s size is the design system’s.' },
+              { label: 'Badge Offset (X, Y)', paths: ['bubble.badge.offsetX', 'bubble.badge.offsetY'], status: 'dropped', note: 'The badge’s look comes from the design system; its place, tone and pulse are set above.', control: { type: 'number' } },
+              { label: 'Badge Font Size & Weight', paths: ['bubble.badge.fontSize', 'bubble.badge.fontWeight'], status: 'dropped', note: 'The badge’s look comes from the design system; its place, tone and pulse are set above.', control: { type: 'number' } },
+              { label: 'Badge BG & Text Color', paths: ['bubble.badge.backgroundColor', 'bubble.badge.textColor'], keys: ['badgeTone'], note: 'Each tone’s colours come from the design system.' },
+              { label: 'Badge Border Width & Color', paths: ['bubble.badge.borderWidth', 'bubble.badge.borderColor'], status: 'dropped', note: 'The badge’s look comes from the design system; its place, tone and pulse are set above.', control: { type: 'number' } },
+              { label: 'Badge Padding', paths: ['bubble.badge.padding'], status: 'dropped', note: 'The badge’s look comes from the design system; its place, tone and pulse are set above.', control: { type: 'text' } },
+              { label: 'Badge Shadow & Animation', paths: ['bubble.badge.boxShadow', 'bubble.badge.animation'], keys: ['badgePulse'], note: 'The ring around the badge comes from the design system.' },
             ],
           },
           {
@@ -262,7 +264,6 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: 'General Settings',
             description: 'Core layout, size, and spacing of the chatbar launcher.',
             rows: [
-              { label: 'Layout Type', paths: ['chatbar.layout'], keys: ['trigger'] },
               { label: 'Stacking Gap (px)', paths: ['chatbar.stackGap'], tokens: ['spacing.m'] },
               { label: 'Chatbar Size (Width x Height)', paths: ['chatbar.width', 'chatbar.height'], keys: ['chatbarSize'] },
               { label: 'Padding', paths: ['chatbar.padding'], tokens: ['spacing.s', 'spacing.l'] },
@@ -296,11 +297,11 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
               { label: 'Text Size & Letter Spacing', paths: ['chatbar.textSize', 'chatbar.letterSpacing'], tokens: ['font.size.300', 'font.weight.semibold'] },
               { label: 'Text Color', paths: ['chatbar.textColor'], tokens: ['color.foreground.on-brand'] },
               { label: 'Icon Type & Name', paths: ['chatbar.iconType', 'chatbar.lucideIcon'], keys: ['chatbarIcon'] },
-              { label: 'Icon Color & Image URL', paths: ['chatbar.iconColor', 'chatbar.iconImageUrl'], status: 'image', control: { type: 'text' } },
+              { label: 'Icon Color & Image URL', paths: ['chatbar.iconColor', 'chatbar.iconImageUrl'], keys: ['chatbarImage'], note: 'The icon’s colour comes from the design system.' },
               { label: 'Custom SVG Markup', paths: ['chatbar.customSvg'], status: 'dropped', note: 'Not carried over: custom SVG markup in the configuration.', control: { type: 'textarea' } },
               { label: 'Icon Size (Width x Height)', paths: ['chatbar.iconWidth', 'chatbar.iconHeight'], status: 'note', note: 'Follows the chat bar size (Chatbar Size).', control: { type: 'number' } },
-              { label: 'Icon Fit & Opacity', paths: ['chatbar.iconFit', 'chatbar.iconOpacity'], status: 'image', control: { type: 'select', options: ['contain', 'cover'] } },
-              { label: 'Icon Blend Mode', paths: ['chatbar.iconBlend'], status: 'image', control: { type: 'select', options: ['normal', 'screen', 'overlay'] } },
+              { label: 'Icon Fit & Opacity', paths: ['chatbar.iconFit', 'chatbar.iconOpacity'], status: 'dropped', note: 'The image is contained in the icon’s place, fully opaque.', control: { type: 'select', options: ['contain', 'cover'] } },
+              { label: 'Icon Blend Mode', paths: ['chatbar.iconBlend'], status: 'dropped', note: 'The image is drawn as it is, without blending.', control: { type: 'select', options: ['normal', 'screen', 'overlay'] } },
             ],
           },
         ],
@@ -361,7 +362,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             description: "Appearance of the agent's profile picture next to messages.",
             rows: [
               { label: 'Avatar BG & Text Color', paths: ['chatWindow.agentAvatarBg', 'chatWindow.agentAvatarColor'], tokens: ['color.brand.background', 'color.foreground.on-brand'] },
-              { label: 'Avatar Image URL', paths: ['chatWindow.agentAvatarUrl'], status: 'image', control: { type: 'text' } },
+              { label: 'Avatar Image URL', paths: ['chatWindow.agentAvatarUrl'], status: 'backend', note: 'The agent’s picture comes with the agent’s profile from the chat backend.', control: { type: 'text' } },
             ],
           },
           {
@@ -398,7 +399,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
               { label: 'Powered By Text', paths: ['chatWindow.poweredByText'], keys: ['poweredBy'] },
               { label: 'Powered By Link', paths: ['chatWindow.poweredByLink'], keys: ['poweredByLink'] },
               { label: 'Branding Text Color', paths: ['chatWindow.poweredByColor'], tokens: ['color.brand.foreground'] },
-              { label: 'Branding Logo SVG', paths: ['chatWindow.poweredByLogo'], status: 'image', control: { type: 'textarea' } },
+              { label: 'Branding Logo SVG', paths: ['chatWindow.poweredByLogo'], status: 'dropped', note: 'SVG markup is not carried over: it could run in the chat window. The footer is its text, with an optional link.', control: { type: 'textarea' } },
             ],
           },
           {
@@ -406,11 +407,12 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             description: 'Optional features: modern UI, typing indicator, attachments, and ticks.',
             rows: [
               { label: 'Modern UI Layout', paths: ['chatWindow.modernUi'], keys: ['consent'] },
-              { label: 'Typing Indicator', paths: ['chatWindow.typingIndicator'], status: 'backend', control: { type: 'checkbox', checked: false } },
+              { label: 'Typing Indicator', paths: ['chatWindow.typingIndicator'], keys: ['typingIndicator'] },
               { label: 'Attachments Enabled', paths: ['chatWindow.attachmentsEnabled'], keys: ['attachments'] },
               { label: 'Chat options menu', paths: [], keys: ['transcript'] },
-              { label: 'Message Ticks Enabled', paths: ['chatWindow.ticksEnabled'], status: 'backend', control: { type: 'checkbox', checked: false } },
-              { label: 'Sent & Read Tick Color', paths: ['chatWindow.sentTickColor', 'chatWindow.readTickColor'], status: 'backend', control: { type: 'color' } },
+              { label: 'Quick replies', paths: [], keys: ['quickReplies'] },
+              { label: 'Message Ticks Enabled', paths: ['chatWindow.ticksEnabled'], keys: ['deliveryTicks'] },
+              { label: 'Sent & Read Tick Color', paths: ['chatWindow.sentTickColor', 'chatWindow.readTickColor'], status: 'dropped', note: 'The ticks’ colours come from the design system.', control: { type: 'color' } },
             ],
           },
           {
@@ -478,6 +480,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             rows: [
               { label: 'Welcome Title Text', paths: ['chatWindow.welcome.title'], keys: ['welcomeHeading'] },
               { label: 'Logo icon', paths: [], keys: ['welcomeIcon'] },
+              { label: 'Logo image', paths: [], keys: ['welcomeLogo'] },
               { label: 'Header Text Color & Title Size', paths: ['chatWindow.welcome.headerTextColor', 'chatWindow.welcome.titleFontSize'], keys: ['welcomeHeadingSize'], tokens: ['color.foreground.on-brand'] },
               { label: 'Limit lines', paths: [], keys: ['welcomeClamp'] },
               { label: 'Welcome Description', paths: ['chatWindow.welcome.description'], keys: ['welcomeDescription'] },
@@ -490,7 +493,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: 'Online Agents Avatars',
             description: 'Profile images and border styling for the online agents stack.',
             rows: [
-              { label: 'Avatar URLs (comma separated)', paths: ['chatWindow.welcome.avatars'], status: 'image', control: { type: 'textarea' } },
+              { label: 'Avatar URLs (comma separated)', paths: ['chatWindow.welcome.avatars'], keys: ['welcomeTeam', 'welcomeTeamPhotos'], note: 'Separated by | rather than commas: a name may hold a comma.' },
               { label: 'Avatar Border Color', paths: ['chatWindow.welcome.avatarBorderColor'], tokens: ['color.surface.card'] },
             ],
           },
@@ -538,9 +541,8 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             description: '',
             rows: [
               { label: 'Greet Card Popup', paths: ['greetWindow.enabled'], status: 'note', note: 'The greeting is on when it has a headline or a message (Appearance, Floating Greet Card Details).', control: { type: 'checkbox', checked: false } },
-              { label: 'Quick Greet Input', paths: ['greetWindow.inputBox.enabled'], keys: ['greetInput'] },
               { label: 'Welcome Dashboard', paths: ['chatWindow.welcome.enabled'], keys: ['welcome'] },
-              { label: 'Launcher Style', paths: ['chatbar.enabled'], status: 'note', note: 'Choose the trigger in Appearance, Chatbar Trigger Details: Layout Type (the launcher, the chat bar or the chat card).', control: { type: 'checkbox', checked: false } },
+              { label: 'Launcher Style', paths: ['chatbar.enabled'], status: 'note', note: 'Choose the trigger in Appearance, Global Brand & Theme Controls: Layout Type (the launcher, the chat bar or the chat card).', control: { type: 'checkbox', checked: false } },
               { label: 'Corner', paths: [], keys: ['corner'] },
               { label: 'Offset Bottom (px)', paths: ['bubble.offsetBottom'], status: 'dropped', note: 'Not carried over: the loader docks the launcher and the chat window in the page corner.', control: { type: 'number' } },
               { label: 'Offset Right (px)', paths: ['bubble.offsetRight'], status: 'dropped', note: 'Not carried over: the loader docks the launcher and the chat window in the page corner.', control: { type: 'number' } },
@@ -591,10 +593,10 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: '',
             description: '',
             rows: [
-              { label: 'Voice call', paths: ['features.voiceCallMaster'], status: 'backend', control: { type: 'checkbox', checked: false } },
+              { label: 'Voice call', paths: ['features.voiceCallMaster'], keys: ['voiceCall'] },
               { label: 'Enable voice call for Agents', paths: ['features.voiceCallAgents'], status: 'backend', control: { type: 'checkbox', checked: false } },
               { label: 'Enable voice call for Visitors', paths: ['features.voiceCallVisitors'], status: 'backend', control: { type: 'checkbox', checked: false } },
-              { label: 'Video call', paths: ['features.videoCallMaster'], status: 'backend', control: { type: 'checkbox', checked: false } },
+              { label: 'Video call', paths: ['features.videoCallMaster'], keys: ['videoCall'] },
               { label: 'Enable video call for Agents', paths: ['features.videoCallAgents'], status: 'backend', control: { type: 'checkbox', checked: false } },
               { label: 'Enable video call for Visitors', paths: ['features.videoCallVisitors'], status: 'backend', control: { type: 'checkbox', checked: false } },
               { label: 'Disable the visitor camera', paths: ['features.disableVisitorCamera'], status: 'backend', control: { type: 'checkbox', checked: false } },
@@ -619,8 +621,8 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: 'Live Chat Form',
             description: '',
             rows: [
-              { label: 'Pre Chat Form', paths: ['forms.preChat.enabled', 'forms.preChat.selectedForm'], status: 'backend', control: { type: 'checkbox', checked: true } },
-              { label: 'Post Chat Form', paths: ['forms.postChat.enabled', 'forms.postChat.selectedForm'], status: 'backend', control: { type: 'checkbox', checked: false } },
+              { label: 'Pre Chat Form', paths: ['forms.preChat.enabled', 'forms.preChat.selectedForm'], keys: ['prechat'], note: 'Choosing the form’s fields comes with the chat backend.' },
+              { label: 'Post Chat Form', paths: ['forms.postChat.enabled', 'forms.postChat.selectedForm'], keys: ['postchat'], note: 'Choosing the form’s fields comes with the chat backend.' },
             ],
           },
           {
@@ -685,7 +687,7 @@ export const chatWidgetCatalog: readonly CatalogTab[] = [
             title: '',
             description: '',
             rows: [
-              { label: 'Upload Icon', paths: ['notif-icon-file-input'], status: 'image', control: { type: 'file' } },
+              { label: 'Upload Icon', paths: ['notif-icon-file-input'], status: 'backend', control: { type: 'file' } },
               { label: 'Headline', paths: ['notification.headline'], status: 'backend', control: { type: 'text', value: 'Notifications Head' } },
               { label: 'Description', paths: ['notification.description'], status: 'backend', control: { type: 'text', value: 'Would you like to receive notifications on latest updates?' } },
               { label: 'Approve Button Text', paths: ['notification.approveText'], status: 'backend', control: { type: 'text', value: 'OK' } },

@@ -22,8 +22,11 @@
  * Its copy and features come from the loader's `data-*` attributes, passed in
  * the URL (`params.chat`, see `EmbedChat`): the brand and agent names, the
  * agent's presence, expand, the options menu items, the end-chat dialog's copy,
- * the welcome card (or none), a consent note, the composer's placeholder and
- * tools, and a "Powered by" footer.
+ * the welcome card (or none) with its logo image and team avatars, a consent
+ * note, the quick replies under the agent's first message, the composer's
+ * placeholder and tools, and a "Powered by" footer. The settings for the chat
+ * backend's features (typing indicator, delivery ticks, calls, pre- and
+ * post-chat forms) are read but wait for the backend.
  *
  * The conversation is local until the chat backend lands; the composer is
  * enabled only while the session is authenticated (`./session`). Signed out,
@@ -34,7 +37,7 @@ import { isIconName, type CropDetail, type DsChatComposer, type DsChatStatus, ty
 import { applySelection } from '@ds/engine';
 import { html, nothing, render, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { cdnBase, CHAT_DEFAULTS, readPanelParams, sessionUrl, tokensUrl, type EmbedChat, type PanelParams } from '../config';
+import { cdnBase, CHAT_DEFAULTS, listItems, readPanelParams, sessionUrl, tokensUrl, type EmbedChat, type PanelParams } from '../config';
 import { loadSystemFonts } from '../fonts';
 import { envelope, listen, parseLoaderMessage, type LoaderMessage, type PanelMessage } from '../protocol';
 import { PanelSession, type AuthState } from './session';
@@ -55,7 +58,6 @@ type Overlay = '' | 'options' | 'attach' | 'emoji';
 
 // Placeholder conversation content until the chat backend lands.
 const GREETING = 'Hi! How can we help you today?';
-const REPLIES = ['Track my order', 'Talk to a person'];
 /** Pictures larger than this are refused before they are read. */
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
@@ -114,6 +116,9 @@ function start(params: PanelParams): void {
   const welcomeIcon = iconOr(chat.welcomeIcon, 'data-welcome-icon', '');
   const welcomeStartIcon = iconOr(chat.welcomeStartIcon, 'data-welcome-start-icon', CHAT_DEFAULTS.welcomeStartIcon as IconName) || 'send';
   const optionsMenu = chat.transcript || chat.endChat;
+  const replies = listItems(chat.quickReplies);
+  const photos = listItems(chat.welcomeTeamPhotos);
+  const team = listItems(chat.welcomeTeam).map((name, i) => (photos[i] ? { name, src: photos[i] } : { name }));
   const state = {
     view: 'welcome' as View,
     messages: [] as ChatMessage[],
@@ -208,7 +213,7 @@ function start(params: PanelParams): void {
   const seedConversation = () => {
     if (!state.messages.length) {
       push({ sender: 'other', author: chat.agentName, text: GREETING });
-      state.replies = REPLIES;
+      state.replies = replies;
     }
   };
 
@@ -356,9 +361,12 @@ function start(params: PanelParams): void {
           heading-size=${chat.welcomeHeadingSize}
           ?clamp=${chat.welcomeClamp}
           start-icon=${welcomeStartIcon}
+          .avatars=${team}
+          avatars-label=${team.length ? `${chat.brand} team` : ''}
           @ds-start=${startChat}
           @ds-close=${() => post(params, { type: 'close' })}
-        ></ds-welcome-card>`;
+          >${chat.welcomeLogo ? html`<img slot="logo" src=${chat.welcomeLogo} alt=${`${chat.brand} logo`} />` : nothing}</ds-welcome-card
+        >`;
       }
       case 'closed':
         return html`<ds-chat-status state="closed" @ds-start-new=${restart}></ds-chat-status>`;

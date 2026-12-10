@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertTokensShape,
+  BADGE_CHOICES,
+  BADGE_DEFAULTS,
   cdnBase,
+  listItems,
   CHAT_DEFAULTS,
   CHAT_LABEL_MAX_LENGTH,
   CHAT_NAME_MAX_LENGTH,
@@ -39,6 +42,7 @@ describe('loader config (data-* attributes)', () => {
       layout: LAYOUT_DEFAULTS,
       launcher: LAUNCHER_DEFAULTS,
       chatbar: CHATBAR_DEFAULTS,
+      badge: BADGE_DEFAULTS,
       chat: CHAT_DEFAULTS,
     });
     expect(readEmbedConfig({ system: 'default', mode: 'dark', dir: 'rtl' })).toMatchObject({ system: 'default', mode: 'dark', dir: 'rtl', chat: CHAT_DEFAULTS });
@@ -55,6 +59,8 @@ describe('loader config (data-* attributes)', () => {
       launcherAttention: 'wiggle',
       launcherIcon: 'help-circle',
       launcherOpenIcon: 'chevron-down',
+      launcherImage: ' https://acme.example/logo.svg ',
+      launcherIconFill: '',
     };
     expect(readEmbedConfig(dataset).launcher).toEqual({
       size: 'lg',
@@ -65,7 +71,11 @@ describe('loader config (data-* attributes)', () => {
       attention: 'wiggle',
       icon: 'help-circle',
       openIcon: 'chevron-down',
+      image: 'https://acme.example/logo.svg',
+      iconFill: true,
     });
+    expect(() => readEmbedConfig({ system: 'acme', launcherImage: 'javascript:alert(1)' })).toThrow(/data-launcher-image/);
+    expect(() => readEmbedConfig({ system: 'acme', launcherImage: 'http://acme.example/a.png' })).toThrow(/https only/);
     expect(readEmbedConfig({ system: 'acme', launcherHideOnOpen: 'false' }).launcher.hideOnOpen).toBe(false);
     expect(() => readEmbedConfig({ system: 'acme', launcherSize: 'xl' })).toThrow('[ds-chat] invalid data-launcher-size "xl" (md, sm, lg)');
     expect(() => readEmbedConfig({ system: 'acme', launcherRing: 'glow' })).toThrow(/data-launcher-ring/);
@@ -95,6 +105,7 @@ describe('loader config (data-* attributes)', () => {
       chatbarHideOnOpen: 'true',
       chatbarTruncate: '',
       chatbarHoverZoom: 'true',
+      chatbarImage: 'https://acme.example/mark.png',
     };
     expect(readEmbedConfig(dataset).chatbar).toEqual({
       text: 'Talk to us',
@@ -110,8 +121,22 @@ describe('loader config (data-* attributes)', () => {
       hideOnOpen: true,
       truncate: true,
       hoverZoom: true,
+      image: 'https://acme.example/mark.png',
     });
     expect(readEmbedConfig({ system: 'acme', chatbarText: '  ', chatbarCta: '' }).chatbar).toEqual(CHATBAR_DEFAULTS);
+    expect(() => readEmbedConfig({ system: 'acme', chatbarImage: 'logo.png' })).toThrow(/data-chatbar-image/);
+  });
+
+  it('reads the unread badge (data-badge-*) for every trigger', () => {
+    expect(readEmbedConfig({ system: 'acme' }).badge).toEqual(BADGE_DEFAULTS);
+    expect(readEmbedConfig({ system: 'acme', badgePlacement: 'bottom-start', badgeTone: 'info', badgePulse: '' }).badge).toEqual({
+      placement: 'bottom-start',
+      tone: 'info',
+      pulse: true,
+    });
+    expect(() => readEmbedConfig({ system: 'acme', badgePlacement: 'top-left' })).toThrow(/data-badge-placement/);
+    expect(() => readEmbedConfig({ system: 'acme', badgeTone: 'pink' })).toThrow(/data-badge-tone/);
+    expect(() => readEmbedConfig({ system: 'acme', badgePulse: 'yes' })).toThrow(/data-badge-pulse/);
     expect(() => readEmbedConfig({ system: 'acme', chatbarShape: 'square' })).toThrow(/data-chatbar-shape/);
     expect(() => readEmbedConfig({ system: 'acme', chatbarCta: 'x'.repeat(CHAT_LABEL_MAX_LENGTH + 1) })).toThrow(/data-chatbar-cta/);
   });
@@ -296,6 +321,8 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
       welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
       placeholder: 'Ask away', attachments: 'false', emoji: 'false', sendIcon: 'arrow-up', poweredBy: 'Acme',
       poweredByLink: 'https://acme.example/about', welcomeClamp: '', maxLength: '500',
+      welcomeLogo: 'https://acme.example/logo.svg', welcomeTeam: ' Sarah Chen | Omar Haddad |', welcomeTeamPhotos: 'https://acme.example/sarah.jpg',
+      quickReplies: 'Pricing | Talk to sales', typingIndicator: '', deliveryTicks: 'true', voiceCall: '', videoCall: 'true', prechat: '', postchat: 'true',
     };
     expect(chat(full)).toEqual({
       brand: 'Acme', agentName: 'Sarah', presence: 'online', expandable: false, transcript: false, endChat: true,
@@ -305,7 +332,17 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
       welcomeIcon: 'sparkles', welcomeHeadingSize: 'lg', welcomeStartIcon: 'arrow-up', consent: 'By chatting you agree.',
       placeholder: 'Ask away', attachments: false, emoji: false, sendIcon: 'arrow-up', poweredBy: 'Acme',
       poweredByLink: 'https://acme.example/about', welcomeClamp: true, maxLength: 500,
+      welcomeLogo: 'https://acme.example/logo.svg', welcomeTeam: 'Sarah Chen|Omar Haddad', welcomeTeamPhotos: 'https://acme.example/sarah.jpg',
+      quickReplies: 'Pricing|Talk to sales', typingIndicator: true, deliveryTicks: true, voiceCall: true, videoCall: true, prechat: true, postchat: true,
     });
+  });
+
+  it('reads lists separated by |: no quick replies when empty, the built-in ones when absent', () => {
+    expect(chat({}).quickReplies).toBe('Track my order|Talk to a person');
+    expect(chat({ quickReplies: '' }).quickReplies).toBe('');
+    expect(chat({ quickReplies: ' | ' }).quickReplies).toBe('');
+    expect(listItems(chat({ quickReplies: 'Yes, please|No' }).quickReplies)).toEqual(['Yes, please', 'No']);
+    expect(listItems('')).toEqual([]);
   });
 
   it.each([
@@ -330,6 +367,14 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
     [{ maxLength: '12.5' }, /whole number/],
     [{ maxLength: String(CHAT_MAX_MESSAGE_LENGTH + 1) }, /data-max-length/],
     [{ welcomeClamp: 'yes' }, /data-welcome-clamp/],
+    [{ welcomeLogo: 'data:image/png;base64,AAAA' }, /data-welcome-logo/],
+    [{ welcomeTeam: 'a|b|c|d|e|f' }, /more than 5 items/],
+    [{ welcomeTeam: 'x'.repeat(CHAT_NAME_MAX_LENGTH + 1) }, /data-welcome-team/],
+    [{ welcomeTeamPhotos: 'https://a.example/1.jpg|javascript:alert(1)' }, /data-welcome-team-photos/],
+    [{ quickReplies: 'a|b|c|d|e' }, /more than 4 items/],
+    [{ quickReplies: 'x'.repeat(CHAT_LABEL_MAX_LENGTH + 1) }, /data-quick-replies/],
+    [{ typingIndicator: 'on' }, /data-typing-indicator/],
+    [{ prechat: '1' }, /data-prechat/],
   ])('rejects %o', (dataset, error) => {
     expect(() => chat(dataset as DOMStringMap)).toThrow(error);
   });
@@ -365,8 +410,20 @@ describe('widget attributes (the Studio snippet)', () => {
   const full: EmbedWidget = {
     hint: { text: 'Need help?', trigger: 'always', placement: 'top', arrow: false, tone: 'brand', shape: 'pill', size: 'md', outline: true, elevation: 'high' },
     layout: { trigger: 'chatcard', corner: 'start' },
-    launcher: { size: 'lg', shape: 'rounded', ring: 'always', hideOnOpen: true, hoverDots: true, attention: 'pulse', icon: 'help-circle', openIcon: 'chevron-down' },
-    chatbar: { ...CHATBAR_DEFAULTS, text: 'Talk to us', cardText: 'Fast replies', tone: 'brand', hoverZoom: true },
+    launcher: {
+      size: 'lg',
+      shape: 'rounded',
+      ring: 'always',
+      hideOnOpen: true,
+      hoverDots: true,
+      attention: 'pulse',
+      icon: 'help-circle',
+      openIcon: 'chevron-down',
+      image: 'https://acme.example/logo.svg',
+      iconFill: true,
+    },
+    chatbar: { ...CHATBAR_DEFAULTS, text: 'Talk to us', cardText: 'Fast replies', tone: 'brand', hoverZoom: true, image: 'https://acme.example/mark.png' },
+    badge: { placement: 'bottom-start', tone: 'brand', pulse: true },
     greeting: {
       heading: 'Welcome',
       text: 'Questions about your order?',
@@ -382,8 +439,29 @@ describe('widget attributes (the Studio snippet)', () => {
       inputPlacement: 'below',
       inputDelay: 1.5,
       placeholder: 'Ask us',
+      image: 'https://acme.example/wave.gif',
     },
-    chat: { ...CHAT_DEFAULTS, brand: 'Acme', presence: 'online', welcome: false, welcomeLayout: 'boxed', attachments: false, poweredByLink: 'https://acme.example/', welcomeClamp: true, maxLength: 300 },
+    chat: {
+      ...CHAT_DEFAULTS,
+      brand: 'Acme',
+      presence: 'online',
+      welcome: false,
+      welcomeLayout: 'boxed',
+      attachments: false,
+      poweredByLink: 'https://acme.example/',
+      welcomeClamp: true,
+      maxLength: 300,
+      welcomeLogo: 'https://acme.example/logo.svg',
+      welcomeTeam: 'Sarah Chen|Omar Haddad',
+      welcomeTeamPhotos: 'https://acme.example/sarah.jpg',
+      quickReplies: 'Pricing|Billing, invoices|Talk to sales',
+      typingIndicator: true,
+      deliveryTicks: true,
+      voiceCall: true,
+      videoCall: true,
+      prechat: true,
+      postchat: true,
+    },
   };
 
   it('is empty for the defaults', () => {
@@ -406,6 +484,13 @@ describe('widget attributes (the Studio snippet)', () => {
     expect(names).toContain('data-greet-input-delay');
     expect(names).toContain('data-launcher-hover-dots');
     expect(names).toEqual(expect.arrayContaining(['data-trigger', 'data-corner', 'data-chatbar-card-text', 'data-chatbar-hover-zoom', 'data-max-length', 'data-welcome-clamp']));
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'data-launcher-image', 'data-launcher-icon-fill', 'data-chatbar-image', 'data-badge-placement', 'data-badge-tone', 'data-badge-pulse',
+        'data-greet-image', 'data-welcome-logo', 'data-welcome-team', 'data-welcome-team-photos', 'data-quick-replies',
+        'data-typing-indicator', 'data-delivery-ticks', 'data-voice-call', 'data-video-call', 'data-prechat', 'data-postchat',
+      ]),
+    );
     expect(embedAttributes({ layout: { ...LAYOUT_DEFAULTS, trigger: 'chatbar' }, chat: CHAT_DEFAULTS })).toEqual([['data-trigger', 'chatbar']]);
     expect(names).toContain('data-welcome-layout');
     expect(names).not.toContain('data-agent-name');
@@ -424,6 +509,7 @@ describe('widget attributes (the Studio snippet)', () => {
     expect(readWidget({}).launcher).toEqual(LAUNCHER_DEFAULTS);
     expect(readWidget({}).layout).toEqual(LAYOUT_DEFAULTS);
     expect(readWidget({}).chatbar).toEqual(CHATBAR_DEFAULTS);
+    expect(readWidget({}).badge).toEqual(BADGE_DEFAULTS);
   });
 
   it('exports the choices the readers accept, the first being the default', () => {
@@ -432,6 +518,7 @@ describe('widget attributes (the Studio snippet)', () => {
       ...Object.entries(GREET_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ greet: 'x', [`greet${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).greeting![k as keyof typeof GREET_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
       ...Object.entries(LAUNCHER_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [`launcher${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).launcher[k as keyof typeof LAUNCHER_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
       ...Object.entries(LAYOUT_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [k]: v }).layout[k as keyof typeof LAYOUT_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
+      ...Object.entries(BADGE_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [`badge${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).badge[k as keyof typeof BADGE_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
       ...Object.entries(CHATBAR_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [`chatbar${k[0]!.toUpperCase()}${k.slice(1)}`]: v }).chatbar[k as keyof typeof CHATBAR_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
       ...Object.entries(CHAT_CHOICES).map(([k, values]) => [k, values, (v: string) => readWidget({ [k]: v }).chat[k as keyof typeof CHAT_CHOICES]] as [string, readonly string[], (value: string) => unknown]),
     ];

@@ -4,7 +4,7 @@
  * and saving or resetting them touches nothing else of the tenant's embed settings.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { CHAT_DEFAULTS, CHATBAR_DEFAULTS, GREET_DEFAULTS, HINT_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, readWidget, type EmbedWidget } from '@ds/embed/config';
+import { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, GREET_DEFAULTS, HINT_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, readWidget, type EmbedWidget } from '@ds/embed/config';
 import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
 import { parseWidget } from '../src/server/studio/validation';
 import { datasetKey, defaultWidget, escapeAttribute, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
@@ -73,7 +73,7 @@ describe('parseWidget (the loader readers decide)', () => {
   });
 
   it('a partial save gives every missing group and field its default', () => {
-    const groups = { layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS };
+    const groups = { layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS, badge: BADGE_DEFAULTS };
     expect(parsed(form({ brand: 'Acme' }))).toEqual({ ...groups, chat: { ...CHAT_DEFAULTS, brand: 'Acme' } });
     // Hint choices without a hint text, greeting choices without a heading or text: no hint, no greeting.
     expect(parsed(form({ hintTone: 'brand', greetMediaSize: 'lg' }))).toEqual({ ...groups, chat: CHAT_DEFAULTS });
@@ -128,7 +128,40 @@ describe('parseWidget (the loader readers decide)', () => {
   });
 
   it('ignores fields that are not settings (a tenant id is never read from the form)', () => {
-    expect(parsed(form({ tenant: 'globex', system: 'globex', greetImage: 'https://evil.example/x.png', greet: 'Hi' })).greeting).not.toHaveProperty('image');
+    const widget = parsed(form({ tenant: 'globex', system: 'globex', greet: 'Hi' }));
+    expect(widget).not.toHaveProperty('tenant');
+    expect(widget).not.toHaveProperty('system');
+  });
+
+  it('reads the image URLs, the badge, the team, the quick replies and the backend features', () => {
+    const widget = parsed(
+      form({
+        greet: 'Hi',
+        greetImage: 'https://acme.example/wave.gif',
+        launcherImage: 'https://acme.example/logo.svg',
+        launcherIconFill: 'true',
+        chatbarImage: 'https://acme.example/mark.png',
+        badgeTone: 'brand',
+        badgePulse: 'true',
+        welcomeLogo: 'https://acme.example/logo.svg',
+        welcomeTeam: 'Sarah | Omar',
+        quickReplies: '',
+        voiceCall: 'true',
+        prechat: 'true',
+      }),
+    );
+    expect(widget.greeting?.image).toBe('https://acme.example/wave.gif');
+    expect(widget.launcher).toMatchObject({ image: 'https://acme.example/logo.svg', iconFill: true });
+    expect(widget.chatbar?.image).toBe('https://acme.example/mark.png');
+    expect(widget.badge).toEqual({ ...BADGE_DEFAULTS, tone: 'brand', pulse: true });
+    expect(widget.chat).toMatchObject({ welcomeLogo: 'https://acme.example/logo.svg', welcomeTeam: 'Sarah|Omar', quickReplies: '', voiceCall: true, prechat: true });
+    // Back into the form's values, and the same settings again.
+    expect(parsed(submitted(widgetValues(widget)))).toEqual(widget);
+  });
+
+  it('refuses an image that is not an https URL, naming its field', () => {
+    const result = parseWidget(form({ welcomeLogo: 'javascript:alert(1)' }));
+    expect(result.ok).toBe(false);
   });
 
   it('datasetKey is the dataset name of an attribute', () => {
@@ -198,6 +231,7 @@ describe('storedWidget and widgetValues', () => {
       hint: older.hint,
       launcher: { ...LAUNCHER_DEFAULTS, size: 'lg' },
       chatbar: CHATBAR_DEFAULTS,
+      badge: BADGE_DEFAULTS,
       chat: { ...CHAT_DEFAULTS, brand: 'Acme' },
     });
     expect(widgetValues(storedWidget(older))).toMatchObject({ trigger: 'launcher', launcherSize: 'lg', launcherIcon: '', chatbarText: CHATBAR_DEFAULTS.text, maxLength: '0', brand: 'Acme' });

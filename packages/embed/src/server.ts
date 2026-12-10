@@ -31,13 +31,17 @@ export const SHORT_TTL = 'public, max-age=300';
 /** Plain URL paths only: letters, digits, `.`, `_`, `-` and single slashes. Anything percent-encoded is refused. */
 export const CANONICAL_PATH = /^(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$/;
 
-/** The panel's policy: same-origin scripts, styles, images, fonts and connections only; framed only by `frameAncestors`. */
+/**
+ * The panel's policy: same-origin scripts, styles, fonts and connections only; images from our origin,
+ * `data:` (the visitor's cropped pictures) and https (the tenant's welcome logo and team photos,
+ * `data-welcome-logo`, `data-welcome-team-photos`); framed only by `frameAncestors`.
+ */
 export function panelCsp(frameAncestors: string): string {
   return [
     "default-src 'none'",
     "script-src 'self'",
     "style-src 'self'",
-    "img-src 'self' data:",
+    "img-src 'self' data: https:",
     "font-src 'self'",
     "connect-src 'self'",
     `frame-ancestors ${frameAncestors}`,

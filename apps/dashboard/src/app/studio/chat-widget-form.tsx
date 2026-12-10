@@ -9,8 +9,8 @@
  *   them with the loader's own `readWidget`, and saving validates them again on the server.
  * - Looks are the design system's tokens: shown with the tenant's published values, edited in the
  *   Studio.
- * - The rest is shown disabled, with the reason (the chat backend, image uploads, a component
- *   option the embed does not expose, or not carried over).
+ * - The rest is shown disabled, with the reason (the chat backend, a component option the embed
+ *   does not expose, or not carried over).
  *
  * Without JavaScript every tab and accordion is still in the page (the tabs need script), and the
  * form submits as usual.
@@ -18,9 +18,12 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
 import { Button, cn } from '@ds/react';
 import {
+  BADGE_CHOICES,
   CHAT_CHOICES,
   CHAT_LABEL_MAX_LENGTH,
   CHAT_MAX_MESSAGE_LENGTH,
+  CHAT_REPLIES_MAX,
+  CHAT_TEAM_MAX,
   CHATBAR_CHOICES,
   CHAT_NAME_MAX_LENGTH,
   CHAT_TEXT_MAX_LENGTH,
@@ -38,20 +41,27 @@ import {
 } from '@ds/embed/config';
 import { colorModes, type ColorMode, type DesignSystem } from '@ds/tokens';
 import { resetWidgetAction, saveWidgetAction } from './actions';
+import { SystemField } from './system-context';
 import { chatWidgetCatalog, type CatalogRow, type CatalogSection, type CatalogStatus, type OldControl } from './chat-widget-catalog';
-import { ChatWidgetPreview, previewAreaOf, previewDevices, type PreviewArea, type PreviewDevice } from './chat-widget-preview';
+import { ChatWidgetPreview, previewAreaOf, previewDevices, type PreviewDevice, type PreviewFocus } from './chat-widget-preview';
 import { CodeBlock } from './code-block';
 import { CheckboxField, controlClass, Field, FormStatus } from './ui';
 import { useFormAction } from './use-form-action';
 
 type FieldSpec =
-  | { key: string; label: string; kind: 'text'; max: number; hint?: string; placeholder?: string }
+  | { key: string; label: string; kind: 'text'; max: number; hint?: string; placeholder?: string; url?: boolean }
   | { key: string; label: string; kind: 'choice'; options: readonly string[]; hint?: string }
   | { key: string; label: string; kind: 'flag'; hint?: string }
   | { key: string; label: string; kind: 'seconds'; hint?: string }
   | { key: string; label: string; kind: 'count'; max: number; hint?: string };
 
-const text = (key: string, label: string, max: number, extra: { hint?: string; placeholder?: string } = {}): FieldSpec => ({ key, label, kind: 'text', max, ...extra });
+const text = (key: string, label: string, max: number, extra: { hint?: string; placeholder?: string; url?: boolean } = {}): FieldSpec => ({ key, label, kind: 'text', max, ...extra });
+/** The longest URL a field takes. */
+const URL_MAX = 2048;
+/** An image's address: https only (http only on localhost). */
+const image = (key: string, label: string, hint: string): FieldSpec => text(key, label, URL_MAX, { hint: `${hint} An https address (http only on localhost).`, placeholder: 'https://', url: true });
+/** A feature of the chat backend: saved now, shown on the site once the backend is connected. */
+const backend = (key: string, label: string): FieldSpec => flag(key, label, 'Needs the chat backend: saved in the snippet now, shown on your site once the backend is connected. The preview shows it already.');
 const choice = (key: string, label: string, options: readonly string[], hint?: string): FieldSpec => ({ key, label, kind: 'choice', options, ...(hint ? { hint } : {}) });
 const flag = (key: string, label: string, hint?: string): FieldSpec => ({ key, label, kind: 'flag', ...(hint ? { hint } : {}) });
 const seconds = (key: string, label: string, hint?: string): FieldSpec => ({ key, label, kind: 'seconds', ...(hint ? { hint } : {}) });
@@ -73,12 +83,22 @@ export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.from
     text('welcomeStartIcon', 'Start button icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. send.' }),
     text('welcomeReplyTime', 'Reply time', GREET_PLACEHOLDER_MAX_LENGTH, { placeholder: 'Typically replies in a few minutes' }),
     text('welcomeIcon', 'Logo icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. sparkles; empty for none.' }),
+    image('welcomeLogo', 'Logo image', 'Your logo in the logo’s place, instead of the icon; empty for the icon.'),
+    text('welcomeTeam', 'Team names', CHAT_TEAM_MAX * (CHAT_NAME_MAX_LENGTH + 1), { hint: `Up to ${CHAT_TEAM_MAX} names separated by |, shown as avatars; empty for none.`, placeholder: 'Sarah Chen | Omar Haddad' }),
+    text('welcomeTeamPhotos', 'Team photos', CHAT_TEAM_MAX * (URL_MAX + 1), { hint: 'Their photos, in the same order, separated by |; an avatar without one shows initials. https addresses.', placeholder: 'https://…/sarah.jpg | https://…/omar.jpg', url: true }),
     choice('welcomeLayout', 'Layout', CHAT_CHOICES.welcomeLayout, 'card, plain (the old normal) or boxed (the old glassy, without the glass).'),
     choice('welcomeFill', 'Background', CHAT_CHOICES.welcomeFill, 'gradient: the brand gradient behind the whole card.'),
     choice('welcomeAlign', 'Alignment', CHAT_CHOICES.welcomeAlign),
     choice('welcomeHeadingSize', 'Heading size', CHAT_CHOICES.welcomeHeadingSize),
     flag('welcomeClamp', 'Limit lines', 'The heading at most three lines and the description at most two, ending in ….'),
     text('consent', 'Consent note', CHAT_TEXT_MAX_LENGTH, { hint: 'Shown above the conversation until dismissed; empty for none.' }),
+    text('quickReplies', 'Quick replies', CHAT_REPLIES_MAX * (CHAT_LABEL_MAX_LENGTH + 1), { hint: `Up to ${CHAT_REPLIES_MAX} suggested answers under the agent’s first message, separated by |; empty for none.`, placeholder: 'Track my order | Talk to a person' }),
+    backend('typingIndicator', 'Typing indicator'),
+    backend('deliveryTicks', 'Delivery ticks'),
+    backend('voiceCall', 'Voice call'),
+    backend('videoCall', 'Video call'),
+    backend('prechat', 'Pre-chat form'),
+    backend('postchat', 'Post-chat feedback form'),
     text('placeholder', 'Composer placeholder', GREET_PLACEHOLDER_MAX_LENGTH),
     flag('attachments', 'Attachments'),
     flag('emoji', 'Emoji picker'),
@@ -90,7 +110,7 @@ export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.from
     text('endChatConfirmLabel', 'Confirm button', CHAT_LABEL_MAX_LENGTH),
     text('endChatCancelLabel', 'Cancel button', CHAT_LABEL_MAX_LENGTH),
     text('poweredBy', 'Powered by', CHAT_NAME_MAX_LENGTH, { hint: 'Empty for no footer.' }),
-    text('poweredByLink', 'Powered by link', 2048, { hint: 'https only (http only on localhost); opens in a new tab.', placeholder: 'https://example.com' }),
+    text('poweredByLink', 'Powered by link', URL_MAX, { hint: 'https only (http only on localhost); opens in a new tab.', placeholder: 'https://example.com', url: true }),
     // Trigger and corner
     choice('trigger', 'Trigger', LAYOUT_CHOICES.trigger, 'launcher: the round button. chatbar: a bar at the bottom of the page. chatcard: a card with a heading and a call to action, which becomes the bar once the chat has been opened and closed (no greeting with the card).'),
     choice('corner', 'Corner', LAYOUT_CHOICES.corner, 'end and start follow the text direction (end is the right in left-to-right pages); the top corners open the chat below the trigger.'),
@@ -108,8 +128,15 @@ export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.from
     flag('chatbarHideOnOpen', 'Hide while the chat is open', 'The chat window’s close button and Escape close it.'),
     flag('chatbarTruncate', 'Bar text on one line', 'Ends in … when the bar is too narrow.'),
     flag('chatbarHoverZoom', 'Zoom on hover', 'Grows slightly on hover; never under reduced motion.'),
+    image('chatbarImage', 'Icon image', 'Your logo or SVG in the icon’s place; empty for the icon.'),
+    // Unread badge (the launcher, the bar and the card)
+    choice('badgePlacement', 'Badge corner', BADGE_CHOICES.placement, 'Where the unread count shows on the launcher, the bar or the card. The count comes with the chat backend.'),
+    choice('badgeTone', 'Badge tone', BADGE_CHOICES.tone),
+    flag('badgePulse', 'Badge pulse', 'Pulses three times when the count appears; never under reduced motion.'),
     // Launcher
     text('launcherIcon', 'Launcher icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. help-circle; empty: the built-in chat bubble.' }),
+    image('launcherImage', 'Launcher image', 'Your logo, photo or SVG in the icon’s place while closed; empty for the icon.'),
+    flag('launcherIconFill', 'Image fills the launcher', 'The image covers the whole button, clipped to its shape.'),
     choice('launcherOpenIcon', 'Icon while open', LAUNCHER_CHOICES.openIcon),
     choice('launcherSize', 'Launcher size', LAUNCHER_CHOICES.size),
     choice('launcherShape', 'Launcher shape', LAUNCHER_CHOICES.shape, 'circle, rounded or square corners (the corner sizes are radius tokens).'),
@@ -132,6 +159,7 @@ export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.from
     text('greet', 'Text', GREET_TEXT_MAX_LENGTH),
     seconds('greetDelay', 'Delay (seconds)'),
     text('greetIcon', 'Icon', GREET_HEADING_MAX_LENGTH, { hint: 'A registry icon name, e.g. sparkles.' }),
+    image('greetImage', 'Image', 'A picture in the icon’s place; empty for the icon.'),
     choice('greetMediaSize', 'Icon size', GREET_CHOICES.mediaSize),
     choice('greetMediaAlign', 'Icon alignment', GREET_CHOICES.mediaAlign),
     choice('greetMediaMotion', 'Icon motion', GREET_CHOICES.mediaMotion, 'Plays three times; never under reduced motion.'),
@@ -147,7 +175,6 @@ export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.from
 
 const statusText: Record<Exclude<CatalogStatus, 'note'>, { badge: string; note: string }> = {
   backend: { badge: 'Needs the chat backend', note: 'This works once the platform has a chat backend.' },
-  image: { badge: 'Needs image uploads', note: 'Images need an upload store; the chat panel’s security policy allows only its own images.' },
   component: { badge: 'Component option', note: '' },
   dropped: { badge: 'Not carried over', note: '' },
 };
@@ -199,19 +226,21 @@ function useHydrated(): boolean {
 interface ChatWidgetEditorProps {
   /** The saved settings as form values (dataset names). */
   saved: Record<string, string>;
-  /** The defaults as form values, for Reset. */
+  /** What Reset goes back to, as form values: the built-in defaults, or for a variant the default system's settings. */
   defaults: Record<string, string>;
-  /** The tenant's published design system, for the preview. */
+  /** The picked design system (published), for the preview. */
   system: DesignSystem;
   /** The snippet with the saved settings (the Code Snippet tab). */
   snippet: string;
+  /** For a variant: the default system it follows (`own` false: not saved on its own yet). */
+  follows?: { systemId: string; own: boolean };
 }
 
-export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<ChatWidgetEditorProps>) {
+export function ChatWidgetEditor({ saved, defaults, system, snippet, follows }: Readonly<ChatWidgetEditorProps>) {
   const [values, setValues] = useState(saved);
   const [tab, setTab] = useState(studioCatalog[0]!.id);
   // The part of the widget the last edit changed (the preview shows it), and Replay presses.
-  const [focus, setFocus] = useState<{ area: PreviewArea; n: number }>();
+  const [focus, setFocus] = useState<PreviewFocus>();
   const [replay, setReplay] = useState(0);
   const [mode, setMode] = useState<ColorMode>('light');
   // As the embed, which follows the visitor's colour scheme: start from this browser's (after hydration).
@@ -240,7 +269,7 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
 
   const set = (key: string, value: string) => {
     setValues((v) => ({ ...v, [key]: value }));
-    setFocus((f) => ({ area: previewAreaOf(key), n: (f?.n ?? 0) + 1 }));
+    setFocus((f) => ({ area: previewAreaOf(key), key, n: (f?.n ?? 0) + 1 }));
   };
   const sampleGreeting = useMemo(() => sampleGreetingOf(values), [values]);
   // From fit (any scale), the next step out or in.
@@ -267,7 +296,13 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
     // Wide: one row as tall as the page's pinned area; only the form column scrolls.
     <div className="grid gap-xl lg:min-h-0 lg:flex-1 lg:grid-cols-5 lg:grid-rows-1">
       <div className="flex min-w-0 flex-col gap-l lg:col-span-2 lg:overflow-y-auto lg:pe-s lg:pb-xxl" data-testid="chat-widget-scroll">
+        {follows && !follows.own ? (
+          <p className="rounded-control border-thin border-stroke-2 px-m py-s text-300 text-foreground-2" data-testid="chat-widget-follows">
+            This design system uses {follows.systemId}&apos;s chat widget settings until you save its own here.
+          </p>
+        ) : null}
         <form ref={save.formRef} action={save.action} onSubmit={save.onSubmit} className="flex flex-col gap-l" aria-label="Chat widget">
+          <SystemField />
           {hydrated ? (
             <div role="tablist" aria-label="Customisation" className="flex flex-wrap gap-xs border-b-thin border-stroke-2 pb-s">
               {studioCatalog.map((t) => (
@@ -335,9 +370,10 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet }: Readonly<
           <FormStatus state={save.state} />
         </form>
         <form ref={reset.formRef} action={reset.action} onSubmit={reset.onSubmit} className="flex flex-col gap-s" aria-label="Reset to defaults">
+          <SystemField />
           <div>
             <Button type="submit" disabled={reset.pending} data-testid="chat-widget-reset">
-              Reset to defaults
+              {follows ? `Reset to ${follows.systemId}'s settings` : 'Reset to defaults'}
             </Button>
           </div>
           <FormStatus state={reset.state} />
@@ -546,7 +582,7 @@ function inputProps(field: Exclude<FieldSpec, { kind: 'choice' | 'flag' }>): Inp
     case 'count':
       return { type: 'number', min: 0, max: field.max, step: 1, inputMode: 'numeric' };
     default:
-      return { type: 'text', ...(field.key === 'poweredByLink' ? { inputMode: 'url' } : {}), maxLength: field.max, ...(field.placeholder ? { placeholder: field.placeholder } : {}) };
+      return { type: 'text', ...(field.url ? { inputMode: 'url' } : {}), maxLength: field.max, ...(field.placeholder ? { placeholder: field.placeholder } : {}) };
   }
 }
 

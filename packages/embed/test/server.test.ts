@@ -40,7 +40,7 @@ describe('embed static serving', () => {
 
   it('the panel CSP allows only our origin and the given frame ancestors', () => {
     expect(panelCsp("'none'")).toBe(
-      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'",
+      "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'",
     );
   });
 });

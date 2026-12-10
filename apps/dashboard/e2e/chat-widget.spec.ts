@@ -302,6 +302,78 @@ test('the preview follows every edit live on a sample page, in light and dark, d
   await expect(snippet(page)).toHaveText(BARE);
 });
 
+test('the preview shows the images, the unread badge, the team, the quick replies and the chat backend’s features, and the snippet carries them', async ({ page }) => {
+  await onboard(page, 'pendant', 'Pendant');
+  // The tenant's pictures, served by the test (no network).
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>';
+  await page.route('https://images.example/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: svg }));
+  await openChatTab(page, 'pendant');
+  const preview = page.getByTestId('chat-preview');
+  const launcher = preview.getByTestId('chat-preview-launcher');
+  const window = preview.getByTestId('chat-preview-window');
+  const note = page.getByTestId('chat-preview-note');
+
+  // The launcher's own image, filling it; a badge field shows a sample count on the closed launcher.
+  await (await field(page, 'launcherImage')).fill('https://images.example/logo.svg');
+  await (await field(page, 'launcherIconFill')).check();
+  await expect(launcher.locator('img[slot="icon"]')).toHaveAttribute('src', 'https://images.example/logo.svg');
+  await expect(launcher).toHaveAttribute('icon-fill', '');
+  await (await field(page, 'badgeTone')).selectOption('brand');
+  await (await field(page, 'badgePlacement')).selectOption('bottom-start');
+  await expect(note).toContainText('Sample count');
+  await expect(launcher).toHaveAttribute('badge-placement', 'bottom-start');
+  expect(await launcher.evaluate((el) => (el as unknown as { unread: number; badgeTone: string }).unread)).toBe(2);
+
+  // The welcome card's logo image and team avatars.
+  await (await field(page, 'welcomeLogo')).fill('https://images.example/brand.svg');
+  await (await field(page, 'welcomeTeam')).fill('Sarah Chen | Omar Haddad');
+  await (await field(page, 'welcomeTeamPhotos')).fill('https://images.example/sarah.svg');
+  await expect(window).toHaveAttribute('data-view', 'welcome');
+  const card = preview.locator('ds-welcome-card');
+  await expect(card.locator('img[slot="logo"]')).toHaveAttribute('src', 'https://images.example/brand.svg');
+  expect(await card.evaluate((el) => (el as unknown as { avatars: unknown[] }).avatars)).toEqual([{ name: 'Sarah Chen', src: 'https://images.example/sarah.svg' }, { name: 'Omar Haddad' }]);
+
+  // The quick replies change in the conversation as they are typed.
+  await (await field(page, 'quickReplies')).fill('Pricing | Talk to sales');
+  await expect(window).toHaveAttribute('data-view', 'chat');
+  await expect(preview.getByRole('button', { name: 'Talk to sales' })).toBeVisible();
+  // The pre-chat form (the backend's feature: the preview says so), then the conversation.
+  await (await field(page, 'prechat')).check();
+  await expect(window).toHaveAttribute('data-view', 'prechat');
+  await expect(note).toContainText('Needs the chat backend');
+  await preview.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await preview.getByRole('textbox', { name: 'Email' }).fill('ada@example.com');
+  await preview.getByRole('button', { name: 'Start chat' }).click();
+  await expect(window).toHaveAttribute('data-view', 'chat');
+  await expect(preview.getByRole('button', { name: 'Talk to sales' })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Track my order' })).toHaveCount(0);
+
+  // Typing dots after the visitor's message, delivery ticks on it, and a call action that says it needs the backend.
+  await (await field(page, 'typingIndicator')).check();
+  await (await field(page, 'deliveryTicks')).check();
+  await (await field(page, 'voiceCall')).check();
+  await preview.getByRole('button', { name: 'Pricing' }).click();
+  await expect(preview.locator('ds-message-bubble[sender="own"]')).toHaveAttribute('delivery', 'sent');
+  await expect(preview.locator('ds-typing-indicator')).toBeVisible();
+  await preview.getByRole('button', { name: 'Voice call' }).click();
+  await expect(preview.locator('ds-message-bubble[sender="system"]').last()).toContainText('calls need the chat backend');
+
+  // The post-chat form after the chat ends; sending it thanks the visitor.
+  await (await field(page, 'postchat')).check();
+  await expect(window).toHaveAttribute('data-view', 'postchat');
+  await preview.getByRole('combobox', { name: 'Rating' }).selectOption('Good');
+  await preview.getByRole('button', { name: 'Send feedback' }).click();
+  await expect(window).toHaveAttribute('data-view', 'closed');
+  await expect(preview.locator('ds-chat-status')).toContainText('Thanks for your feedback.');
+
+  // Saved, the snippet carries them.
+  await save(page);
+  await expect(snippet(page)).toContainText('data-launcher-image="https://images.example/logo.svg"');
+  for (const attribute of ['data-launcher-icon-fill="true"', 'data-badge-tone="brand"', 'data-welcome-team="Sarah Chen|Omar Haddad"', 'data-quick-replies="Pricing|Talk to sales"', 'data-prechat="true"', 'data-voice-call="true"', 'data-postchat="true"']) {
+    await expect(snippet(page)).toContainText(attribute);
+  }
+});
+
 test('every control of the old customisation form is in its old place, editable, a token, or disabled with the reason', async ({ page }) => {
   await onboard(page, 'oldform', 'Old Form');
   await openChatTab(page, 'oldform');
@@ -351,12 +423,13 @@ test('every control of the old customisation form is in its old place, editable,
   // What the platform cannot do yet is there, disabled, with the reason; it is never submitted.
   await page.getByRole('tab', { name: 'Features' }).click();
   const features = page.getByTestId('chat-widget-panel-features');
-  await expect(features.getByRole('checkbox', { name: 'Voice call', exact: true })).toBeDisabled();
+  await expect(features.getByRole('checkbox', { name: 'Enable voice call for Agents', exact: true })).toBeDisabled();
   await expect(features.locator('[data-status="backend"]').first().getByTestId('chat-widget-badge')).toHaveText('Needs the chat backend');
-  // The visitor's End chat is the embed's setting, editable here.
+  // The switches of the backend's features are settings already (carried in the snippet), as is the visitor's End chat.
+  await expect(features.getByTestId('chat-widget-voiceCall')).toBeEnabled();
   await expect(features.getByTestId('chat-widget-endChat')).toBeEnabled();
   await page.getByRole('tab', { name: 'Notifications' }).click();
-  await expect(page.getByTestId('chat-widget-panel-notifications').locator('[data-status="image"]').getByTestId('chat-widget-badge')).toHaveText('Needs image uploads');
+  await expect(page.getByTestId('chat-widget-panel-notifications').locator('[data-status="backend"]').first().getByTestId('chat-widget-badge')).toHaveText('Needs the chat backend');
   await page.getByRole('tab', { name: 'Messages' }).click();
   await expect(page.getByRole('textbox', { name: 'Offline message' })).toBeDisabled();
   await expect(page.locator('[data-testid="chat-widget-row"]:not([data-status="setting"]):not([data-status="note"]) [name]')).toHaveCount(0);

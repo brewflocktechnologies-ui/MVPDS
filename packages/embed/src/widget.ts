@@ -22,9 +22,13 @@
  *   card (`ds-chatbar`, from `data-chatbar-*`; the card collapses to the bar
  *   once the chat has been opened and closed). `data-corner` docks the widget
  *   in a bottom or top corner.
- * - The launcher's size, shape, ring, hover dots, attention motion, icons and
+ * - The launcher's size, shape, ring, hover dots, attention motion, icons, image
+ *   (`data-launcher-image`, filling it with `data-launcher-icon-fill`) and
  *   hide-on-open come from `data-launcher-*`; the hint goes with the launcher
- *   only, and the greeting never shows with the chat card.
+ *   only, and the greeting never shows with the chat card. The chat bar's and
+ *   card's image is `data-chatbar-image`. The unread badge's place, tone and
+ *   pulse (`data-badge-*`) are set on the trigger; its count comes with the
+ *   chat backend.
  * - The launcher's hint (`data-hint`, `data-hint-*`) shows until the visitor
  *   first opens the chat; it stays hidden after the panel closes again.
  * - The greeting (`data-greet`, `data-greet-*`) opens above the launcher
@@ -271,7 +275,8 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
     if (this.options.layout.trigger !== 'launcher') return this.#renderChatbar();
     const launcher = this.scopedTag('ds-chat-launcher');
     const hint = this.hintRetired ? undefined : this.options.hint;
-    const { size, shape, ring, hideOnOpen, hoverDots, attention, openIcon } = this.options.launcher;
+    const { size, shape, ring, hideOnOpen, hoverDots, attention, openIcon, image, iconFill } = this.options.launcher;
+    const { placement, tone, pulse } = this.options.badge;
     return html`<${launcher}
       class="trigger launcher"
       .label=${this.#label}
@@ -293,14 +298,20 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       .hintSize=${hint?.size ?? 'sm'}
       .hintOutline=${hint?.outline ?? false}
       .hintElevation=${hint?.elevation ?? 'medium'}
+      .iconFill=${iconFill}
+      .badgePlacement=${placement}
+      .badgeTone=${tone}
+      .badgePulse=${pulse}
       @ds-open-change=${this.#onOpenChange}
-    ></${launcher}>`;
+      >${image ? html`<img slot="icon" src=${image} alt="" />` : nothing}</${launcher}
+    >`;
   }
 
   /** The chat bar, or the chat card (which collapses to the bar by itself once the chat has been opened and closed). */
   #renderChatbar(): TemplateResult {
     const chatbar = this.scopedTag('ds-chatbar');
-    const { text, cardText, cta, size, shape, tone, align, fill, flat, hideOnOpen, truncate, hoverZoom } = this.options.chatbar;
+    const { text, cardText, cta, size, shape, tone, align, fill, flat, hideOnOpen, truncate, hoverZoom, image } = this.options.chatbar;
+    const badge = this.options.badge;
     const card = this.options.layout.trigger === 'chatcard';
     return html`<${chatbar}
       class="trigger chatbar"
@@ -317,8 +328,13 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
       .hideOnOpen=${hideOnOpen}
       .truncate=${truncate}
       .hoverZoom=${hoverZoom}
+      .badgePlacement=${badge.placement}
+      .badgeTone=${badge.tone}
+      .badgePulse=${badge.pulse}
       @ds-open-change=${this.#onOpenChange}
-      >${text}${card && cardText ? html`<span slot="text">${cardText}</span>` : nothing}</${chatbar}
+      >${text}${card && cardText ? html`<span slot="text">${cardText}</span>` : nothing}${image
+        ? html`<img slot="icon" src=${image} alt="" />`
+        : nothing}</${chatbar}
     >`;
   }
 

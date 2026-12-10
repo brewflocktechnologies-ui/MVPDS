@@ -417,6 +417,32 @@ describe('hint and greeting', () => {
     expect([launcher.icon, launcher.openIcon]).toEqual(['help-circle', 'chevron-down']);
   });
 
+  it('puts data-launcher-image in the launcher’s icon slot, filling it with data-launcher-icon-fill', async () => {
+    const launcher = launcherOf(await mount(options({ launcherImage: 'https://cdn.example/logo.svg', launcherIconFill: '' })));
+    const image = launcher.querySelector('img[slot="icon"]');
+    expect(image?.getAttribute('src')).toBe('https://cdn.example/logo.svg');
+    expect(image?.getAttribute('alt')).toBe('');
+    expect(launcher.iconFill).toBe(true);
+  });
+
+  it('has no launcher image, and the default badge, without data-launcher-image and data-badge-*', async () => {
+    const launcher = launcherOf(await mount());
+    expect([launcher.querySelector('img'), launcher.iconFill]).toEqual([null, false]);
+    expect([launcher.badgePlacement, launcher.badgeTone, launcher.badgePulse]).toEqual(['top-end', 'danger', false]);
+  });
+
+  it('sets data-badge-* on the launcher', async () => {
+    const launcher = launcherOf(await mount(options({ badgePlacement: 'bottom-start', badgeTone: 'info', badgePulse: '' })));
+    expect([launcher.badgePlacement, launcher.badgeTone, launcher.badgePulse]).toEqual(['bottom-start', 'info', true]);
+  });
+
+  it('sets data-badge-* on the chat bar, and puts data-chatbar-image in its icon slot', async () => {
+    const widget = await mount(options({ trigger: 'chatbar', badgePlacement: 'bottom-start', badgeTone: 'info', badgePulse: '', chatbarImage: 'https://cdn.example/mark.png' }));
+    const bar = shadow(widget).querySelector<DsChatbar>('.chatbar')!;
+    expect([bar.badgePlacement, bar.badgeTone, bar.badgePulse]).toEqual(['bottom-start', 'info', true]);
+    expect(bar.querySelector('img[slot="icon"]')?.getAttribute('src')).toBe('https://cdn.example/mark.png');
+  });
+
   it('falls back to the launcher’s own glyph for a data-launcher-icon outside the registry', async () => {
     expect(launcherOf(await mount(options({ launcherIcon: 'no-such-icon' }))).icon).toBe('');
     expect(errors).toHaveBeenCalledWith('[ds-chat] data-launcher-icon "no-such-icon" is not a registry icon; showing the default.');

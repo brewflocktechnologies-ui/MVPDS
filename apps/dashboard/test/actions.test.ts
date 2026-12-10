@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Tenant } from '../src/tenants';
-import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
+import { createEmbedSettingsService, systemWidget } from '../src/server/studio/embed-settings';
 import { zipOfFolder as zipBuffer } from './zip-fixture';
 import { figmaDark, figmaLight, fixture, initech, tempStudio, woff2Bytes } from './helpers';
 
@@ -100,7 +100,7 @@ describe('access', () => {
       actions.renameSystemAction(idle, form({})),
       actions.deleteSystemAction(idle, form({})),
       actions.saveWidgetAction(idle, form({ brand: 'Acme' })),
-      actions.resetWidgetAction(),
+      actions.resetWidgetAction(idle, form({})),
     ];
     for (const call of calls) await expect(call).rejects.toThrow('NEXT_NOT_FOUND');
     expect(await draft()).toBeUndefined();
@@ -136,7 +136,7 @@ describe('access', () => {
     expect(await actions.startFromSeedAction(idle, form(seedFields))).toEqual(refused);
     expect(await actions.publishAction(idle, form({ bump: 'minor' }))).toEqual(refused);
     expect(await actions.saveWidgetAction(idle, form({ brand: 'Acme' }))).toEqual(refused);
-    expect(await actions.resetWidgetAction()).toEqual(refused);
+    expect(await actions.resetWidgetAction(idle, form({}))).toEqual(refused);
     expect(await ctx.repository.getEmbedSettings('initech')).toEqual({ allowedOrigins: [], keys: [] });
     expect(await draft()).toBeUndefined();
 
@@ -356,8 +356,8 @@ describe('chat widget', () => {
 
   it('a partial save: missing groups and fields take their defaults', async () => {
     await actions.saveWidgetAction(idle, form({ brand: 'Acme' }));
-    const { CHAT_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS } = await import('@ds/embed/config');
-    expect(await widgetOf('initech')).toEqual({ layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS, chat: { ...CHAT_DEFAULTS, brand: 'Acme' } });
+    const { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS } = await import('@ds/embed/config');
+    expect(await widgetOf('initech')).toEqual({ layout: LAYOUT_DEFAULTS, launcher: LAUNCHER_DEFAULTS, chatbar: CHATBAR_DEFAULTS, badge: BADGE_DEFAULTS, chat: { ...CHAT_DEFAULTS, brand: 'Acme' } });
   });
 
   it('an invalid value is a field error and nothing is saved', async () => {
@@ -380,7 +380,7 @@ describe('chat widget', () => {
     const currentBefore = await ctx.store.getCurrent('initech');
     expect(before.widget).toBeDefined();
 
-    expect(await actions.resetWidgetAction()).toMatchObject({ status: 'success', message: expect.stringMatching(/defaults/) });
+    expect(await actions.resetWidgetAction(idle, form({}))).toMatchObject({ status: 'success', message: expect.stringMatching(/defaults/) });
     const after = await ctx.repository.getEmbedSettings('initech');
     expect(after).toEqual({ allowedOrigins: before.allowedOrigins, keys: before.keys });
     expect(after.keys).toHaveLength(2);
@@ -396,17 +396,20 @@ describe('chat widget', () => {
     const globexBefore = await ctx.repository.getEmbedSettings('globex');
 
     state.host = 'initech.localhost:3100';
-    expect(await actions.saveWidgetAction(idle, form({ brand: 'Initech', tenant: 'globex', system: 'globex' }))).toMatchObject({ status: 'success' });
+    // A forged system is refused; a forged tenant field is ignored (the Host decides).
+    expect(await actions.saveWidgetAction(idle, form({ brand: 'Initech', system: 'globex' }))).toEqual({ status: 'error', message: 'Unknown design system.' });
+    expect(await actions.resetWidgetAction(idle, form({ system: 'globex' }))).toEqual({ status: 'error', message: 'Unknown design system.' });
+    expect(await actions.saveWidgetAction(idle, form({ brand: 'Initech', tenant: 'globex' }))).toMatchObject({ status: 'success' });
     expect((await widgetOf('initech'))?.chat.brand).toBe('Initech');
     expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
-    expect(await actions.resetWidgetAction()).toMatchObject({ status: 'success' });
+    expect(await actions.resetWidgetAction(idle, form({}))).toMatchObject({ status: 'success' });
     expect(await widgetOf('initech')).toBeUndefined();
     expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
 
     // The admin host acts on its own tenant, never on one named in the form.
     state.host = ADMIN_HOST;
     await actions.saveWidgetAction(idle, form({ brand: 'Admin', tenant: 'globex' }));
-    await actions.resetWidgetAction();
+    await actions.resetWidgetAction(idle, form({}));
     expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
     expect(await widgetOf('initech')).toBeUndefined();
 
@@ -414,7 +417,7 @@ describe('chat widget', () => {
     for (const host of ['unknown.localhost:3100', '127.0.0.1:3100', 'attacker.example']) {
       state.host = host;
       await expect(actions.saveWidgetAction(idle, form({ brand: 'Evil' })), host).rejects.toThrow('NEXT_NOT_FOUND');
-      await expect(actions.resetWidgetAction(), host).rejects.toThrow('NEXT_NOT_FOUND');
+      await expect(actions.resetWidgetAction(idle, form({})), host).rejects.toThrow('NEXT_NOT_FOUND');
     }
     expect(await ctx.repository.getEmbedSettings('globex')).toEqual(globexBefore);
     expect((globexBefore.widget as { chat: { brand: string } }).chat.brand).toBe('Globex');
@@ -508,6 +511,49 @@ describe('design systems', () => {
     expect(await ctx.store.getCurrent(variantId)).toBe('1.0.0');
     expect(await ctx.store.getCurrent('initech')).toBeUndefined();
     expect(await actions.rollbackAction(idle, form({ version: '1.0.0', system: variantId }))).toMatchObject({ status: 'success' });
+  });
+
+  it('each design system has its own chat widget settings; a variant follows the default’s until saved, and goes with its system', async () => {
+    const settings = () => ctx.repository.getEmbedSettings('initech');
+    await create();
+    // A draft variant cannot be customised yet: the embed serves published systems only.
+    expect(await actions.saveWidgetAction(idle, form({ brand: 'Night', system: variantId }))).toMatchObject({ status: 'error', message: expect.stringMatching(/publish it first/) });
+    await actions.startFromSeedAction(idle, form({ ...seedFields, system: variantId }));
+    await actions.publishAction(idle, form({ bump: 'minor', system: variantId }));
+    const tenantNow = (await ctx.tenants.find('initech.localhost'))!;
+
+    // The default's settings; the variant follows them.
+    expect(await actions.saveWidgetAction(idle, form({ brand: 'Initech' }))).toMatchObject({ status: 'success', message: expect.stringMatching(/^Chat widget settings saved/) });
+    expect(systemWidget(await settings(), tenantNow, variantId)).toMatchObject({ own: false, widget: { chat: { brand: 'Initech' } } });
+
+    // The variant's own: the default's stay; even settings equal to the built-in defaults are its own.
+    expect(await actions.saveWidgetAction(idle, form({ brand: 'Night', system: variantId }))).toMatchObject({ status: 'success', message: expect.stringContaining(variantId) });
+    expect(systemWidget(await settings(), tenantNow, variantId)).toMatchObject({ own: true, widget: { chat: { brand: 'Night' } } });
+    expect((await settings()).widget?.chat.brand).toBe('Initech');
+    await actions.saveWidgetAction(idle, form({ system: variantId }));
+    expect(systemWidget(await settings(), tenantNow, variantId)).toMatchObject({ own: true, widget: { chat: { brand: 'Chat' } } });
+
+    // Reset: the variant follows the default's again; the default's own reset keeps the variant's.
+    await actions.saveWidgetAction(idle, form({ brand: 'Night', system: variantId }));
+    expect(await actions.resetWidgetAction(idle, form({ system: variantId }))).toMatchObject({ status: 'success', message: expect.stringMatching(/follow/) });
+    expect((await settings()).systemWidgets).toBeUndefined();
+    expect((await settings()).widget?.chat.brand).toBe('Initech');
+    await actions.saveWidgetAction(idle, form({ brand: 'Night', system: variantId }));
+    await actions.resetWidgetAction(idle, form({}));
+    expect((await settings()).widget).toBeUndefined();
+    expect(systemWidget(await settings(), tenantNow, variantId)).toMatchObject({ own: true, widget: { chat: { brand: 'Night' } } });
+
+    // Deleting the variant deletes its settings.
+    await expect(actions.deleteSystemAction(idle, form({ system: variantId, confirm: variantId }))).rejects.toThrow('NEXT_REDIRECT:/studio');
+    expect((await settings()).systemWidgets).toBeUndefined();
+  });
+
+  it('the Customisation page 404s for a system that is not one of the tenant’s published ones', async () => {
+    const { default: CustomisationPage } = await import('../src/app/studio/customisation/page');
+    await create();
+    for (const system of ['acme', 'acme--dark', variantId, 'initech--nope', ['initech', 'initech'], '../x']) {
+      await expect(CustomisationPage({ searchParams: Promise.resolve({ system }) }), String(system)).rejects.toThrow('NEXT_NOT_FOUND');
+    }
   });
 
   it('the Studio page and the draft font route 404 for a system the host tenant does not own', async () => {

@@ -305,6 +305,38 @@ describe('conversation', () => {
     expect($('ds-quick-replies')).toBeNull();
   });
 
+  it('suggests the quick replies of data-quick-replies', async () => {
+    const panel = await startPanel({ query: { quickReplies: 'Pricing|Billing, invoices' } });
+    await startChat(panel);
+    expect($<HTMLElement & { replies: string[] }>('ds-quick-replies')!.replies).toEqual(['Pricing', 'Billing, invoices']);
+  });
+
+  it('suggests no quick replies when data-quick-replies is empty', async () => {
+    const panel = await startPanel({ query: { quickReplies: '' } });
+    await startChat(panel);
+    expect(bubbles()).toHaveLength(1);
+    expect($('ds-quick-replies')).toBeNull();
+  });
+
+  it('shows the welcome card’s logo image and team avatars (data-welcome-logo, data-welcome-team, -photos)', async () => {
+    await startPanel({
+      query: { brand: 'Acme', welcomeLogo: 'https://acme.example/logo.svg', welcomeTeam: 'Sarah Chen|Omar Haddad', welcomeTeamPhotos: 'https://acme.example/sarah.jpg' },
+    });
+    const card = $<HTMLElement & { avatars: { name: string; src?: string }[] }>('ds-welcome-card')!;
+    const logo = card.querySelector('img[slot="logo"]')!;
+    expect(logo.getAttribute('src')).toBe('https://acme.example/logo.svg');
+    expect(logo.getAttribute('alt')).toBe('Acme logo');
+    expect(card.avatars).toEqual([{ name: 'Sarah Chen', src: 'https://acme.example/sarah.jpg' }, { name: 'Omar Haddad' }]);
+    expect(card.getAttribute('avatars-label')).toBe('Acme team');
+  });
+
+  it('has no logo image or avatars by default', async () => {
+    await startPanel();
+    const card = $<HTMLElement & { avatars: unknown[] }>('ds-welcome-card')!;
+    expect(card.querySelector('img')).toBeNull();
+    expect(card.avatars).toEqual([]);
+  });
+
   it('sends a quick reply as the visitor’s message', async () => {
     const panel = await startPanel();
     await startChat(panel);

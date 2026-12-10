@@ -346,7 +346,7 @@ A tenant can embed only **its own** design systems: its default (system id equal
    curl.exe -s -D - -o NUL "http://127.0.0.1:3000/embed/v1/panel.html?system=github"
    ```
 
-   Expect `Cache-Control: private, no-store` and `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors http://localhost:8080`. With `?system=default` (no tenant owns it) it is `frame-ancestors 'none'`. `/embed/v1/Panel.html` and other spellings are a 404.
+   Expect `Cache-Control: private, no-store` and `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors http://localhost:8080`. With `?system=default` (no tenant owns it) it is `frame-ancestors 'none'`. `/embed/v1/Panel.html` and other spellings are a 404.
 9. **Revoke.** In the Embed card, click **Revoke** next to the key. The `Invoke-RestMethod` call from step 6 now fails with 401. Tokens it minted before are refused too (they carry its id as `tkid`). Reload http://localhost:8080 and open the chat: the panel shows "Sign-in required". Issue a new secret and restart the script with it to recover.
 10. **JWKS.**
 

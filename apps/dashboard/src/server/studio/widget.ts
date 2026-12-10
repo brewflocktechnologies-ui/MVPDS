@@ -1,10 +1,11 @@
 /**
  * The tenant's chat widget settings (the Customisation page, /studio/customisation): the trigger and corner, the
- * launcher, its hint, the chat bar, the greeting and the chat window, as `@ds/embed` reads them from the loader's `data-*`
+ * launcher, its hint, the chat bar, the unread badge, the greeting and the chat window, as `@ds/embed` reads them from the loader's `data-*`
  * attributes. They reach the widget only through the snippet, so the Studio validates them
  * with the loader's own readers and writes them back as `data-*` attributes.
  */
 import {
+  BADGE_DEFAULTS,
   CHAT_DEFAULTS,
   CHATBAR_DEFAULTS,
   embedAttributes,
@@ -16,11 +17,12 @@ import {
   type EmbedWidget,
 } from '@ds/embed/config';
 
-/** The settings a tenant that never saved any gets: no hint, no greeting, the default trigger, launcher, chat bar and chat window. */
+/** The settings a tenant that never saved any gets: no hint, no greeting, the default trigger, launcher, chat bar, badge and chat window. */
 export const defaultWidget = (): EmbedWidget => ({
   layout: { ...LAYOUT_DEFAULTS },
   launcher: { ...LAUNCHER_DEFAULTS },
   chatbar: { ...CHATBAR_DEFAULTS },
+  badge: { ...BADGE_DEFAULTS },
   chat: { ...CHAT_DEFAULTS },
 });
 
@@ -32,18 +34,17 @@ const groups: readonly (readonly [string, Readonly<Record<string, unknown>>])[] 
   ['hint', HINT_DEFAULTS],
   ['launcher', LAUNCHER_DEFAULTS],
   ['chatbar', CHATBAR_DEFAULTS],
+  ['badge', BADGE_DEFAULTS],
 ];
 
-/**
- * The form fields of the Customisation page: the loader's dataset names (`hintTone` is
- * `data-hint-tone`). The greeting image is not here: images are not customisable yet.
- */
+/** The form fields of the Customisation page: the loader's dataset names (`hintTone` is `data-hint-tone`). */
 export const WIDGET_FIELDS: readonly string[] = [
   'hint',
   ...groups.flatMap(([prefix, defaults]) => Object.keys(defaults).map((k) => prefixed(prefix, k))),
   'greetHeading',
   'greet',
   ...Object.keys(GREET_DEFAULTS).map((k) => prefixed('greet', k)),
+  'greetImage',
   ...Object.keys(CHAT_DEFAULTS),
 ];
 
@@ -70,17 +71,18 @@ export const datasetKey = (attribute: string) => attribute.replace(/^data-/, '')
 /** The form's values for `widget`, by dataset name (what `readWidget` reads back to the same settings). */
 export function widgetValues(widget: EmbedWidget): Record<string, string> {
   const values: Record<string, string> = {};
-  const { layout, hint, launcher, chatbar, greeting, chat } = widget;
+  const { layout, hint, launcher, chatbar, badge, greeting, chat } = widget;
   for (const [key, value] of Object.entries({ ...LAYOUT_DEFAULTS, ...layout })) values[key] = String(value);
   for (const [key, value] of Object.entries({ ...LAUNCHER_DEFAULTS, ...launcher })) values[prefixed('launcher', key)] = String(value);
   for (const [key, value] of Object.entries({ ...CHATBAR_DEFAULTS, ...chatbar })) values[prefixed('chatbar', key)] = String(value);
+  for (const [key, value] of Object.entries({ ...BADGE_DEFAULTS, ...badge })) values[prefixed('badge', key)] = String(value);
   for (const [key, value] of Object.entries({ ...HINT_DEFAULTS, ...hint })) values[key === 'text' ? 'hint' : prefixed('hint', key)] = String(value);
   if (!hint) values.hint = '';
-  for (const [key, value] of Object.entries({ ...GREET_DEFAULTS, heading: '', text: '', ...greeting })) {
-    if (key === 'image') continue;
+  for (const [key, value] of Object.entries({ ...GREET_DEFAULTS, heading: '', text: '', image: '', ...greeting })) {
     values[key === 'text' ? 'greet' : prefixed('greet', key)] = String(value);
   }
-  for (const [key, value] of Object.entries(chat)) values[key] = String(value);
+  // Defaults first: settings stored before a chat setting existed show its default.
+  for (const [key, value] of Object.entries({ ...CHAT_DEFAULTS, ...chat })) values[key] = String(value);
   return values;
 }
 

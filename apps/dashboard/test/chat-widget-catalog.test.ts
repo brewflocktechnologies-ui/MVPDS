@@ -58,9 +58,15 @@ describe('the old customisation form, in the Chat widget tab', () => {
         expect(row.control, where).toBeDefined();
       }
     }
-    // The old form's backend features stay visible, never editable.
+    // What only the chat backend can do stays visible, never editable.
     const backend = rows.filter((row) => row.status === 'backend').flatMap((row) => [...row.paths]);
-    expect(backend).toEqual(expect.arrayContaining(['messages.offline', 'features.voiceCallMaster', 'forms.preChat.enabled', 'notification.enabled', 'chatWindow.typingIndicator']));
+    expect(backend).toEqual(expect.arrayContaining(['messages.offline', 'features.voiceCallAgents', 'notification.enabled', 'chatWindow.agentAvatarUrl']));
+    // Its features' switches are settings already, carried in the snippet for when it lands.
+    const pathOf = (key: string) => rows.find((row) => row.keys?.includes(key))?.paths ?? [];
+    expect(pathOf('voiceCall')).toEqual(['features.voiceCallMaster']);
+    expect(pathOf('prechat')).toEqual(['forms.preChat.enabled', 'forms.preChat.selectedForm']);
+    expect(pathOf('typingIndicator')).toEqual(['chatWindow.typingIndicator']);
+    expect(pathOf('welcomeTeam')).toEqual(['chatWindow.welcome.avatars']);
     expect(rows.filter((row) => row.snippet)).toHaveLength(1);
   });
 

@@ -70,8 +70,10 @@ export interface EmbedSettings {
   allowedOrigins: string[];
   /** Active keys: several at once, so a secret can be rotated without downtime. */
   keys: EmbedKeyRecord[];
-  /** The chat widget's customisation (the Customisation page), written into the snippet; absent: the defaults. */
+  /** The chat widget's customisation of the tenant's own (default) design system (the Customisation page), written into its snippet; absent: the defaults. */
   widget?: EmbedWidget;
+  /** Each published variant's own customisation (`<tenant>--<variant>` ids); a variant without one uses `widget`. */
+  systemWidgets?: Record<string, EmbedWidget>;
 }
 
 export const emptyEmbedSettings = (): EmbedSettings => ({ allowedOrigins: [], keys: [] });

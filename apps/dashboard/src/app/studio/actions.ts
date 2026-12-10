@@ -276,17 +276,22 @@ export async function revokeEmbedKeyAction(_prev: ActionState, form: FormData): 
 
 // ------------------------------------------------------------------ chat widget
 
+/** Saves the chat widget settings of the form's design system (each system of the tenant has its own). */
 export async function saveWidgetAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(null, () => parseWidget(form), async (tenant, widget) => {
-    await embedSettings.saveWidget(tenant, widget);
-    return 'Chat widget settings saved. Copy the updated snippet to your sites.';
+  return run(form, () => parseWidget(form), async (tenant, widget, systemId) => {
+    await embedSettings.saveWidget(tenant, widget, systemId);
+    const own = systemId === tenant.id || systemId === tenant.systemId;
+    return own ? 'Chat widget settings saved. Copy the updated snippet to your sites.' : `Chat widget settings of ${systemId} saved. Copy the updated snippet to your sites.`;
   });
 }
 
-export async function resetWidgetAction(): Promise<ActionState> {
-  return run(null, () => ({ ok: true, value: null }), async (tenant) => {
-    await embedSettings.resetWidget(tenant);
-    return 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.';
+/** The form's design system back to the defaults: the built-in ones for the tenant's own, the default system's for a variant. */
+export async function resetWidgetAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  return run(form, () => ({ ok: true, value: null }), async (tenant, _value, systemId) => {
+    await embedSettings.resetWidget(tenant, systemId);
+    return systemId === tenant.id || systemId === tenant.systemId
+      ? 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.'
+      : `Chat widget settings of ${systemId} follow ${tenant.systemId}'s again. Copy the updated snippet to your sites.`;
   });
 }
 
@@ -320,6 +325,8 @@ export async function renameSystemAction(_prev: ActionState, form: FormData): Pr
 export async function deleteSystemAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const state = await run(form, (tenant) => parseDeleteSystem(form, tenant.id), async (tenant, _value, systemId) => {
     await studio.deleteSystem(tenant, systemId);
+    // Its own chat widget settings go with it.
+    await embedSettings.resetWidget(tenant, systemId);
     return `${systemId} is deleted.`;
   });
   // `redirect` throws, so it stays outside `run`'s error handling.

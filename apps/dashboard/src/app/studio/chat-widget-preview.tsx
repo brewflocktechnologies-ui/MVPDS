@@ -11,12 +11,17 @@
  * the tenant's published tokens, in light or dark, at a desktop or mobile width.
  *
  * Editing a field shows the part it changes (`focus`): the greeting, the welcome card, the
- * conversation or the closed trigger. `replay` starts the visit again.
+ * conversation, a pre- or post-chat form, or the closed trigger (with a sample unread count while
+ * a badge field is edited). `replay` starts the visit again.
+ *
+ * The chat backend's features (typing indicator, delivery ticks, calls, pre- and post-chat forms)
+ * show here as they will on the site once the backend is connected; the embed's panel reads their
+ * settings but does not show them yet. A call or a form's answers go nowhere.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { cn } from '@ds/react';
 import { DesignSystemProvider } from '@ds/engine/react';
-import { CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, type EmbedWidget } from '@ds/embed/config';
+import { BADGE_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, listItems, type EmbedWidget } from '@ds/embed/config';
 import type { ColorMode, DesignSystem } from '@ds/tokens';
 
 type LitElementProps<T = object> = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & T;
@@ -47,6 +52,11 @@ declare module 'react' {
         'hint-size'?: string;
         'hint-outline'?: boolean;
         'hint-elevation'?: string;
+        'icon-fill'?: boolean;
+        unread?: number;
+        'badge-placement'?: string;
+        'badge-tone'?: string;
+        'badge-pulse'?: boolean;
         'onds-open-change'?: On<{ open: boolean }>;
       }>;
       'ds-greet-window': LitElementProps<{
@@ -82,6 +92,10 @@ declare module 'react' {
         'hide-on-open'?: boolean;
         truncate?: boolean;
         'hover-zoom'?: boolean;
+        unread?: number;
+        'badge-placement'?: string;
+        'badge-tone'?: string;
+        'badge-pulse'?: boolean;
         'onds-open-change'?: On<{ open: boolean }>;
       }>;
       'ds-chat-panel': LitElementProps<{ open?: boolean; fill?: boolean; label?: string }>;
@@ -107,10 +121,14 @@ declare module 'react' {
         'heading-size'?: string;
         'start-icon'?: string;
         clamp?: boolean;
+        avatars?: { name: string; src?: string }[];
+        'avatars-label'?: string;
         'onds-start'?: On;
         'onds-close'?: On;
       }>;
-      'ds-chat-status': LitElementProps<{ state?: string; 'onds-start-new'?: On }>;
+      'ds-chat-form': LitElementProps<{ schema?: ChatFormSchema; 'onds-form-submit'?: On<{ formId: string; values: Record<string, string> }> }>;
+      'ds-typing-indicator': LitElementProps<{ label?: string }>;
+      'ds-chat-status': LitElementProps<{ state?: string; message?: string; 'onds-start-new'?: On }>;
       'ds-message-list': LitElementProps<{ label?: string }>;
       'ds-consent-banner': LitElementProps<{ 'onds-dismiss'?: On }>;
       'ds-quick-replies': LitElementProps<{ replies?: string[]; 'onds-quick-reply'?: On<{ value: string }> }>;
@@ -144,21 +162,37 @@ declare module 'react' {
   }
 }
 
+/** `ds-chat-form`'s schema (the fields the form shows), as `@ds/lit` defines it. */
+interface ChatFormSchema {
+  id: string;
+  title?: string;
+  subtitle?: string;
+  submitLabel?: string;
+  fields: { name: string; label: string; type: 'text' | 'email' | 'select' | 'textarea'; required?: boolean; placeholder?: string; options?: string[] }[];
+}
+
 export const previewDevices = ['desktop', 'mobile'] as const;
 export type PreviewDevice = (typeof previewDevices)[number];
 /** The part of the widget a field changes, which the preview then shows. */
-export type PreviewArea = 'closed' | 'greeting' | 'welcome' | 'chat';
+export type PreviewArea = 'closed' | 'greeting' | 'welcome' | 'chat' | 'prechat' | 'postchat';
 
 /** The part of the widget the field with this dataset name changes. */
 export function previewAreaOf(key: string): PreviewArea {
   if (key.startsWith('greet')) return 'greeting';
   if (key.startsWith('welcome')) return 'welcome';
-  if (key === 'trigger' || key === 'corner' || key.startsWith('hint') || key.startsWith('launcher') || key.startsWith('chatbar')) return 'closed';
+  if (key === 'prechat' || key === 'postchat') return key;
+  if (key === 'trigger' || key === 'corner' || ['hint', 'launcher', 'chatbar', 'badge'].some((group) => key.startsWith(group))) return 'closed';
   return 'chat';
 }
 
+/** The settings for the chat backend's features: the panel shows them once the backend is connected. */
+export const backendKeys: readonly string[] = ['typingIndicator', 'deliveryTicks', 'voiceCall', 'videoCall', 'prechat', 'postchat'];
+
+/** The unread count the preview shows while a badge field is edited (the real count comes from the chat backend). */
+const SAMPLE_UNREAD = 2;
+
 type Greeting = NonNullable<EmbedWidget['greeting']>;
-type View = 'welcome' | 'chat' | 'closed';
+type View = 'welcome' | 'prechat' | 'chat' | 'postchat' | 'closed';
 type Overlay = '' | 'options' | 'attach' | 'emoji';
 interface Message {
   id: number;
@@ -170,20 +204,42 @@ interface Message {
 
 // As the embed's panel (panel.ts).
 const AGENT_GREETING = 'Hi! How can we help you today?';
-const REPLIES = ['Track my order', 'Talk to a person'];
+/** The forms the chat backend will choose; these show what the pre- and post-chat forms look like. */
+const PRECHAT_FORM: ChatFormSchema = {
+  id: 'prechat',
+  title: 'Before we start',
+  subtitle: 'Tell us a little about you so we can help faster.',
+  fields: [
+    { name: 'name', label: 'Name', type: 'text', required: true },
+    { name: 'email', label: 'Email', type: 'email', required: true },
+  ],
+};
+const POSTCHAT_FORM: ChatFormSchema = {
+  id: 'postchat',
+  title: 'How did we do?',
+  subtitle: 'Your feedback helps us improve.',
+  submitLabel: 'Send feedback',
+  fields: [
+    { name: 'rating', label: 'Rating', type: 'select', required: true, placeholder: 'Choose a rating', options: ['Excellent', 'Good', 'Okay', 'Poor'] },
+    { name: 'comment', label: 'Comments', type: 'textarea' },
+  ],
+};
 const presenceText = { online: 'Online', away: 'Away', busy: 'Busy', offline: 'Offline' } as const;
 const time = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** The visit's state: what the visitor has done on the page and in the chat window. */
-function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { area: PreviewArea; n: number } | undefined, replay: number) {
+function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: PreviewFocus | undefined, replay: number) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>('welcome');
   const [messages, setMessages] = useState<Message[]>([]);
-  const [replies, setReplies] = useState<string[]>([]);
+  /** The suggested replies are offered (until the visitor sends a message); which ones is the live setting. */
+  const [repliesShown, setRepliesShown] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>('');
   const [expanded, setExpanded] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [consentDismissed, setConsentDismissed] = useState(false);
+  /** The visitor sent the post-chat form: the ended chat thanks them. */
+  const [feedback, setFeedback] = useState(false);
   const [greetingDue, setGreetingDue] = useState(false);
   const [greetingRetired, setGreetingRetired] = useState(false);
   /** The chat has been opened once: the launcher's hint is retired. */
@@ -199,19 +255,26 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { 
 
   const push = useCallback((message: Omit<Message, 'id' | 'time'>) => setMessages((list) => [...list, { ...message, id: nextId.current++, time: time() }]), []);
   // As the panel: the agent's first message and the suggested replies, once per conversation.
-  const startChat = useCallback(() => {
+  const beginChat = useCallback(() => {
     if (!seeded.current) {
       seeded.current = true;
       push({ sender: 'other', author: chat.agentName, text: AGENT_GREETING });
-      setReplies(REPLIES);
+      setRepliesShown(true);
     }
     setOverlay('');
     setView('chat');
   }, [chat.agentName, push]);
+  // The pre-chat form first, when there is one and the conversation has not started.
+  const startChat = useCallback(() => {
+    if (chat.prechat && !seeded.current) {
+      setOverlay('');
+      setView('prechat');
+    } else beginChat();
+  }, [chat.prechat, beginChat]);
   const send = (text: string) => {
     if (!text.trim()) return;
     push({ sender: 'own', author: 'You', text });
-    setReplies([]);
+    setRepliesShown(false);
   };
   const openChat = () => {
     setOpen(true);
@@ -226,9 +289,10 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { 
   const restartChat = () => {
     setMessages([]);
     seeded.current = false;
-    setReplies([]);
+    setRepliesShown(false);
     setExpanded(false);
     setConsentDismissed(false);
+    setFeedback(false);
     if (chat.welcome) setView('welcome');
     else startChat();
   };
@@ -248,11 +312,12 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { 
     setView('welcome');
     setMessages([]);
     seeded.current = false;
-    setReplies([]);
+    setRepliesShown(false);
     setOverlay('');
     setExpanded(false);
     setConfirmOpen(false);
     setConsentDismissed(false);
+    setFeedback(false);
     setGreetingRetired(false);
     setVisitKey((k) => k + 1);
   };
@@ -287,7 +352,16 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { 
         break;
       case 'chat':
         setOpen(true);
-        if (view !== 'chat') startChat();
+        if (view !== 'chat') beginChat();
+        break;
+      case 'prechat':
+        setOpen(true);
+        if (chat.prechat) setView('prechat');
+        else beginChat();
+        break;
+      case 'postchat':
+        setOpen(true);
+        setView(chat.postchat ? 'postchat' : 'closed');
         break;
     }
     // Only a new edit moves the preview, not the visit's own changes.
@@ -298,11 +372,12 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { 
     open,
     view: chat.welcome || view !== 'welcome' ? view : 'chat',
     messages,
-    replies,
+    replies: repliesShown ? listItems(chat.quickReplies) : [],
     overlay,
     expanded,
     confirmOpen,
     consentDismissed,
+    feedback,
     greetingShown: greetingDue && !open,
     greetingRetired,
     hintShown: !opened,
@@ -310,6 +385,7 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { 
     closeChat,
     toggle: (next: boolean) => (next ? openChat() : closeChat()),
     startChat,
+    beginChat,
     send,
     restartChat,
     setExpanded,
@@ -317,24 +393,37 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: { 
     closeOverlay: () => setOverlay(''),
     dismissConsent: () => setConsentDismissed(true),
     dismissGreeting: () => setGreetingRetired(true),
+    // As the embed: a first message typed in the greeting goes straight into the conversation.
     greetSubmit: (text: string) => {
       openChat();
-      startChat();
+      beginChat();
       send(text);
     },
+    sendFeedback: () => {
+      setFeedback(true);
+      setView('closed');
+    },
+    call: (kind: 'Voice' | 'Video') => push({ sender: 'system', author: '', text: `${kind} calls need the chat backend; the preview does not place them` }),
     askEndChat: () => setConfirmOpen(true),
     cancelEndChat: () => setConfirmOpen(false),
     endChat: () => {
       setConfirmOpen(false);
       push({ sender: 'system', author: '', text: 'You ended the chat' });
       setOverlay('');
-      setView('closed');
+      setView(chat.postchat ? 'postchat' : 'closed');
     },
     pictureRefused: () => push({ sender: 'system', author: '', text: 'Pictures are sent from your site; the preview does not send them' }),
   };
 }
 
 type Visit = ReturnType<typeof useVisit>;
+
+/** The last edited field: the part of the widget it changes, its dataset name, and a count of edits. */
+export interface PreviewFocus {
+  area: PreviewArea;
+  key?: string;
+  n: number;
+}
 
 /** The conversation as plain text, saved by the browser (as the embed's transcript). */
 function downloadTranscript(messages: readonly Message[]) {
@@ -354,10 +443,19 @@ function ChatWindow({ widget, visit, compact }: Readonly<{ widget: EmbedWidget; 
   const status = chatting && chat.presence !== 'none' ? `${chat.agentName} · ${presenceText[chat.presence]}` : '';
   const optionsMenu = chat.transcript || chat.endChat;
   const composer = useRef<HTMLElement & { insertText?: (text: string) => void }>(null);
+  const photos = listItems(chat.welcomeTeamPhotos);
+  const team = listItems(chat.welcomeTeam).map((name, i) => (photos[i] ? { name, src: photos[i] } : { name }));
+  // The agent "types" after each of the visitor's messages (no one answers here).
+  const typing = chat.typingIndicator && visit.messages.at(-1)?.sender === 'own';
+  const callButton = (kind: 'Voice' | 'Video') => (
+    <ds-icon-button slot="actions" variant="subtle" label={`${kind} call`} onClick={() => visit.call(kind)} suppressHydrationWarning>
+      <ds-icon name={kind === 'Voice' ? 'phone' : 'video'} suppressHydrationWarning />
+    </ds-icon-button>
+  );
   return (
     <>
       <ds-chat-panel open fill label={chat.brand} className="min-h-0 flex-auto" suppressHydrationWarning>
-        {visit.view === 'welcome' ? null : (
+        {visit.view === 'welcome' || visit.view === 'prechat' ? null : (
           <ds-chat-header
             slot="header"
             heading={chat.brand}
@@ -369,6 +467,8 @@ function ChatWindow({ widget, visit, compact }: Readonly<{ widget: EmbedWidget; 
             onds-expand-toggle={(e) => visit.setExpanded(e.detail.expanded)}
             suppressHydrationWarning
           >
+            {chatting && chat.voiceCall ? callButton('Voice') : null}
+            {chatting && chat.videoCall ? callButton('Video') : null}
             {chatting && optionsMenu ? (
               <ds-icon-button
                 slot="actions"
@@ -397,12 +497,24 @@ function ChatWindow({ widget, visit, compact }: Readonly<{ widget: EmbedWidget; 
             heading-size={chat.welcomeHeadingSize}
             start-icon={chat.welcomeStartIcon}
             clamp={chat.welcomeClamp}
+            avatars={team}
+            avatars-label={team.length ? `${chat.brand} team` : ''}
             onds-start={visit.startChat}
             onds-close={visit.closeChat}
             suppressHydrationWarning
+          >
+            {chat.welcomeLogo ? <img slot="logo" src={chat.welcomeLogo} alt={`${chat.brand} logo`} /> : null}
+          </ds-welcome-card>
+        ) : visit.view === 'prechat' || visit.view === 'postchat' ? (
+          <ds-chat-form
+            // A new element per form: each starts empty.
+            key={visit.view}
+            schema={visit.view === 'prechat' ? PRECHAT_FORM : POSTCHAT_FORM}
+            onds-form-submit={visit.view === 'prechat' ? visit.beginChat : visit.sendFeedback}
+            suppressHydrationWarning
           />
         ) : visit.view === 'closed' ? (
-          <ds-chat-status state="closed" onds-start-new={visit.restartChat} suppressHydrationWarning />
+          <ds-chat-status state="closed" message={visit.feedback ? 'Thanks for your feedback.' : ''} onds-start-new={visit.restartChat} suppressHydrationWarning />
         ) : (
           <ds-message-list label="Conversation" suppressHydrationWarning>
             {chat.consent && !visit.consentDismissed ? (
@@ -411,10 +523,18 @@ function ChatWindow({ widget, visit, compact }: Readonly<{ widget: EmbedWidget; 
               </ds-consent-banner>
             ) : null}
             {visit.messages.map((m) => (
-              <ds-message-bubble key={m.id} sender={m.sender} author={m.author} time={m.sender === 'system' ? '' : m.time} suppressHydrationWarning>
+              <ds-message-bubble
+                key={m.id}
+                sender={m.sender}
+                author={m.author}
+                time={m.sender === 'system' ? '' : m.time}
+                delivery={chat.deliveryTicks && m.sender === 'own' ? 'sent' : ''}
+                suppressHydrationWarning
+              >
                 {m.text}
               </ds-message-bubble>
             ))}
+            {typing ? <ds-typing-indicator label={`${chat.agentName} is typing`} suppressHydrationWarning /> : null}
           </ds-message-list>
         )}
         {visit.overlay === 'options' ? (
@@ -532,7 +652,9 @@ function GreetingCard({ greeting, open, visit, sample }: Readonly<{ greeting: Gr
       data-testid="chat-preview-greeting"
       data-sample={sample || undefined}
       suppressHydrationWarning
-    />
+    >
+      {greeting.image ? <img slot="media" src={greeting.image} alt="" /> : null}
+    </ds-greet-window>
   );
 }
 
@@ -555,7 +677,19 @@ function Dock({
   sample,
   zoom,
   compact,
-}: Readonly<{ widget: EmbedWidget; visit: Visit; greeting?: Greeting; sample: boolean; /** Over the page's zoom. */ zoom: number; /** A phone-sized screen, as the embed's. */ compact: boolean }>) {
+  unread,
+}: Readonly<{
+  widget: EmbedWidget;
+  visit: Visit;
+  greeting?: Greeting;
+  sample: boolean;
+  /** Over the page's zoom. */
+  zoom: number;
+  /** A phone-sized screen, as the embed's. */
+  compact: boolean;
+  /** The unread count on the closed trigger (a sample: the real one comes from the chat backend). */
+  unread: number;
+}>) {
   const { layout = LAYOUT_DEFAULTS, chat } = widget;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // As the embed: Escape closes a popup first, then the chat (dialogs and menus handle their own).
@@ -594,17 +728,17 @@ function Dock({
       {/* Under the open window on a phone, as the embed hides it (kept, not remounted). */}
       <div className={cn('contents', compact && visit.open && 'hidden')}>
         {layout.trigger === 'launcher' ? (
-          <Launcher widget={widget} visit={visit} label={chat.brand === 'Chat' ? 'Chat' : `Chat with ${chat.brand}`} />
+          <Launcher widget={widget} visit={visit} unread={unread} label={chat.brand === 'Chat' ? 'Chat' : `Chat with ${chat.brand}`} />
         ) : (
-          <Chatbar widget={widget} visit={visit} card={layout.trigger === 'chatcard'} />
+          <Chatbar widget={widget} visit={visit} unread={unread} card={layout.trigger === 'chatcard'} />
         )}
       </div>
     </div>
   );
 }
 
-function Launcher({ widget, visit, label }: Readonly<{ widget: EmbedWidget; visit: Visit; label: string }>) {
-  const { hint, launcher = LAUNCHER_DEFAULTS } = widget;
+function Launcher({ widget, visit, unread, label }: Readonly<{ widget: EmbedWidget; visit: Visit; unread: number; label: string }>) {
+  const { hint, launcher = LAUNCHER_DEFAULTS, badge = BADGE_DEFAULTS } = widget;
   return (
     <ds-chat-launcher
       // A new element when the motion changes and in each visit, so the preview plays it again (the embed plays it once, after load).
@@ -629,16 +763,24 @@ function Launcher({ widget, visit, label }: Readonly<{ widget: EmbedWidget; visi
       hint-size={hint?.size}
       hint-outline={hint?.outline}
       hint-elevation={hint?.elevation}
+      icon-fill={launcher.iconFill}
+      unread={unread}
+      badge-placement={badge.placement}
+      badge-tone={badge.tone}
+      badge-pulse={badge.pulse}
       onds-open-change={(e) => visit.toggle(e.detail.open)}
       data-testid="chat-preview-launcher"
       suppressHydrationWarning
-    />
+    >
+      {launcher.image ? <img slot="icon" src={launcher.image} alt="" /> : null}
+    </ds-chat-launcher>
   );
 }
 
 /** The chat bar, or the chat card (it collapses to the bar by itself once the chat has been opened and closed). */
-function Chatbar({ widget, visit, card }: Readonly<{ widget: EmbedWidget; visit: Visit; card: boolean }>) {
+function Chatbar({ widget, visit, unread, card }: Readonly<{ widget: EmbedWidget; visit: Visit; unread: number; card: boolean }>) {
   const chatbar = widget.chatbar ?? CHATBAR_DEFAULTS;
+  const badge = widget.badge ?? BADGE_DEFAULTS;
   return (
     <ds-chatbar
       // A new element when the layout changes and in each visit: a collapsed card stays the bar, which a changed attribute would not undo.
@@ -656,12 +798,17 @@ function Chatbar({ widget, visit, card }: Readonly<{ widget: EmbedWidget; visit:
       hide-on-open={chatbar.hideOnOpen}
       truncate={chatbar.truncate}
       hover-zoom={chatbar.hoverZoom}
+      unread={unread}
+      badge-placement={badge.placement}
+      badge-tone={badge.tone}
+      badge-pulse={badge.pulse}
       onds-open-change={(e) => visit.toggle(e.detail.open)}
       data-testid="chat-preview-chatbar"
       suppressHydrationWarning
     >
       {chatbar.text}
       {card && chatbar.cardText ? <span slot="text">{chatbar.cardText}</span> : null}
+      {chatbar.image ? <img slot="icon" src={chatbar.image} alt="" /> : null}
     </ds-chatbar>
   );
 }
@@ -705,8 +852,8 @@ interface ChatWidgetPreviewProps {
    * or text (so no greeting on the site). Never with the chat card.
    */
   sampleGreeting?: Greeting;
-  /** The last edited field's part of the widget; `n` counts edits. */
-  focus?: { area: PreviewArea; n: number };
+  /** The last edited field: its part of the widget and its name; `n` counts edits. */
+  focus?: PreviewFocus;
   /** Counts Replay presses: each starts a new visit. */
   replay: number;
   mode: ColorMode;
@@ -787,15 +934,23 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
   // The embed never shows the greeting with the chat card: the card takes its place.
   const greeting = card ? undefined : (widget.greeting ?? (showSample ? sampleGreeting : undefined));
   const visit = useVisit(widget, greeting, focus, replay);
+  // A badge field shows a sample count on the closed trigger.
+  const sampleUnread = focus?.key?.startsWith('badge') ?? false;
+  const note =
+    card && focus?.area === 'greeting'
+      ? 'The greeting is not shown with the chat card: the card takes its place. Choose the launcher or the chat bar to show it.'
+      : showSample
+        ? 'Sample copy: add a heading or text to show the greeting on your site.'
+        : sampleUnread
+          ? 'Sample count: the unread count on your site comes from the chat backend.'
+          : focus?.key && backendKeys.includes(focus.key)
+            ? 'Needs the chat backend: shown here as it will look; your site shows it once the backend is connected.'
+            : '';
   return (
     <section aria-label="Chat widget preview" className="flex min-w-0 flex-col gap-s" data-testid="chat-preview">
-      {card && focus?.area === 'greeting' ? (
+      {note ? (
         <p className="text-300 text-foreground-2" data-testid="chat-preview-note">
-          The greeting is not shown with the chat card: the card takes its place. Choose the launcher or the chat bar to show it.
-        </p>
-      ) : showSample ? (
-        <p className="text-300 text-foreground-2" data-testid="chat-preview-note">
-          Sample copy: add a heading or text to show the greeting on your site.
+          {note}
         </p>
       ) : null}
       <div className="overflow-auto rounded-surface border-thin border-stroke-2 bg-background-3 p-m">
@@ -818,7 +973,7 @@ export function ChatWidgetPreview({ system, widget, sampleGreeting, focus, repla
             {/* A laptop screen tall enough for the window at its full size above the trigger, or a phone's. */}
             <div className={cn('relative overflow-hidden bg-surface-canvas', phone ? 'chat-phone' : 'h-200')}>
               <HostPage device={device} zoom={widgetZoom} />
-              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} zoom={widgetZoom} compact={phone} />
+              <Dock widget={widget} visit={visit} greeting={greeting} sample={showSample} zoom={widgetZoom} compact={phone} unread={sampleUnread ? SAMPLE_UNREAD : 0} />
             </div>
           </DesignSystemProvider>
         </div>

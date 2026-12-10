@@ -285,7 +285,7 @@ test.describe('AT-15: iframe panel', () => {
     const response = await request.get(`${CDN}/embed/v1/panel.html?system=acme`);
     expect(response.headers()['content-security-policy']).toBe(panelCsp(`${HOST_ORIGIN} ${ACME_OTHER_ORIGIN}`));
     expect(response.headers()['content-security-policy']).toBe(
-      `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors ${HOST_ORIGIN} https://acme.example`,
+      `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors ${HOST_ORIGIN} https://acme.example`,
     );
     expect(await response.text()).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>|<style|\sstyle=/i);
 
