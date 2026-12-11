@@ -1,6 +1,6 @@
 # Chat widget Customisation: remediation roadmap
 
-This plan fixes the findings in [CUSTOMIZATION-AUDIT.md](CUSTOMIZATION-AUDIT.md), in priority order. Phases 1 and 2, and P2-4, are implemented (see each status block); P0-1 and Phase 3 are not. Each item has:
+This plan fixes the findings in [CUSTOMIZATION-AUDIT.md](CUSTOMIZATION-AUDIT.md), in priority order. Phases 1 to 3 and P2-4 are implemented, except P3-12 (see each status block); P0-1 is not. Each item has:
 - **Fix:** what changes.
 - **Tests:** what must be added, and what fails until it lands.
 - **Size:** S is under half a day, M is one to two days, L is more than that.
@@ -53,7 +53,8 @@ These rules apply to every item: keep the architecture as it is; add no configs;
   - **Restart:** the panel now shows the consent note again for a new conversation, as its own comment ("for this conversation") and the preview already did. Unit: `panel.test.ts`, "the consent note is dismissed for one conversation".
   - **Not shared:** corner stacking (CSS on each side, the insets pinned by `chat-window-shell.test.ts`), the greeting delay (one `setTimeout` of `delay` seconds on each side) and the restart sequence itself (React state vs the panel's state). These are short and covered by the parity e2e.
 - **P2-5:** e2e `embed.spec.ts`, "the Studio preview draws what the real widget draws for the same saved settings". It saves settings, including an icon name the registry lacks, then compares the launcher and hint, the greeting and the welcome card between the preview and a real host page: their properties and the icons they draw.
-  - **Not covered:** box sizes (the preview is scaled to fit) and dark mode.
+  - **Dark mode, added later on 2026-12-11:** e2e `embed.spec.ts`, "in dark mode too, the Studio preview paints what the real widget paints". The preview in dark and the real widget in a dark browser (the snippet names no mode) paint the same set of colours (text, fill, border, gradient) on the launcher and hint, the greeting and the welcome card, with custom welcome colours that differ per mode. It was seen to fail against a light widget.
+  - **Not covered:** box sizes (the preview is scaled to fit).
 
 | ID | Fix | Tests to add | Size | Area |
 |---|---|---|---|---|

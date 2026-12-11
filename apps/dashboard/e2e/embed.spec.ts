@@ -377,6 +377,100 @@ test('the Studio preview draws what the real widget draws for the same saved set
   }
 });
 
+/**
+ * Every colour an element and the shadow trees inside it paint (text, fill, border, gradient), as computed: the same
+ * design system in the same mode gives the same set, whatever the markup around it. Hidden elements are left out.
+ */
+function painted(el: Element) {
+  const colours = new Set<string>();
+  const visit = (node: Element) => {
+    const style = getComputedStyle(node);
+    if (style.display === 'none') return;
+    if (style.visibility !== 'hidden') {
+      for (const value of [style.color, style.backgroundColor, style.borderTopColor, style.backgroundImage]) {
+        if (value && value !== 'none' && value !== 'rgba(0, 0, 0, 0)') colours.add(value);
+      }
+    }
+    for (const child of node.children) visit(child);
+    if (node.shadowRoot) for (const child of node.shadowRoot.children) visit(child);
+  };
+  // From inside the element: its own colour is inherited from the page around it (the Studio's, or the host's).
+  for (const child of el.shadowRoot!.children) visit(child);
+  return [...colours].sort();
+}
+
+const rgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+
+test('in dark mode too, the Studio preview paints what the real widget paints: launcher, hint, greeting and the welcome card in its custom dark colours', async ({ page: studio, browser }) => {
+  await studio.goto(`${host(TENANT)}/studio/customisation`);
+  await studio.getByTestId('chat-widget-reset-confirm').check();
+  await submit(studio, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
+  const settings: Record<string, string> = {
+    brand: 'Wonka',
+    hint: 'Golden tickets?',
+    hintTrigger: 'always',
+    hintTone: 'brand',
+    greetHeading: 'Hello from Wonka',
+    greet: 'The chocolate room is open.',
+    greetDelay: '0',
+    welcomeHeading: 'Welcome to the factory',
+  };
+  for (const [key, value] of Object.entries(settings)) {
+    const field = await widgetField(studio, key);
+    if ((await field.evaluate((el) => el.tagName)) === 'SELECT') await field.selectOption(value);
+    else await field.fill(value);
+  }
+  // The welcome card in custom colours, different per mode: the emerald preset for light, the ocean preset's deep
+  // pair for dark (both readable under this system's on-brand text).
+  await widgetField(studio, 'welcomeColors');
+  await studio.getByTestId('chat-widget-preset-emerald').click();
+  const topLight = (await (await widgetField(studio, 'welcomeTop')).inputValue()).toLowerCase();
+  const topDark = '#1e3a8a';
+  await (await widgetField(studio, 'welcomeTopDark')).fill(topDark);
+  await (await widgetField(studio, 'welcomeBottomDark')).fill('#2563eb');
+  expect(topLight).not.toBe(topDark);
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await studio.reload();
+  site.snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
+  // The snippet names no mode: the widget follows the visitor's colour scheme (dark below).
+  expect(site.snippet).not.toContain('data-mode');
+
+  const preview = studio.getByTestId('chat-preview');
+  const previewLauncher = preview.getByTestId('chat-preview-launcher');
+  const previewGreeting = preview.getByTestId('chat-preview-greeting');
+  await expect(previewGreeting).toHaveAttribute('open', '');
+  await studio.getByTestId('chat-preview-mode-light').click();
+  const lightLauncher = await previewLauncher.evaluate(painted);
+  await studio.getByTestId('chat-preview-mode-dark').click();
+  await expect.poll(() => previewLauncher.evaluate(painted)).not.toEqual(lightLauncher);
+  const previewClosed = { launcher: await previewLauncher.evaluate(painted), greeting: await previewGreeting.evaluate(painted) };
+  await preview.getByRole('button', { name: 'Chat with Wonka' }).click();
+  const previewWelcome = await preview.locator('ds-welcome-card').evaluate(painted);
+  expect(previewWelcome.join(' ')).toContain(rgb(topDark));
+  expect(previewWelcome.join(' ')).not.toContain(rgb(topLight));
+
+  const context = await browser.newContext({ colorScheme: 'dark' });
+  const shop = await context.newPage();
+  try {
+    await shop.goto(HOST_ORIGIN);
+    const embedGreeting = shop.locator('ds-chat-widget-v1 .greet');
+    await expect(embedGreeting).toHaveAttribute('open', '');
+    const embedClosed = {
+      launcher: await shop.locator('ds-chat-widget-v1 .trigger.launcher').evaluate(painted),
+      greeting: await embedGreeting.evaluate(painted),
+    };
+    expect(previewClosed).toEqual(embedClosed);
+
+    await shop.getByRole('button', { name: 'Chat with Wonka' }).click();
+    const embedWelcome = panelFrame(shop).locator('ds-welcome-card');
+    await expect(embedWelcome).toBeVisible();
+    expect(previewWelcome).toEqual(await embedWelcome.evaluate(painted));
+  } finally {
+    await context.close();
+    site.snippet = '';
+  }
+});
+
 test('the token endpoint: a wrong secret is 401, a non-allow-listed origin is 403', async () => {
   expect((await mint('not-the-secret-0123456789012345678901234567')).status).toBe(401);
   const foreign = await mint(site.secret, 'https://evil.example');
