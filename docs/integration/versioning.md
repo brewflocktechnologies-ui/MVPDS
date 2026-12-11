@@ -38,6 +38,14 @@ Embeds run on pages we don't control, next to other versions of themselves, so t
 - the one global tag: `ds-chat-widget-v1` (internals are scoped);
 - the hashed chunks: `/embed/v1/assets/*-<hash>.js` (immutable).
 
+**Snippets already out there keep working:**
+- An unknown `data-*` attribute is ignored.
+- A missing attribute is its default.
+- The loader reads an invalid value as its default, with one `console.warn` naming it (`readEmbedConfigLeniently`). One bad attribute never takes a site's chat offline.
+- Only an invalid `data-system` stops it.
+- The Studio stays strict: it refuses an invalid value on save (`readWidget`). A stored value a newer release refuses is dropped alone, at its default, and named on the Customisation page (`readStoredWidget`).
+- **Within v1 a reader is never narrowed:** no value it accepted becomes invalid.
+
 A breaking change to the snippet, the `data-*` attributes, `window.dsChat`, or the protocol ships as `v2`: `/embed/v2/loader.js` and `<ds-chat-widget-v2>`. **v1 stays served** until its hosts have moved; both can run on one page. The panel only accepts messages whose `protocol` is `ds-chat` and whose `version` is its own, so a v1 panel ignores a v2 loader. New optional fields keep the same `PROTOCOL_VERSION`; anything a v1 peer would misread needs a new protocol version.
 
 ## `canonicalVersion`

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, GREET_DEFAULTS, HINT_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, readWidget, type EmbedWidget } from '@ds/embed/config';
 import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
 import { parseWidget } from '../src/server/studio/validation';
-import { datasetKey, defaultWidget, escapeAttribute, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
+import { datasetKey, defaultWidget, escapeAttribute, readStoredWidget, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
 import { contrastRatio, type DesignSystem } from '@ds/tokens';
 import { findSystem } from '@ds/tokens/catalog';
 import { presetColors, WELCOME_LAYER_TINT, WELCOME_PRESETS, welcomeContrastProblem, welcomeContrasts } from '../src/app/studio/welcome-colors';
@@ -243,6 +243,19 @@ describe('storedWidget and widgetValues', () => {
   it('a hand-edited, invalid file falls back to the defaults instead of breaking the Studio', () => {
     const broken = { chat: { ...CHAT_DEFAULTS, presence: 'asleep' } } as unknown as EmbedWidget;
     expect(storedWidget(broken)).toEqual(defaultWidget());
+  });
+
+  it('a stored value no longer valid is dropped alone and named: every other saved setting is kept', () => {
+    // Saved when the launcher had a shape a later release removed (or edited by hand).
+    const saved = parsed(form({ brand: 'KeepMe', hint: 'Keep this hint', launcherSize: 'lg' }));
+    const outdated = { ...saved, launcher: { ...saved.launcher!, shape: 'hexagon' } } as unknown as EmbedWidget;
+    const { widget, dropped } = readStoredWidget(outdated);
+    expect(widget).toEqual(saved);
+    expect(dropped).toEqual(['data-launcher-shape']);
+    expect(storedWidget(outdated)).toEqual(saved);
+    // Nothing invalid: nothing dropped.
+    expect(readStoredWidget(saved)).toEqual({ widget: saved, dropped: [] });
+    expect(readStoredWidget(undefined)).toEqual({ widget: defaultWidget(), dropped: [] });
   });
 });
 

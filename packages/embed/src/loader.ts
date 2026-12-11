@@ -18,7 +18,7 @@
  * `undefined` means the visitor isn't signed in: the panel says so.
  */
 import { assertValidVersion } from '@ds/tokens';
-import { assertTokensShape, cdnBase, isRecord, pointerUrl, readEmbedConfig, tokensUrl } from './config';
+import { assertTokensShape, cdnBase, isRecord, pointerUrl, readEmbedConfigLeniently, tokensUrl } from './config';
 import type * as Launcher from './launcher';
 
 /** Hashed launcher chunk path relative to the loader, injected at build time from the Vite manifest. */
@@ -40,7 +40,9 @@ async function fetchJson(url: URL): Promise<unknown> {
 }
 
 async function boot(script: HTMLScriptElement): Promise<void> {
-  const config = readEmbedConfig(script.dataset);
+  // An invalid setting is its default, with a warning: one bad attribute never takes the site's chat offline.
+  const { config, dropped } = readEmbedConfigLeniently(script.dataset);
+  for (const { reason } of dropped) console.warn(`${reason}: ignored, the default is used.`);
   const base = cdnBase(script.src);
 
   const systemReady = fetchJson(pointerUrl(base, config.system)).then(async (pointer) => {

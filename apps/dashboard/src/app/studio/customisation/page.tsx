@@ -5,7 +5,7 @@ import { embedSettings, publishedSystem, repository } from '../../../server/desi
 import { platformOrigin } from '../../../server/embed/config';
 import { studioTenant } from '../../../server/studio-access';
 import { systemWidget } from '../../../server/studio/embed-settings';
-import { defaultWidget, storedWidget, widgetSnippet, widgetValues } from '../../../server/studio/widget';
+import { defaultWidget, readStoredWidget, storedWidget, widgetSnippet, widgetValues } from '../../../server/studio/widget';
 import { ChatWidgetEditor } from '../chat-widget-form';
 import { SystemProvider } from '../system-context';
 
@@ -47,7 +47,8 @@ export default async function CustomisationPage({ searchParams }: Readonly<{ sea
   // Each design system has its own settings; a variant follows the default system's until it is saved on its own.
   const variant = systemId !== tenant.systemId;
   const { widget: stored, own } = systemWidget(settings, tenant, systemId);
-  const widget = storedWidget(stored);
+  // A saved value this release no longer accepts is dropped alone (at its default) and named below; the rest are kept.
+  const { widget, dropped } = readStoredWidget(stored);
 
   return (
     <>
@@ -64,6 +65,12 @@ export default async function CustomisationPage({ searchParams }: Readonly<{ sea
             {tenant.name} on <span className="font-monospace">{tenant.host}</span>. Every setting of the old customisation form, in its old place. The widget&apos;s copy and
             features are edited here and reach your sites through the snippet (Code Snippet tab); its looks are your design system&apos;s tokens, edited in the Studio.
           </p>
+          {dropped.length ? (
+            <p role="status" className="text-300 text-danger-foreground" data-testid="chat-widget-dropped">
+              Some saved settings are no longer valid and show their defaults: <span className="font-monospace">{dropped.join(', ')}</span>. Save to keep the
+              defaults, or set them again.
+            </p>
+          ) : null}
           {choices.length > 1 ? (
             // Each system has its own widget settings: the picker changes the settings edited, the preview's look and the snippet.
             <nav aria-label="Design systems" className="flex flex-wrap items-center gap-s" data-testid="system-selector">

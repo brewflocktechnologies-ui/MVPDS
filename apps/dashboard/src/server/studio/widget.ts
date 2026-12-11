@@ -13,7 +13,7 @@ import {
   HINT_DEFAULTS,
   LAUNCHER_DEFAULTS,
   LAYOUT_DEFAULTS,
-  readWidget,
+  readWidgetLeniently,
   type EmbedWidget,
 } from '@ds/embed/config';
 
@@ -55,15 +55,24 @@ export const WIDGET_FLAGS: readonly string[] = [
   ...Object.entries(CHAT_DEFAULTS).filter(([, v]) => typeof v === 'boolean').map(([k]) => k),
 ];
 
-/** The stored settings as the readers see them again, or the defaults (a stale or hand-edited file never breaks the Studio). */
-export function storedWidget(widget: EmbedWidget | undefined): EmbedWidget {
-  if (!widget) return defaultWidget();
+/**
+ * The stored settings as the readers see them again. A value the readers now refuse (stored before a release narrowed
+ * it, or edited by hand) is dropped alone, at its default, and named in `dropped` (its `data-…` attribute), so the
+ * page can say so; every other saved setting is kept. A file that cannot be read at all is the defaults: a stale or
+ * hand-edited file never breaks the Studio.
+ */
+export function readStoredWidget(widget: EmbedWidget | undefined): { widget: EmbedWidget; dropped: string[] } {
+  if (!widget) return { widget: defaultWidget(), dropped: [] };
   try {
-    return readWidget(Object.fromEntries(embedAttributes(widget).map(([name, value]) => [datasetKey(name), value])));
+    const read = readWidgetLeniently(Object.fromEntries(embedAttributes(widget).map(([name, value]) => [datasetKey(name), value])));
+    return { widget: read.widget, dropped: read.dropped.map((d) => d.attribute) };
   } catch {
-    return defaultWidget();
+    return { widget: defaultWidget(), dropped: [] };
   }
 }
+
+/** The stored settings as the readers see them again (see `readStoredWidget`). */
+export const storedWidget = (widget: EmbedWidget | undefined): EmbedWidget => readStoredWidget(widget).widget;
 
 /** `data-agent-name` → `agentName`. */
 export const datasetKey = (attribute: string) => attribute.replace(/^data-/, '').replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());

@@ -1,0 +1,65 @@
+# Chat widget Customisation: remediation roadmap
+
+This plan fixes the findings in [CUSTOMIZATION-AUDIT.md](CUSTOMIZATION-AUDIT.md), in priority order. Nothing here is implemented yet. Each item has:
+- **Fix:** what changes.
+- **Tests:** what must be added, and what fails until it lands.
+- **Size:** S is under half a day, M is one to two days, L is more than that.
+- **Area:** the owning part of the code.
+
+These rules apply to every item: keep the architecture as it is; add no configs; no `@ts-ignore`; never weaken an existing test.
+
+## Phase 0: before calling Customisation production-ready
+
+| ID | Fix | Tests to add | Size | Area |
+|---|---|---|---|---|
+| P0-1 | Add admin authentication and per-tenant authorisation to the Studio at the `TODO(auth)` seams (`server/studio-access.ts`, `server/embed/config.ts` `studioMutationsAllowed`). Then remove the production startup refusal for an authenticated Studio. The proxy and `studioTenant()` stay as they are. | e2e: no session means 401/redirect on the page and on every Server Action. A session for tenant A cannot change tenant B, whether by `Host` or by a `system` field. Startup refuses a Studio that has no auth configured. | L | dashboard / auth |
+| P2-4 | Ship with P0-1. Test-only flags must also need a loopback listen address, or be removed from production builds. Make `start` listen on loopback by default (`next start -H 127.0.0.1`), and document how to expose it on purpose behind a proxy. | Unit: `startup.ts` refuses `STUDIO_E2E_UNAUTHENTICATED` when the listen address is not loopback. | S | dashboard / startup |
+
+## Phase 1: defects a tenant can hit (fix now, independent of auth)
+
+**Status: all three fixed on 2026-12-11.** Each fix landed with its tests, which were seen to fail before it:
+- **P1-1:** `chat-widget-form.tsx` applies the defaults once per Reset result. e2e: `chat-widget.spec.ts`, "after a reset, the next save shows what was saved".
+- **P1-2:** `readStoredWidget` in `server/studio/widget.ts` drops only the refused values and names them; the page shows `chat-widget-dropped`. Unit: `widget.test.ts`, "a stored value no longer valid is dropped alone and named". e2e: "a saved value no longer valid is named on the page".
+- **P1-3:** the loader uses `readEmbedConfigLeniently` in `@ds/embed/config`, with `readWidgetLeniently` shared with P1-2. Unit: `config.test.ts`, "lenient reading" (3 tests), and `loader.test.ts`, "still mounts the widget when a setting is invalid". Fixture e2e in 3 browsers: "one invalid setting in the snippet".
+
+
+| ID | Fix | Tests to add (they fail before the fix) | Size | Area |
+|---|---|---|---|---|
+| P1-1 | `chat-widget-form.tsx:273-276`: apply `defaults` once per Reset success, not on every new `defaults` prop. For example, track which reset state was already applied, or set the values in the reset's success handling. | e2e in `chat-widget.spec.ts`, with no reload in between: edit, Save, Reset, then edit `brand` to `X` and Save. The field shows `X`, and so do the preview and the snippet. | S | dashboard / form |
+| P1-2 | `storedWidget` (`server/studio/widget.ts:59-66`): read field by field. Keep the valid values, drop only the invalid ones, and return the list of dropped fields. The page shows a notice naming them, and nothing is overwritten until the tenant saves. | Unit: a stored widget with one invalid value keeps all its other values and reports that one field. e2e: a seeded settings file with an outdated value shows the notice and the other saved values. | M | dashboard / server |
+| P1-3 | The loader (`packages/embed/src/loader.ts:43`) gets a lenient mode for `readEmbedConfig`: an invalid attribute becomes its default and logs one `console.warn` naming it. `data-system` and the CDN base stay strict. The Studio's `parseWidget` stays strict. Add a "never tighten a v1 reader" rule to `docs/integration/versioning.md`. | Embed unit: a snippet with one invalid attribute mounts the widget with that setting at its default and one warning. Fixture e2e: a hostile page with a bad attribute still shows the launcher. Size-limit: the launcher stays within budget. | M | embed / config |
+
+## Phase 2: reliability and preview parity
+
+| ID | Fix | Tests to add | Size | Area |
+|---|---|---|---|---|
+| P2-2 | `FsStudioRepository.getEmbedSettings`: check the shape (`allowedOrigins` and `keys` are arrays, `widget` and `systemWidgets` are objects). A corrupt file is renamed aside to `*.corrupt-<uuid>`, as stale locks are, and logged. Origins and keys are then served as empty, which fails closed, and the Studio shows an error. | Unit: with corrupt JSON or the wrong shape, `get()` returns empty settings, quarantines the file, and token minting for that tenant returns 403/401, not 500. | S | dashboard / repository |
+| P2-3 | Move "drop the variant's widget settings" into `studio.deleteSystem`, under its lock, and keep the action thin. | Unit: after `studio.deleteSystem` alone, `systemWidgets` has no entry for the variant. Recreating the variant starts with no settings of its own. | S | dashboard / studio |
+| P2-1, P2-5 | Move the behaviour the preview copies into `@ds/embed`, as pure functions both sides import: Escape handling, restart, corner stacking, the launcher label, icon resolution and the greeting timing. Remove the copies from `chat-widget-preview.tsx`. | Unit tests in `@ds/embed` for each function, run by both. A permanent **parity e2e**, built from the audit's scratch spec: save settings, then compare the launcher properties, the control's box and corner, the window size and the welcome card between the preview and a real host page, in light and dark. Behaviour checks (Escape with IME composition, restart with consent) on both sides. | L | embed + dashboard / preview |
+
+## Phase 3: polish
+
+| ID | Fix | Tests to add | Size |
+|---|---|---|---|
+| P3-1 | Show the default as the placeholder of each copy field, with a hint that leaving it empty uses the default. | e2e: clearing `brand` and saving shows the default, as the hint says. | S |
+| P3-2 | `readCount` accepts digits only (`/^\d+$/`). `readUrl` gets the same 2048 maximum as the form. | Embed unit: `"0x10"` is refused; a URL over 2048 characters is refused. | S |
+| P3-3 | Image URLs follow the server's localhost policy. The Studio passes `allowLocalhost: embedAllowsLocalhost(env)` into the reader. The loader on a live site still accepts only https. | Unit: in production, `http://localhost/x.png` is a field error. | S |
+| P3-4 | Document in the Studio help that saving writes every setting, and that clearing the hint or the greeting drops its options. No code change. | n/a | S |
+| P3-5 | While `welcomeColors=system`, don't submit the hidden colour fields, or make the server ignore them. | e2e: an invalid hidden colour does not block saving. | S |
+| P3-6 | `useFormAction` falls back to `output` as well as `[role=status]`. Before focusing an invalid field, open its tab and its `<details>`. Tie each checkbox hint to its checkbox with `aria-describedby`. Make the preview's warning `role="status"`. | e2e: an invalid field in another tab gets focus and its tab opens. axe still passes. | M |
+| P3-7 | Treat `LockTimeoutError` as a known error, with "Another change is being saved; try again." Ask for confirmation before Reset. | Unit: `failure(new LockTimeoutError(...))` returns the friendly message. | S |
+| P3-8 | Start a new preview visit only when the greeting's timing or presence changes, not on every keystroke in its text. Memoise `rowContext`. Track the launcher chunk's budget headroom (95.6 %). | e2e: typing in the greeting text keeps the same launcher element. | S |
+| P3-9 | Assert that every published system has `color.foreground.on-brand`, so the contrast check never passes vacuously. | Unit: `welcomeContrastProblem` with a system missing the token refuses the save. | S |
+| P3-10 | Remove `CatalogStatus` and `OldControl`, and the catalogue fields only tests read (keep the 341-path placement test by moving its reason data into the test fixture). Fix the 3 stale comments. Derive `widgetFieldSpecs` coverage in a unit test. | Unit: every `WIDGET_FIELDS` key has a spec. | S |
+| P3-11 | Write a lock token, and only remove the lock file in `finally` when it still holds this holder's token. | Unit: a holder that lost its lock to the stale rule does not delete the new holder's lock. | S |
+| P3-12 | Decide on a linter (ESLint with `react-hooks` and `@typescript-eslint/no-floating-promises`). This is a new config, so it needs the owner's approval first. | n/a | M |
+
+## Order and dependencies
+
+1. **Phase 1, all three together.** P1-1, P1-2 and P1-3 are independent. P1-2 and P1-3 share the "lenient read" idea, but in different packages, so they don't touch the same files.
+2. **Then P2-2 and P2-3,** which are small and independent.
+3. **Then the P2-1 and P2-5 parity work.** It is the largest item and touches both `@ds/embed` and the preview, so it should be done after Phase 1 to avoid conflicts in `chat-widget-form.tsx`.
+4. **P0-1 with P2-4,** on their own track: authentication is a product decision, covering identity provider, roles and admin host.
+5. **Phase 3** at any point, one small change at a time.
+
+After each phase, update the baselines in `docs/regression/CHECKLIST.md` for the tests added.

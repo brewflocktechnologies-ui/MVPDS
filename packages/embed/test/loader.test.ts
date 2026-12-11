@@ -117,6 +117,20 @@ describe('loader', () => {
     expect(Reflect.has(window, BOOTED)).toBe(false);
   });
 
+  it('still mounts the widget when a setting is invalid: that setting is its default, with one warning naming it', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    serve(published);
+    await runLoader(loaderScript({ system: 'acme', brand: 'Acme', launcherShape: 'hexagon' }));
+
+    await vi.waitFor(() => expect(mountChatWidget).toHaveBeenCalledTimes(1));
+    const options = mountChatWidget.mock.calls[0][0];
+    expect(options.chat.brand).toBe('Acme');
+    expect(options.launcher.shape).toBe('circle');
+    expect(warnings).toHaveBeenCalledTimes(1);
+    expect(warnings).toHaveBeenCalledWith(expect.stringMatching(/invalid data-launcher-shape "hexagon".*default/));
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it('refuses an invalid data-system before fetching anything', async () => {
     serve(published);
     await runLoader(loaderScript({ system: '../../etc' }));

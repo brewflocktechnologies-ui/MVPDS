@@ -768,6 +768,65 @@ export function readWidget(dataset: DOMStringMap): EmbedWidget & Pick<EmbedConfi
   };
 }
 
+/** An attribute a lenient read left out: its `data-…` name and why it was refused. */
+export interface DroppedAttribute {
+  attribute: string;
+  reason: string;
+}
+
+const reasonOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * `readWidget`, leaving out the attributes it refuses: each refused setting is its default, and is named in
+ * `dropped`. Each reader checks one attribute alone, so trying them one at a time finds exactly the refused ones.
+ * The Studio stays strict (`readWidget`); this is for what is already out there: a live snippet, a stored widget.
+ */
+export function readWidgetLeniently(dataset: DOMStringMap): { widget: ReturnType<typeof readWidget>; dropped: DroppedAttribute[] } {
+  try {
+    return { widget: readWidget(dataset), dropped: [] };
+  } catch {
+    // Find which ones: below.
+  }
+  const kept: Record<string, string> = {};
+  const dropped: DroppedAttribute[] = [];
+  for (const [key, value] of Object.entries(dataset)) {
+    if (value === undefined) continue;
+    try {
+      readWidget({ ...kept, [key]: value });
+      kept[key] = value;
+    } catch (error) {
+      dropped.push({ attribute: attributeOf(key), reason: reasonOf(error) });
+    }
+  }
+  return { widget: readWidget(kept), dropped };
+}
+
+/**
+ * The loader's reading: `readEmbedConfig`, except that an invalid `data-mode`, `data-dir` or setting is its default
+ * (named in `dropped`), so one bad attribute never takes a site's chat offline. `data-system` stays strict: without a
+ * valid one there is nothing to load.
+ */
+export function readEmbedConfigLeniently(dataset: DOMStringMap): { config: EmbedConfig; dropped: DroppedAttribute[] } {
+  const system = dataset.system ?? '';
+  assertValidSystemId(system);
+  const dropped: DroppedAttribute[] = [];
+  let mode: ColorModePreference = 'system';
+  try {
+    mode = readEmbedConfig({ system, mode: dataset.mode }).mode;
+  } catch (error) {
+    dropped.push({ attribute: 'data-mode', reason: reasonOf(error) });
+  }
+  let dir: Direction | undefined;
+  try {
+    dir = readDirection(dataset.dir);
+  } catch (error) {
+    dropped.push({ attribute: 'data-dir', reason: reasonOf(error) });
+  }
+  const { system: _system, mode: _mode, dir: _dir, ...settings } = dataset;
+  const widget = readWidgetLeniently(settings);
+  return { config: { system, mode, dir, ...widget.widget }, dropped: [...dropped, ...widget.dropped] };
+}
+
 /** `agentName` → `data-agent-name`. */
 const attributeOf = (datasetKey: string) => `data-${datasetKey.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
 

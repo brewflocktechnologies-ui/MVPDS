@@ -718,6 +718,34 @@ test.describe('robustness', () => {
       expect(pageErrors).toEqual([]);
     });
   }
+
+  test('one invalid setting in the snippet: the widget still starts, that setting at its default, with a warning', async ({ page }) => {
+    // A hand-edited snippet (or a CMS rewriting it): the hint page's loader gets one launcher shape the widget does not
+    // have, set as the parser inserts it (before the async script runs). Not by rewriting the page with route.fulfill:
+    // Chromium then treats the page as non-local and blocks the loopback loader.
+    await page.addInitScript(() => {
+      new MutationObserver((records, observer) => {
+        for (const node of records.flatMap((r) => [...r.addedNodes])) {
+          if (node instanceof HTMLScriptElement && node.src.endsWith('/embed/v1/loader.js')) {
+            node.dataset.launcherShape = 'hexagon';
+            observer.disconnect();
+          }
+        }
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const warnings: string[] = [];
+    page.on('console', (message) => message.type() === 'warning' && warnings.push(message.text()));
+    const { pageErrors, consoleErrors } = watchErrors(page);
+    await openHost(page, '/hint.html');
+    // The valid settings still apply.
+    await expect(page.getByRole('tooltip')).toHaveText('Chat with us');
+    expect(warnings.filter((text) => text.includes('invalid data-launcher-shape "hexagon"'))).toHaveLength(1);
+    // The refused one is its default.
+    const shape = await widgets(page).evaluate((widget) => ([...widget.shadowRoot!.querySelectorAll('*')].find((el) => 'hintTone' in el) as unknown as { shape: string }).shape);
+    expect(shape).toBe('circle');
+    expect(consoleErrors.filter((text) => text.includes('[ds-chat]'))).toEqual([]);
+    expect(pageErrors).toEqual([]);
+  });
 });
 
 test.describe('keyboard', () => {

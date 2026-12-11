@@ -14,7 +14,7 @@
  * Without JavaScript every tab and accordion is still in the page (the tabs need script), and the
  * form submits as usual.
  */
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent } from 'react';
 import { Button, cn } from '@ds/react';
 import {
   BADGE_CHOICES,
@@ -270,8 +270,12 @@ export function ChatWidgetEditor({ saved, defaults, system, snippet, follows }: 
     if (current) setLastValid(current);
   }, [current]);
 
-  // After Reset, the fields show the defaults again (the page's snippet is already the defaults').
+  // After Reset, the fields show the defaults again (the page's snippet is already the defaults'). Once per Reset: each
+  // later Save refreshes the page with a new `defaults` object, which must not undo the edits saved since.
+  const appliedReset = useRef(reset.state);
   useEffect(() => {
+    if (reset.state === appliedReset.current) return;
+    appliedReset.current = reset.state;
     if (reset.state.status === 'success') setValues(defaults);
   }, [reset.state, defaults]);
 

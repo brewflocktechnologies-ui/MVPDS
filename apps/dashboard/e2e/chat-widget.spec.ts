@@ -4,9 +4,11 @@
  * what must never happen (another tenant's settings changing, unescaped text, unsaved edits
  * reaching the snippet). That the snippet drives the real widget is in embed.spec.ts.
  */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { E2E_PLATFORM_ORIGIN } from '../playwright.config';
+import { E2E_PLATFORM_ORIGIN, E2E_STORE_ROOT } from '../playwright.config';
 import { host, onboard, submit, widgetField } from './studio-helpers';
 
 test.describe.configure({ timeout: 90_000 });
@@ -626,6 +628,44 @@ test('reset clears the widget only: the origins, the secrets and the design syst
   await expect(page.getByTestId('embed-keys')).toHaveText(keysBefore!);
   await expect(page.getByTestId('gate-status')).toHaveText('The draft passes the publish gate.');
   await expect(page.getByTestId('embed-snippet')).toHaveText(BARE);
+});
+
+test('after a reset, the next save shows what was saved, not the defaults (no reload in between)', async ({ page }) => {
+  await onboard(page, 'weyland', 'Weyland');
+  await openChatTab(page, 'weyland');
+  await (await field(page, 'brand')).fill('Weyland');
+  await save(page);
+  await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.');
+  await expect(await field(page, 'brand')).toHaveValue('Chat');
+
+  await (await field(page, 'brand')).fill('Weyland-Yutani');
+  await save(page);
+  // The saved settings have arrived (the snippet is rendered from them) ...
+  await expect(snippet(page)).toContainText('data-brand="Weyland-Yutani"');
+  // ... and an edit after that (React runs the effects of that render first) finds the field as saved.
+  await (await field(page, 'hint')).fill('Building better worlds');
+  await expect(await field(page, 'brand')).toHaveValue('Weyland-Yutani');
+});
+
+test('a saved value no longer valid is named on the page, and every other saved setting is kept', async ({ page }) => {
+  await onboard(page, 'rosen', 'Rosen');
+  await openChatTab(page, 'rosen');
+  await (await field(page, 'brand')).fill('Rosen');
+  await (await field(page, 'hint')).fill('Ask about replicants');
+  await save(page);
+  await expect(page.getByTestId('chat-widget-dropped')).toHaveCount(0);
+
+  // A later release no longer has this launcher shape (or the file was edited by hand).
+  const file = join(dirname(E2E_STORE_ROOT), 'studio', 'embed', 'rosen.json');
+  const settings = JSON.parse(readFileSync(file, 'utf8')) as { widget: { launcher: Record<string, unknown> } };
+  settings.widget.launcher.shape = 'hexagon';
+  writeFileSync(file, JSON.stringify(settings));
+
+  await page.reload();
+  await expect(page.getByTestId('chat-widget-dropped')).toContainText('data-launcher-shape');
+  await expect(await field(page, 'brand')).toHaveValue('Rosen');
+  await expect(await field(page, 'hint')).toHaveValue('Ask about replicants');
+  await expect(await field(page, 'launcherShape')).toHaveValue('circle');
 });
 
 test('a snippet is copied with the copy button in its corner, and the button says so', async ({ page, context }) => {

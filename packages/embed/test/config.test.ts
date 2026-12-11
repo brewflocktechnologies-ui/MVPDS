@@ -30,6 +30,8 @@ import {
   LAYOUT_CHOICES,
   LAYOUT_DEFAULTS,
   readWidget,
+  readWidgetLeniently,
+  readEmbedConfigLeniently,
   type EmbedChat,
   type EmbedWidget,
   panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
@@ -283,6 +285,32 @@ describe('loader config (data-* attributes)', () => {
       delay: 0,
       image: 'http://localhost:5174/a.png',
     });
+  });
+});
+
+describe('lenient reading (a live site keeps its chat when one attribute is invalid)', () => {
+  it('drops only the invalid attributes, naming each, and keeps every valid one', () => {
+    const { widget, dropped } = readWidgetLeniently({ brand: 'Acme', hint: 'Hi', launcherShape: 'hexagon', presence: 'asleep', launcherSize: 'lg' });
+    expect(widget.chat.brand).toBe('Acme');
+    expect(widget.hint?.text).toBe('Hi');
+    expect(widget.launcher).toEqual({ ...LAUNCHER_DEFAULTS, size: 'lg' });
+    expect(widget.chat.presence).toBe(CHAT_DEFAULTS.presence);
+    expect(dropped.map((d) => d.attribute)).toEqual(['data-launcher-shape', 'data-presence']);
+    expect(dropped[0]!.reason).toMatch(/invalid data-launcher-shape "hexagon"/);
+  });
+
+  it('drops nothing, and reads exactly as readWidget, when every attribute is valid', () => {
+    const dataset = { brand: 'Acme', launcherShape: 'square', greet: 'Hello', greetDelay: '0' };
+    expect(readWidgetLeniently(dataset)).toEqual({ widget: readWidget(dataset), dropped: [] });
+  });
+
+  it('the loader: an invalid mode, dir or setting is its default; an invalid data-system still refuses', () => {
+    const { config, dropped } = readEmbedConfigLeniently({ system: 'acme', mode: 'sepia', dir: 'up', brand: 'Acme', badgeTone: 'neon' });
+    expect(config).toMatchObject({ system: 'acme', mode: 'system', dir: undefined, chat: { ...CHAT_DEFAULTS, brand: 'Acme' }, badge: BADGE_DEFAULTS });
+    expect(dropped.map((d) => d.attribute)).toEqual(['data-mode', 'data-dir', 'data-badge-tone']);
+    expect(() => readEmbedConfigLeniently({ system: '../../etc', brand: 'Acme' })).toThrow(/system/i);
+    // The strict reader the Studio checks with is unchanged.
+    expect(() => readEmbedConfig({ system: 'acme', badgeTone: 'neon' })).toThrow(/invalid data-badge-tone/);
   });
 });
 
