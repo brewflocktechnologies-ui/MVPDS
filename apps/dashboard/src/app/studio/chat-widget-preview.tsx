@@ -290,10 +290,14 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: Pr
     push({ sender: 'own', author: 'You', text });
     setRepliesShown(false);
   };
-  const openChat = () => {
+  /** As the embed on opening: the hint and the greeting are retired (the greeting would take the window's room). */
+  const show = () => {
     setOpen(true);
     setOpened(true);
     setGreetingRetired(true);
+  };
+  const openChat = () => {
+    show();
     if (!chat.welcome && view === 'welcome') startChat();
   };
   const closeChat = () => {
@@ -365,20 +369,20 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: Pr
         setGreetingDue(true);
         break;
       case 'welcome':
-        setOpen(true);
+        show();
         setView('welcome');
         break;
       case 'chat':
-        setOpen(true);
+        show();
         if (view !== 'chat') beginChat();
         break;
       case 'prechat':
-        setOpen(true);
+        show();
         if (chat.prechat) setView('prechat');
         else beginChat();
         break;
       case 'postchat':
-        setOpen(true);
+        show();
         setView(chat.postchat ? 'postchat' : 'closed');
         break;
     }

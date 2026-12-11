@@ -78,6 +78,39 @@ test('the preview is served hidden and shown only once fitted, so a reload never
   expect(await tops()).toEqual(before);
 });
 
+test('an edit that opens the window from the closed widget retires the greeting, as opening it does: the window keeps its full size', async ({ page }) => {
+  await onboard(page, 'steady-window', 'Steady Window');
+  await openChatTab(page, 'steady-window');
+  const preview = page.getByTestId('chat-preview');
+  const window = preview.getByTestId('chat-preview-window');
+  const greeting = preview.getByTestId('chat-preview-greeting');
+  const height = () => window.evaluate((el) => el.getBoundingClientRect().height);
+  await (await field(page, 'greetDelay')).fill('0');
+  await (await field(page, 'greetHeading')).fill('Hello there');
+
+  // Opened as a visitor would, from the launcher: the window's size.
+  await page.getByTestId('chat-preview-replay').click();
+  await expect(greeting).toHaveAttribute('open', '');
+  await preview.getByTestId('chat-preview-launcher').click();
+  await expect(window).toHaveAttribute('data-view', 'welcome');
+  await expect(greeting).toHaveCount(0);
+  const full = await height();
+
+  // Each edit that opens the window from the closed widget, with the greeting showing.
+  for (const edit of [
+    async () => (await field(page, 'prechat')).check(),
+    async () => (await field(page, 'postchat')).check(),
+    async () => (await field(page, 'welcomeHeading')).fill('Hi there'),
+  ]) {
+    await page.getByTestId('chat-preview-replay').click();
+    await expect(greeting).toHaveAttribute('open', '');
+    await edit();
+    await expect(window).toBeVisible();
+    await expect(greeting).toHaveCount(0);
+    expect(await height()).toBe(full);
+  }
+});
+
 test('the preview follows every edit live on a sample page, in light and dark, desktop and mobile, before anything is saved', async ({ page }) => {
   await onboard(page, 'soylent', 'Soylent');
   await openChatTab(page, 'soylent');
