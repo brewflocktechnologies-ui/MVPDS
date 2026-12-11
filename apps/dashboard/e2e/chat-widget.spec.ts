@@ -374,13 +374,14 @@ test('the preview shows the images, the unread badge, the team, the quick replie
   }
 });
 
-test('every control of the old customisation form is in its old place, editable, a token, or disabled with the reason', async ({ page }) => {
+test('the old customisation form\'s settings are in their old places, and nothing else: no tokens, nothing disabled', async ({ page }) => {
   await onboard(page, 'oldform', 'Old Form');
   await openChatTab(page, 'oldform');
 
-  // The old form's tabs, in order, as a keyboard-operable tab list.
+  // The old form's tabs that hold settings, in order, as a keyboard-operable tab list (Messages, Quick Share and
+  // Notifications need the chat backend: not shown).
   const tabs = page.getByRole('tablist', { name: 'Customisation' }).getByRole('tab');
-  await expect(tabs).toHaveText(['Appearance', 'Layout', 'Messages', 'Features', 'Forms', 'Code Snippet', 'Quick Share', 'Notifications']);
+  await expect(tabs).toHaveText(['Appearance', 'Layout', 'Features', 'Forms', 'Code Snippet']);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
   await tabs.first().focus();
   await page.keyboard.press('ArrowRight');
@@ -389,7 +390,7 @@ test('every control of the old customisation form is in its old place, editable,
   await expect(page.getByRole('tabpanel', { name: 'Layout' })).toBeVisible();
   await expect(page.getByTestId('chat-widget-panel-appearance')).toBeHidden();
   await page.keyboard.press('End');
-  await expect(page.getByRole('tab', { name: 'Notifications' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tab', { name: 'Code Snippet' })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Home');
   await expect(page.getByRole('tab', { name: 'Appearance' })).toHaveAttribute('aria-selected', 'true');
 
@@ -407,9 +408,9 @@ test('every control of the old customisation form is in its old place, editable,
   await expect(page.getByTestId('chat-widget-accordion-chat-window-details')).toHaveAttribute('open', '');
   await expect(page.getByTestId('chat-widget-accordion-global-brand-and-theme-controls')).not.toHaveAttribute('open', '');
   const chatWindow = page.getByTestId('chat-widget-accordion-chat-window-details');
-  // The sections that hold more than design-system looks, in the old order (Chat Body, the message bubbles and
-  // Widget Frame & Shadow are looks only, so they are not here).
-  await expect(chatWindow.locator('section h5')).toHaveText(['General Settings', 'Header', 'Agent Avatar', 'Message Input', 'Input Action Buttons', 'Footer', 'Extras', 'End Chat Confirmation']);
+  // The sections that hold settings, in the old order (Chat Body, the message bubbles and Widget Frame & Shadow are
+  // design-system looks; Header and Agent Avatar hold only what needs the chat backend or is not carried over).
+  await expect(chatWindow.locator('section h5')).toHaveText(['General Settings', 'Message Input', 'Input Action Buttons', 'Footer', 'Extras', 'End Chat Confirmation']);
 
   // Looks the design system's tokens control are not in the form for now (they are edited on the Design system tab):
   // no token rows, and a row with a setting keeps only the setting (Placeholder & Border Color: the placeholder).
@@ -420,19 +421,19 @@ test('every control of the old customisation form is in its old place, editable,
   await appearance.getByText('Global Brand & Theme Controls').click();
   await expect(page.getByTestId('chat-widget-accordion-global-brand-and-theme-controls').getByText('Widget Accent Color')).toHaveCount(0);
 
-  // What the platform cannot do yet is there, disabled, with the reason; it is never submitted.
+  // What the platform cannot do yet, or does not carry over, is not in the form: no disabled control, no badge, and
+  // every row holds a setting.
   await page.getByRole('tab', { name: 'Features' }).click();
   const features = page.getByTestId('chat-widget-panel-features');
-  await expect(features.getByRole('checkbox', { name: 'Enable voice call for Agents', exact: true })).toBeDisabled();
-  await expect(features.locator('[data-status="backend"]').first().getByTestId('chat-widget-badge')).toHaveText('Needs the chat backend');
+  await expect(features.getByRole('checkbox', { name: 'Enable voice call for Agents', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Offline message' })).toHaveCount(0);
+  await expect(page.getByTestId('chat-widget-panel-notifications')).toHaveCount(0);
+  await expect(page.getByTestId('chat-widget-badge')).toHaveCount(0);
+  await expect(page.getByRole('form', { name: 'Chat widget' }).locator('input:disabled, select:disabled, textarea:disabled')).toHaveCount(0);
+  for (const row of await page.getByTestId('chat-widget-row').all()) await expect(row.locator('[name]').first()).toBeAttached();
   // The switches of the backend's features are settings already (carried in the snippet), as is the visitor's End chat.
   await expect(features.getByTestId('chat-widget-voiceCall')).toBeEnabled();
   await expect(features.getByTestId('chat-widget-endChat')).toBeEnabled();
-  await page.getByRole('tab', { name: 'Notifications' }).click();
-  await expect(page.getByTestId('chat-widget-panel-notifications').locator('[data-status="backend"]').first().getByTestId('chat-widget-badge')).toHaveText('Needs the chat backend');
-  await page.getByRole('tab', { name: 'Messages' }).click();
-  await expect(page.getByRole('textbox', { name: 'Offline message' })).toBeDisabled();
-  await expect(page.locator('[data-testid="chat-widget-row"]:not([data-status="setting"]):not([data-status="note"]) [name]')).toHaveCount(0);
 
   // The Code Snippet tab holds the snippet.
   await page.getByRole('tab', { name: 'Code Snippet' }).click();
@@ -719,7 +720,7 @@ test('the Chat widget form works without JavaScript, by POST', async ({ browser,
   await form.getByTestId('chat-widget-accordion-chat-window-details').locator('summary').click();
   await form.getByTestId('chat-widget-emoji').uncheck();
   await expect(form.getByRole('tablist')).toHaveCount(0);
-  await expect(form.getByTestId('chat-widget-panel-notifications')).toBeVisible();
+  await expect(form.getByTestId('chat-widget-panel-forms')).toBeVisible();
   await form.getByRole('button', { name: 'Save chat widget' }).click();
   await expect(noJs.getByRole('form', { name: 'Chat widget' }).getByRole('status')).toHaveText(/saved/);
   expect(new URL(noJs.url()).pathname).toBe('/studio/customisation');

@@ -7,15 +7,14 @@
  *
  * - Settings the embed reads from its loader's `data-*` attributes are editable; the preview reads
  *   them with the loader's own `readWidget`, and saving validates them again on the server.
- * - Looks are the design system's tokens: shown with the tenant's published values, edited in the
- *   Studio.
- * - The rest is shown disabled, with the reason (the chat backend, a component option the embed
- *   does not expose, or not carried over).
+ * - Only those settings are shown: the looks the design system's tokens control (edited in the
+ *   Studio), what needs the chat backend and what is not carried over stay in the catalogue, out
+ *   of the form.
  *
  * Without JavaScript every tab and accordion is still in the page (the tabs need script), and the
  * form submits as usual.
  */
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type InputHTMLAttributes, type KeyboardEvent } from 'react';
 import { Button, cn } from '@ds/react';
 import {
   BADGE_CHOICES,
@@ -42,7 +41,7 @@ import {
 import { colorModes, type ColorMode, type DesignSystem } from '@ds/tokens';
 import { resetWidgetAction, saveWidgetAction } from './actions';
 import { SystemField } from './system-context';
-import { chatWidgetCatalog, type CatalogRow, type CatalogSection, type CatalogStatus, type OldControl } from './chat-widget-catalog';
+import { chatWidgetCatalog, type CatalogRow, type CatalogSection } from './chat-widget-catalog';
 import { ChatWidgetPreview, previewAreaOf, previewDevices, type PreviewDevice, type PreviewFocus } from './chat-widget-preview';
 import { CodeBlock } from './code-block';
 import { CheckboxField, controlClass, Field, FormStatus } from './ui';
@@ -184,24 +183,22 @@ export const widgetFieldSpecs: Readonly<Record<string, FieldSpec>> = Object.from
   ].map((spec) => [spec.key, spec]),
 );
 
-const statusText: Record<Exclude<CatalogStatus, 'note'>, { badge: string; note: string }> = {
-  backend: { badge: 'Needs the chat backend', note: 'This works once the platform has a chat backend.' },
-  component: { badge: 'Component option', note: '' },
-  dropped: { badge: 'Not carried over', note: '' },
-};
-
 /**
- * The catalogue as the Studio shows it for now: without the looks the design system's tokens
- * control (edited in the Studio). A row with settings keeps them; a section left
- * without rows is not shown. The catalogue itself still places every old config path.
+ * The catalogue as the Studio shows it: only the rows with settings (and the snippet). The looks the design system's
+ * tokens control, what needs the chat backend, what is not carried over and the notes about the old controls stay in
+ * the catalogue, which still places every old config path. Sections, accordions and tabs left empty are not shown.
  */
-const studioCatalog = chatWidgetCatalog.map((tab) => ({
-  ...tab,
-  accordions: tab.accordions.map((accordion) => ({
-    ...accordion,
-    sections: accordion.sections.map((section) => ({ ...section, rows: section.rows.filter((row) => row.keys || !row.tokens) })).filter((section) => section.rows.length > 0),
-  })),
-}));
+const studioCatalog = chatWidgetCatalog
+  .map((tab) => ({
+    ...tab,
+    accordions: tab.accordions
+      .map((accordion) => ({
+        ...accordion,
+        sections: accordion.sections.map((section) => ({ ...section, rows: section.rows.filter((row) => row.keys || row.snippet) })).filter((section) => section.rows.length > 0),
+      }))
+      .filter((accordion) => accordion.sections.length > 0),
+  }))
+  .filter((tab) => tab.accordions.length > 0);
 
 const ZOOMS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5] as const;
 const modeLabels: Record<ColorMode, string> = { light: 'Light', dark: 'Dark' };
@@ -586,7 +583,7 @@ function SectionCard({ section, heading: Heading, context }: Readonly<{ section:
   );
 }
 
-/** One row of the old form: its settings, a note, or a disabled copy of its control. */
+/** One row of the old form: its settings (and their note), or the snippet. */
 function Row({ row, context }: Readonly<{ row: CatalogRow; context: RowContext }>) {
   if (row.snippet) {
     return (
@@ -599,91 +596,33 @@ function Row({ row, context }: Readonly<{ row: CatalogRow; context: RowContext }
       </div>
     );
   }
-  const unavailable = row.status && row.status !== 'note' ? row.status : undefined;
   return (
-    <div className="flex flex-col gap-s border-t-thin border-stroke-2 pt-s first:border-t-0 first:pt-0" data-testid="chat-widget-row" data-status={unavailable ?? (row.keys ? 'setting' : 'note')}>
-      {unavailable ? (
-        <UnavailableRow row={row} status={unavailable} />
-      ) : (
-        <>
-          {/* The old label, unless the one field below already says it. */}
-          {row.keys?.length === 1 && widgetFieldSpecs[row.keys[0]!]!.label.toLowerCase() === row.label.toLowerCase() ? null : (
-            <p className="text-300 font-semibold text-foreground-1">{row.label}</p>
-          )}
-          {row.keys?.includes('welcomeColors') ? <WelcomePresets values={context.values} system={context.system} onChange={context.onChange} /> : null}
-          {row.keys ? (
-            <div className="grid gap-m sm:grid-cols-2">
-              {row.keys.map((key) => {
-                const spec = widgetFieldSpecs[key]!;
-                const field = <WidgetField field={spec} value={context.values[key] ?? ''} error={context.errors[key]} onChange={context.onChange} swatch={systemColorOf(key, context.system)} />;
-                // The welcome colours only matter with custom colours; hidden, they are still sent and kept.
-                if (WELCOME_COLOR_KEYS.has(key)) {
-                  return (
-                    <div key={key} hidden={context.values.welcomeColors !== 'custom'}>
-                      {field}
-                    </div>
-                  );
-                }
-                return <Fragment key={key}>{field}</Fragment>;
-              })}
-            </div>
-          ) : null}
-          {row.keys?.includes('welcomeTop') ? <WelcomeContrastNote values={context.values} system={context.system} /> : null}
-          {row.note ? <p className="text-200 text-foreground-3">{row.note}</p> : null}
-        </>
+    <div className="flex flex-col gap-s border-t-thin border-stroke-2 pt-s first:border-t-0 first:pt-0" data-testid="chat-widget-row">
+      {/* The old label, unless the one field below already says it. */}
+      {row.keys?.length === 1 && widgetFieldSpecs[row.keys[0]!]!.label.toLowerCase() === row.label.toLowerCase() ? null : (
+        <p className="text-300 font-semibold text-foreground-1">{row.label}</p>
       )}
+      {row.keys?.includes('welcomeColors') ? <WelcomePresets values={context.values} system={context.system} onChange={context.onChange} /> : null}
+      {row.keys ? (
+        <div className="grid gap-m sm:grid-cols-2">
+          {row.keys.map((key) => {
+            const spec = widgetFieldSpecs[key]!;
+            const field = <WidgetField field={spec} value={context.values[key] ?? ''} error={context.errors[key]} onChange={context.onChange} swatch={systemColorOf(key, context.system)} />;
+            // The welcome colours only matter with custom colours; hidden, they are still sent and kept.
+            if (WELCOME_COLOR_KEYS.has(key)) {
+              return (
+                <div key={key} hidden={context.values.welcomeColors !== 'custom'}>
+                  {field}
+                </div>
+              );
+            }
+            return <Fragment key={key}>{field}</Fragment>;
+          })}
+        </div>
+      ) : null}
+      {row.keys?.includes('welcomeTop') ? <WelcomeContrastNote values={context.values} system={context.system} /> : null}
+      {row.note ? <p className="text-200 text-foreground-3">{row.note}</p> : null}
     </div>
-  );
-}
-
-/** A control the old form had that cannot be edited here: shown disabled, with the reason. */
-function UnavailableRow({ row, status }: Readonly<{ row: CatalogRow; status: Exclude<CatalogStatus, 'note'> }>) {
-  const reason = row.note ?? statusText[status].note;
-  return (
-    <div className="flex flex-col gap-xs">
-      <div className="flex flex-wrap items-center gap-s">
-        <span className="rounded-circular border-thin border-stroke-2 bg-background-2 px-s text-200 font-semibold text-foreground-2" data-testid="chat-widget-badge">
-          {statusText[status].badge}
-        </span>
-      </div>
-      {row.control ? <DisabledControl label={row.label} control={row.control} hint={reason} /> : <p className="text-300 font-semibold">{row.label}</p>}
-    </div>
-  );
-}
-
-function DisabledControl({ label, control, hint }: Readonly<{ label: string; control: OldControl; hint: string }>) {
-  if (control.type === 'checkbox') {
-    return (
-      <div className="flex flex-col gap-xs">
-        <CheckboxField label={label} checked={control.checked} disabled readOnly />
-        {hint ? <p className="text-200 text-foreground-3">{hint}</p> : null}
-      </div>
-    );
-  }
-  const render = (props: { id: string; 'aria-describedby'?: string }): ReactNode => {
-    switch (control.type) {
-      case 'select':
-        return (
-          <select {...props} disabled className={controlClass}>
-            {control.options.map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </select>
-        );
-      case 'textarea':
-        return <textarea {...props} disabled defaultValue={control.value} rows={2} className={cn(controlClass, 'py-xs')} />;
-      case 'number':
-        return <input {...props} type="number" disabled defaultValue={control.value} className={controlClass} />;
-      case 'text':
-        return <input {...props} type="text" disabled defaultValue={control.value} className={controlClass} />;
-      default:
-        return <input {...props} type="text" disabled className={controlClass} />;
-    }
-  };
-  return (
-    <Field label={label} hint={hint}>
-      {render}
-    </Field>
   );
 }
 
