@@ -13,6 +13,7 @@ import {
   HINT_DEFAULTS,
   LAUNCHER_DEFAULTS,
   LAYOUT_DEFAULTS,
+  readWidget,
   readWidgetLeniently,
   type EmbedWidget,
 } from '@ds/embed/config';
@@ -49,6 +50,9 @@ export const WIDGET_FIELDS: readonly string[] = [
 ];
 
 /** The flags among them: a checkbox submits nothing when off, so the form sends `false` explicitly. */
+/** The settings that hold image or link addresses (`welcomeTeamPhotos` is a `|`-separated list of them). */
+export const WIDGET_URL_FIELDS: readonly string[] = ['launcherImage', 'chatbarImage', 'greetImage', 'welcomeLogo', 'welcomeTeamPhotos', 'poweredByLink'];
+
 export const WIDGET_FLAGS: readonly string[] = [
   ...groups.flatMap(([prefix, defaults]) => Object.entries(defaults).filter(([, v]) => typeof v === 'boolean').map(([k]) => prefixed(prefix, k))),
   ...Object.entries(GREET_DEFAULTS).filter(([, v]) => typeof v === 'boolean').map(([k]) => prefixed('greet', k)),
@@ -96,6 +100,23 @@ export function widgetValues(widget: EmbedWidget): Record<string, string> {
 }
 
 /** `&`, `"`, `<` and `>` escaped: a value can never end the attribute or open a tag. */
+/**
+ * What each form field reads as when it is left empty, by dataset name: a copy field, an icon or a number takes its
+ * default (the form shows it as the placeholder), a list, the hint or the greeting stays empty. A field that cannot be
+ * empty (a choice, a flag) is absent.
+ */
+export function emptyFieldValues(): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const key of WIDGET_FIELDS) {
+    try {
+      values[key] = widgetValues(readWidget({ [key]: '' }))[key] ?? '';
+    } catch {
+      // Empty is not a value of this field.
+    }
+  }
+  return values;
+}
+
 export const escapeAttribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
 /** The loader tag for `system` with `widget`'s attributes (one per line when there are any). */

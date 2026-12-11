@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { canonicalTokenNames } from '@ds/tokens';
+import { widgetFieldSpecs } from '../src/app/studio/chat-widget-fields';
 import { chatWidgetCatalog, type CatalogRow } from '../src/app/studio/chat-widget-catalog';
 import { WIDGET_FIELDS } from '../src/server/studio/widget';
 
@@ -34,6 +35,11 @@ describe('the old customisation form, in the Chat widget tab', () => {
     expect(new Set(paths).size).toBe(paths.length);
   });
 
+  it('has one field for every setting the embed reads, and none for anything else', () => {
+    expect(Object.keys(widgetFieldSpecs).sort()).toEqual([...WIDGET_FIELDS].sort());
+    for (const [key, spec] of Object.entries(widgetFieldSpecs)) expect(spec.key, key).toBe(key);
+  });
+
   it('makes every setting the embed reads editable in exactly one row', () => {
     const keys = rows.flatMap((row) => [...(row.keys ?? [])]);
     expect([...keys].sort()).toEqual([...WIDGET_FIELDS].sort());
@@ -46,7 +52,7 @@ describe('the old customisation form, in the Chat widget tab', () => {
     expect(tokens.filter((token) => !canonical.has(token))).toEqual([]);
   });
 
-  it('says why a row cannot be edited, and shows how the old form showed it', () => {
+  it('says why a row is not a setting here', () => {
     for (const row of rows) {
       const where = `${row.label} (${row.paths.join(', ')})`;
       // Every row is something: a setting, a token, a reason, or the snippet.
@@ -55,7 +61,6 @@ describe('the old customisation form, in the Chat widget tab', () => {
       if (row.status && row.status !== 'note') {
         expect(row.keys, where).toBeUndefined();
         expect(row.tokens, where).toBeUndefined();
-        expect(row.control, where).toBeDefined();
       }
     }
     // What only the chat backend can do stays visible, never editable.
@@ -70,8 +75,4 @@ describe('the old customisation form, in the Chat widget tab', () => {
     expect(rows.filter((row) => row.snippet)).toHaveLength(1);
   });
 
-  it('keeps no colour values of the old form (looks come from the design system)', () => {
-    const values = rows.flatMap((row) => (row.control && 'value' in row.control && row.control.value ? [row.control.value] : []));
-    expect(values.filter((value) => /#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i.test(value))).toEqual([]);
-  });
 });

@@ -95,6 +95,42 @@ describe('FsStudioRepository', () => {
   });
 });
 
+describe('FsStudioRepository: a slow holder keeps its lock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-repo-lock-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('a holder working longer than the stale limit refreshes its lock, so another process waits instead of taking it', async () => {
+    // Two instances: two processes sharing the lock files.
+    const a = new FsStudioRepository(dir, { lockTimeoutMs: 5_000, staleLockMs: 300 });
+    const b = new FsStudioRepository(dir, { lockTimeoutMs: 5_000, staleLockMs: 300 });
+    const order: string[] = [];
+    const first = a.withLock('hooli', async () => {
+      order.push('a starts');
+      await sleep(1_000);
+      order.push('a ends');
+    });
+    await sleep(100);
+    const second = b.withLock('hooli', async () => order.push('b runs'));
+    await Promise.all([first, second]);
+    expect(order).toEqual(['a starts', 'a ends', 'b runs']);
+  });
+
+  it('a holder whose lock was taken over (it stalled) leaves the new holder’s lock file in place', async () => {
+    const a = new FsStudioRepository(dir, { lockTimeoutMs: 5_000, staleLockMs: 60_000 });
+    const file = join(dir, 'locks', 'tenant-umbrella.lock');
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await a.withLock('umbrella', async () => {
+      // Another process decided this lock was abandoned and took it.
+      writeFileSync(file, JSON.stringify({ token: 'someone-else' }));
+    });
+    expect(readFileSync(file, 'utf8')).toContain('someone-else');
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining('tenant-umbrella'));
+    warned.mockRestore();
+    rmSync(file);
+  });
+});
+
 describe('FsStudioRepository: unreadable embed settings', () => {
   const dir = mkdtempSync(join(tmpdir(), 'ds-repo-embed-'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));

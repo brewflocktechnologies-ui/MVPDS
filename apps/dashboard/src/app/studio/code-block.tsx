@@ -5,17 +5,9 @@
  * ("Copied") is announced. Without JavaScript there is no button (it could not copy): the code is
  * still in the page, ready to select.
  */
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, cn } from '@ds/react';
-
-/** False on the server and while hydrating, true after: the button needs script. */
-const noSubscription = () => () => {};
-const useHydrated = () =>
-  useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
+import { useHydrated } from './use-hydrated';
 
 type CopyState = 'idle' | 'copied' | 'failed';
 

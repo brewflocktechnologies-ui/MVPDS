@@ -347,8 +347,11 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: Pr
   }, [replay, trigger]);
 
   // An edited field: show the part it changes.
+  const lastArea = useRef<PreviewArea | undefined>(undefined);
   useEffect(() => {
     if (!focus) return;
+    const previous = lastArea.current;
+    lastArea.current = focus.area;
     setOverlay('');
     setConfirmOpen(false);
     switch (focus.area) {
@@ -356,8 +359,9 @@ function useVisit(widget: EmbedWidget, greeting: Greeting | undefined, focus: Pr
         setOpen(false);
         break;
       case 'greeting':
-        // The greeting is seen before the chat is opened: a new visit, with the greeting already due.
-        newVisit();
+        // The greeting is seen before the chat is opened: a new visit, with the greeting already due. Typing on in
+        // the greeting's fields keeps that visit while the greeting is still showing (no new launcher per keystroke).
+        if (previous !== 'greeting' || open || greetingRetired) newVisit();
         setGreetingDue(true);
         break;
       case 'welcome':

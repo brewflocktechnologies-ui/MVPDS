@@ -104,6 +104,11 @@ test('the preview follows every edit live on a sample page, in light and dark, d
   await (await field(page, 'greet')).fill('We are online.');
   await expect(greeting.getByText('Hello there')).toBeVisible();
   await expect(greeting).not.toHaveAttribute('data-sample');
+  // Typing on in a greeting field keeps the visit: the launcher is not drawn again per keystroke.
+  await launcher.evaluate((el) => el.setAttribute('data-e2e-mark', ''));
+  await (await field(page, 'greet')).pressSequentially(' Ask away');
+  await expect(greeting.getByText('We are online. Ask away')).toBeVisible();
+  await expect(launcher).toHaveAttribute('data-e2e-mark', '');
   await expect(page.getByTestId('chat-preview-note')).toHaveCount(0);
   // The launcher's own options (Floating Bubble Button).
   await (await field(page, 'launcherSize')).selectOption('lg');
@@ -245,8 +250,15 @@ test('the preview follows every edit live on a sample page, in light and dark, d
   await zoomButton.click();
   await expect(zoomButton).toHaveText(`Fit ${Math.round(fit * 100)}%`);
 
+  // A number left empty takes its default, which the field shows and says.
+  const delay = await field(page, 'greetDelay');
+  await expect(delay).toHaveAttribute('placeholder', '2');
+  await expect(delay).toHaveAccessibleDescription(/Empty: 2/);
+  // So does a copy field: an empty brand is the widget's "Chat".
+  await expect(page.getByTestId('chat-widget-brand')).toHaveAttribute('placeholder', 'Chat');
+
   // Replay: a new visit, the hint back and the greeting after its delay.
-  await (await field(page, 'greetDelay')).fill('0');
+  await delay.fill('0');
   await page.getByTestId('chat-preview-replay').click();
   await expect(window).toHaveCount(0);
   await expect(launcher.getByText('Need help?')).toBeVisible();
@@ -550,6 +562,8 @@ test('the welcome card: a gradient or solid background, in the design system’s
   const form = page.getByRole('form', { name: 'Chat widget' });
   await form.getByRole('button', { name: 'Save chat widget' }).click();
   await expect(form.getByRole('status')).toContainText('not readable on the light bottom colour #7ed0ff');
+  // No field is invalid: the status itself takes the focus, so the reason is read out.
+  await expect(form.getByRole('status')).toBeFocused();
   await page.reload();
   await expect(snippet(page)).toContainText('data-welcome-bottom="#1d4ed8"');
 
@@ -590,6 +604,21 @@ test('an invalid value is a field error, and nothing is saved', async ({ page })
   await expect(await field(page, 'poweredByLink')).toHaveAttribute('aria-invalid', 'true');
   await expect(await field(page, 'poweredByLink')).toBeFocused();
   await expect(form).toContainText('https only, except localhost');
+
+  // An invalid field out of view, in a closed accordion of another tab, is shown and focused.
+  await (await field(page, 'poweredByLink')).fill('');
+  const image = await field(page, 'launcherImage');
+  await image.fill('http://gringotts.example/logo.png');
+  await image.evaluate((el) => {
+    el.closest('details')!.open = false;
+  });
+  await page.getByTestId('chat-widget-tab-snippet').click();
+  await expect(image).toBeHidden();
+  await form.getByRole('button', { name: 'Save chat widget' }).click();
+  await expect(form.getByTestId('form-status')).toHaveText('Check the highlighted fields.');
+  await expect(image).toBeVisible();
+  await expect(image).toBeFocused();
+  await expect(page.getByTestId('chat-widget-tab-appearance')).toHaveAttribute('aria-selected', 'true');
   await page.reload();
   await expect(snippet(page)).toContainText('data-brand="Gringotts"');
   await expect(snippet(page)).not.toContainText('Gringotts Bank');
@@ -616,6 +645,7 @@ test('reset clears the widget only: the origins, the secrets and the design syst
   await page.reload();
   await expect(snippet(page)).toContainText('data-brand="Nakatomi"');
 
+  await page.getByTestId('chat-widget-reset-confirm').check();
   await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.');
   await expect(await field(page, 'brand')).toHaveValue('Chat');
   await expect(await field(page, 'hint')).toHaveValue('');
@@ -635,6 +665,7 @@ test('after a reset, the next save shows what was saved, not the defaults (no re
   await openChatTab(page, 'weyland');
   await (await field(page, 'brand')).fill('Weyland');
   await save(page);
+  await page.getByTestId('chat-widget-reset-confirm').check();
   await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.');
   await expect(await field(page, 'brand')).toHaveValue('Chat');
 
@@ -734,6 +765,7 @@ test('a tenant changes its own widget only: another tenant’s settings and snip
   });
   await (await field(page, 'brand')).fill('Globodyne');
   await save(page);
+  await page.getByTestId('chat-widget-reset-confirm').check();
   await submit(page, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
 
   await openChatTab(page, 'massive');

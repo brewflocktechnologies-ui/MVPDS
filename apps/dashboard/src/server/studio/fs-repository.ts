@@ -13,11 +13,12 @@
  *
  * Locks: an in-process queue per name, plus a lock file created with `wx` so other
  * workers and processes (the recompile CLI) wait too. A lock file older than
- * `staleMs` is taken over (its holder crashed). Read-modify-write of tenants.json
+ * `staleLockMs` is taken over (its holder crashed); a live holder refreshes its lock's time while it works, and
+ * on release removes the file only if it still holds the holder's own token. Read-modify-write of tenants.json
  * holds the `registry` lock.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { assertValidSystemId, assertValidVersion } from '@ds/tokens';
@@ -283,9 +284,11 @@ export class FsStudioRepository implements StudioRepository {
     const file = join(this.root, 'locks', `${name}.lock`);
     await mkdir(dirname(file), { recursive: true });
     const deadline = Date.now() + this.#lockTimeoutMs;
+    // Ours alone: on release, the file is removed only if it still holds this token.
+    const token = randomUUID();
     for (;;) {
       try {
-        await writeFile(file, `${JSON.stringify({ pid: process.pid, at: new Date().toISOString() })}\n`, { flag: 'wx' });
+        await writeFile(file, `${JSON.stringify({ token, pid: process.pid, at: new Date().toISOString() })}\n`, { flag: 'wx' });
         break;
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
@@ -303,10 +306,19 @@ export class FsStudioRepository implements StudioRepository {
         await sleep(25);
       }
     }
+    // While the work runs, the lock's time is refreshed well inside the stale limit: a slow holder (a long publish) is
+    // never taken for a crashed one.
+    const heartbeat = setInterval(() => {
+      const now = new Date();
+      void utimes(file, now, now).catch(() => undefined);
+    }, Math.max(10, Math.floor(this.#staleLockMs / 3)));
     try {
       return await work();
     } finally {
-      await rm(file, { force: true });
+      clearInterval(heartbeat);
+      const held = await readFile(file, 'utf8').catch(() => '');
+      if (held.includes(token)) await rm(file, { force: true });
+      else console.warn(`[studio] the lock ${name} was taken over while held (the holder stalled past ${this.#staleLockMs} ms); the new holder's lock is left in place.`);
     }
   }
 }

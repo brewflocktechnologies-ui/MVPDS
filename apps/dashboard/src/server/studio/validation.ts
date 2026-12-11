@@ -13,7 +13,7 @@ import { canonicalNames } from '../catalog';
 import { convertExportZip, EXPORT_ZIP_LIMITS } from './export-zip';
 import { FONT_NAME_PATTERN, MAX_FONT_BYTES, woff2Problem } from './fonts';
 import { publishBumps, type PublishBump } from './versions';
-import { datasetKey, WIDGET_FIELDS } from './widget';
+import { datasetKey, WIDGET_FIELDS, WIDGET_URL_FIELDS } from './widget';
 
 /** What a Studio form shows after submitting. */
 export interface ActionState {
@@ -315,24 +315,54 @@ export function parseKeyId(form: FormData): Parsed<string> {
 
 // ------------------------------------------------------------------ chat widget
 
+/** Longest image or link address the Studio saves (the loader reads any length, so snippets out there keep working). */
+export const WIDGET_URL_MAX = 2048;
+
+/**
+ * The problem with an image or link address field (`|`-separated for a list), or undefined. Stricter than the loader,
+ * which reads `http://localhost` anywhere: the Studio saves it only where local addresses are allowed (development),
+ * as it does origins, so a production snippet never makes a visitor's browser ask its own machine for an image.
+ */
+function urlProblem(value: string, allowLocalhost: boolean): string | undefined {
+  for (const url of value.split('|').map((item) => item.trim()).filter(Boolean)) {
+    if (url.length > WIDGET_URL_MAX) return `An address is longer than ${WIDGET_URL_MAX} characters.`;
+    if (!allowLocalhost && !url.toLowerCase().startsWith('https://')) return `Use an https address: "${url.slice(0, 80)}" is not.`;
+  }
+  return undefined;
+}
+
 /**
  * The Customisation page's settings, checked by the loader's own readers (`readWidget`), so the
- * Studio accepts exactly what the widget accepts. Fields absent from the form take their
- * defaults; for a flag the form sends `false` before its checkbox, so the last value wins.
+ * Studio accepts exactly what the widget accepts, and its image and link addresses as above.
+ * Fields absent from the form take their defaults; for a flag the form sends `false` before its
+ * checkbox, so the last value wins.
  */
-export function parseWidget(form: FormData): Parsed<EmbedWidget> {
+export function parseWidget(form: FormData, { allowLocalhost = false }: { allowLocalhost?: boolean } = {}): Parsed<EmbedWidget> {
   const dataset: Record<string, string> = {};
   for (const key of WIDGET_FIELDS) {
     const values = form.getAll(key).filter((v): v is string => typeof v === 'string');
     if (values.length) dataset[key] = values.at(-1)!;
   }
+  let widget: EmbedWidget;
   try {
-    return ok(readWidget(dataset));
+    widget = readWidget(dataset);
   } catch (error) {
     const message = error instanceof Error ? error.message.replace(/^\[ds-chat\] /, '') : String(error);
     const attribute = /data-[a-z-]+/.exec(message)?.[0];
     return invalid(attribute ? { [datasetKey(attribute)]: message } : {}, attribute ? 'Check the highlighted fields.' : message);
   }
+  const urlErrors = Object.fromEntries(
+    WIDGET_URL_FIELDS.flatMap((key) => {
+      const problem = dataset[key] ? urlProblem(dataset[key], allowLocalhost) : undefined;
+      return problem ? [[key, problem]] : [];
+    }),
+  );
+  return Object.keys(urlErrors).length ? invalid(urlErrors) : ok(widget);
+}
+
+/** Reset replaces every chat widget setting of a design system and cannot be undone: its box must be ticked. */
+export function parseResetWidget(form: FormData): Parsed<null> {
+  return text(form, 'confirm') === 'reset' ? ok(null) : invalid({ confirm: 'Tick the box: a reset replaces every setting and cannot be undone.' });
 }
 
 // ------------------------------------------------------------------ design systems

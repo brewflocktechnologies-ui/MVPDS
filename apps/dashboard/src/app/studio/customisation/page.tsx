@@ -5,7 +5,7 @@ import { embedSettings, publishedSystem, repository } from '../../../server/desi
 import { platformOrigin } from '../../../server/embed/config';
 import { studioTenant } from '../../../server/studio-access';
 import { systemWidget } from '../../../server/studio/embed-settings';
-import { defaultWidget, readStoredWidget, storedWidget, widgetSnippet, widgetValues } from '../../../server/studio/widget';
+import { defaultWidget, emptyFieldValues, readStoredWidget, storedWidget, widgetSnippet, widgetValues } from '../../../server/studio/widget';
 import { ChatWidgetEditor } from '../chat-widget-form';
 import { SystemProvider } from '../system-context';
 
@@ -62,7 +62,7 @@ export default async function CustomisationPage({ searchParams }: Readonly<{ sea
         <div className="flex flex-col gap-xs">
           <h1 className="text-700 leading-600">Chat widget Customisation</h1>
           <p className="text-400 text-foreground-2">
-            {tenant.name} on <span className="font-monospace">{tenant.host}</span>. Every setting of the old customisation form, in its old place. The widget&apos;s copy and
+            {tenant.name} on <span className="font-monospace">{tenant.host}</span>. The old customisation form&apos;s settings, in their old places. The widget&apos;s copy and
             features are edited here and reach your sites through the snippet (Code Snippet tab); its looks are your design system&apos;s tokens, edited in the Studio.
           </p>
           {dropped.length ? (
@@ -98,6 +98,7 @@ export default async function CustomisationPage({ searchParams }: Readonly<{ sea
           <ChatWidgetEditor
             saved={widgetValues(widget)}
             defaults={widgetValues(variant ? storedWidget(settings.widget) : defaultWidget())}
+            emptied={emptyFieldValues()}
             system={system}
             snippet={widgetSnippet(origin, systemId, widget)}
             follows={variant ? { systemId: tenant.systemId, own } : undefined}

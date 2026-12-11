@@ -50,6 +50,9 @@ export function welcomeContrasts(chat: Settings, system: DesignSystem): WelcomeC
 
 /** Why the colours cannot be saved, or undefined. */
 export function welcomeContrastProblem(chat: Settings, system: DesignSystem): string | undefined {
+  // Never passed unchecked: a published system always has the text colour (the publish gate needs it), but say so if not.
+  const untested = colorModes.filter((mode) => welcomeColors(chat, mode) && !system.tokens[mode]['color.foreground.on-brand']);
+  if (untested.length) return `The welcome card's colours cannot be checked: ${system.manifest.id} has no color.foreground.on-brand in ${untested.join(' or ')}. Use the design system's colours.`;
   const failing = welcomeContrasts(chat, system).filter((c) => c.ratio < WELCOME_MIN_CONTRAST);
   if (!failing.length) return undefined;
   const list = failing.map((c) => `the ${c.mode} ${c.edge} colour ${c.color} (${c.ratio.toFixed(2)}:1)`).join(', ');

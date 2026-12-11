@@ -240,6 +240,7 @@ test('the Studio’s Chat widget snippet drives the real widget: the hint, the g
 
 test('the Studio’s chat card drives the real widget: the card in the start corner, no greeting, the chat opened from its call to action, then the bar', async ({ page: studio, browser }) => {
   await studio.goto(`${host(TENANT)}/studio/customisation`);
+  await studio.getByTestId('chat-widget-reset-confirm').check();
   await submit(studio, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
   const settings: Record<string, string> = {
     trigger: 'chatcard',
@@ -310,6 +311,7 @@ const WELCOME_KEYS = ['heading', 'description', 'startHeading', 'startLabel', 'l
 
 test('the Studio preview draws what the real widget draws for the same saved settings: launcher, hint, greeting and welcome card', async ({ page: studio, browser }) => {
   await studio.goto(`${host(TENANT)}/studio/customisation`);
+  await studio.getByTestId('chat-widget-reset-confirm').check();
   await submit(studio, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
   const settings: Record<string, string> = {
     brand: 'Wonka',

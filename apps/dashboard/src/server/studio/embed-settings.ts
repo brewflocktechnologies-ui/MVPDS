@@ -16,8 +16,11 @@ import { StudioError } from './studio';
 export const MAX_EMBED_ORIGINS = 20;
 export const MAX_EMBED_KEYS = 5;
 
+/** Whether `systemId` is the tenant's own (default) design system, not one of its variants. */
+export const isOwnSystem = (tenant: Tenant, systemId: string): boolean => systemId === tenant.id || systemId === tenant.systemId;
+
 /** The variant whose widget settings `systemId` names, or undefined for the tenant's own (default) system. */
-const variantOf = (tenant: Tenant, systemId: string): string | undefined => (systemId === tenant.id || systemId === tenant.systemId ? undefined : systemId);
+const variantOf = (tenant: Tenant, systemId: string): string | undefined => (isOwnSystem(tenant, systemId) ? undefined : systemId);
 
 /**
  * The chat widget settings of one of the tenant's design systems: a variant's own once saved (`own`), else the

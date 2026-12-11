@@ -185,6 +185,7 @@ test('Customisation: each system has its own widget settings, its own look and s
 
   // Reset sends the variant back to following the default's settings.
   await page.goto(`${host(TENANT)}/studio/customisation?system=${VARIANT}`);
+  await page.getByTestId('chat-widget-reset-confirm').check();
   await submit(page, 'Reset to defaults', `Reset to ${TENANT}'s settings`, `Chat widget settings of ${VARIANT} follow ${TENANT}'s again. Copy the updated snippet to your sites.`);
   await page.reload();
   await expect(snippet).toContainText('data-brand="Zenith Support"');

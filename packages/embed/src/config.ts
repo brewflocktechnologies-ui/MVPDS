@@ -519,6 +519,20 @@ function readColor(dataset: DOMStringMap, key: string, attribute: string): strin
   return value.toLowerCase();
 }
 
+/**
+ * A custom welcome colour: refused when invalid while the custom colours are in use (`data-welcome-colors="custom"`);
+ * otherwise unused, so an invalid one is ignored (empty) and a valid one kept, for when they are used again. The
+ * Studio's form sends its hidden colour fields too.
+ */
+function readWelcomeColor(dataset: DOMStringMap, key: string, attribute: string, used: boolean): string {
+  if (used) return readColor(dataset, key, attribute);
+  try {
+    return readColor(dataset, key, attribute);
+  } catch {
+    return '';
+  }
+}
+
 /** A boolean attribute: absent gives `fallback`; present (or `true`) is on; `false` is off. */
 function readFlag(dataset: DOMStringMap, key: string, attribute: string, fallback: boolean): boolean {
   const value = dataset[key];
@@ -699,6 +713,8 @@ const readCopy = (dataset: DOMStringMap, key: keyof EmbedChat, attribute: string
  * query, whose keys are the same dataset names, so a hand-made panel URL is checked the same way.
  */
 export function readChat(dataset: DOMStringMap): EmbedChat {
+  const welcomeColors = readChoice(dataset, 'welcomeColors', 'data-welcome-colors', CHAT_CHOICES.welcomeColors);
+  const customColors = welcomeColors === 'custom';
   return {
     brand: readCopy(dataset, 'brand', 'data-brand', CHAT_NAME_MAX_LENGTH),
     agentName: readCopy(dataset, 'agentName', 'data-agent-name', CHAT_NAME_MAX_LENGTH),
@@ -724,11 +740,11 @@ export function readChat(dataset: DOMStringMap): EmbedChat {
     welcomeLogo: readUrl(dataset, 'welcomeLogo', 'data-welcome-logo') ?? '',
     // `bands` (an earlier fill, now gone) reads as the gradient, so a snippet pasted before keeps working.
     welcomeFill: dataset.welcomeFill === 'bands' ? 'gradient' : readChoice(dataset, 'welcomeFill', 'data-welcome-fill', CHAT_CHOICES.welcomeFill),
-    welcomeColors: readChoice(dataset, 'welcomeColors', 'data-welcome-colors', CHAT_CHOICES.welcomeColors),
-    welcomeTop: readColor(dataset, 'welcomeTop', 'data-welcome-top'),
-    welcomeBottom: readColor(dataset, 'welcomeBottom', 'data-welcome-bottom'),
-    welcomeTopDark: readColor(dataset, 'welcomeTopDark', 'data-welcome-top-dark'),
-    welcomeBottomDark: readColor(dataset, 'welcomeBottomDark', 'data-welcome-bottom-dark'),
+    welcomeColors,
+    welcomeTop: readWelcomeColor(dataset, 'welcomeTop', 'data-welcome-top', customColors),
+    welcomeBottom: readWelcomeColor(dataset, 'welcomeBottom', 'data-welcome-bottom', customColors),
+    welcomeTopDark: readWelcomeColor(dataset, 'welcomeTopDark', 'data-welcome-top-dark', customColors),
+    welcomeBottomDark: readWelcomeColor(dataset, 'welcomeBottomDark', 'data-welcome-bottom-dark', customColors),
     welcomeTeam: readList(dataset, 'welcomeTeam', 'data-welcome-team', { maxItems: CHAT_TEAM_MAX, maxLength: CHAT_NAME_MAX_LENGTH }),
     welcomeTeamPhotos: readList(dataset, 'welcomeTeamPhotos', 'data-welcome-team-photos', { maxItems: CHAT_TEAM_MAX, maxLength: 0, url: true }),
     consent: readCopy(dataset, 'consent', 'data-consent', CHAT_TEXT_MAX_LENGTH),

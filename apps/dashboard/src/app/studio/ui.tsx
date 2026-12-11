@@ -83,8 +83,9 @@ export function SelectField({
 }
 
 /** A checkbox with its label beside it. */
-export function CheckboxField({ label, error, ...props }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; error?: string }) {
+export function CheckboxField({ label, hint, error, ...props }: Omit<ComponentProps<'input'>, 'type'> & { label: ReactNode; hint?: string; error?: string }) {
   const id = useId();
+  const describedBy = [hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ');
   return (
     <div className="flex flex-col gap-xs">
       <div className="flex items-start gap-s">
@@ -93,13 +94,18 @@ export function CheckboxField({ label, error, ...props }: Omit<ComponentProps<'i
           id={id}
           type="checkbox"
           className="mt-xxs size-em shrink-0 accent-brand focus-visible:focus-ring"
-          aria-describedby={error ? `${id}-error` : undefined}
+          aria-describedby={describedBy || undefined}
           aria-invalid={error ? true : undefined}
         />
         <label htmlFor={id} className="text-300 text-foreground-1">
           {label}
         </label>
       </div>
+      {hint ? (
+        <p id={`${id}-hint`} className="text-200 text-foreground-3">
+          {hint}
+        </p>
+      ) : null}
       {error ? (
         <p id={`${id}-error`} className="text-200 text-danger-foreground">
           {error}

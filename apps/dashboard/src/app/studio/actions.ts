@@ -16,12 +16,14 @@ import { PublishBlockedError } from '@ds/token-compiler';
 import type { Tenant } from '../../tenants';
 import { embedSettings, publishedSystem, studio, tenantRegistry } from '../../server/design-systems';
 import { welcomeContrastProblem } from './welcome-colors';
-import { studioMutationsAllowed } from '../../server/embed/config';
+import { embedAllowsLocalhost, studioMutationsAllowed } from '../../server/embed/config';
 import { isStudioAdminRequest, studioTenant } from '../../server/studio-access';
 import { createRateLimiter } from '../../server/studio/rate-limit';
 import { inspectExportZip, type ExportInspection } from '../../server/studio/export-zip';
 import { importInput, seedInput, templateInput } from '../../server/studio/inputs';
 import { StudioError } from '../../server/studio/studio';
+import { LockTimeoutError } from '../../server/studio/repository';
+import { isOwnSystem } from '../../server/studio/embed-settings';
 import {
   exportChoice,
   exportZipUpload,
@@ -43,6 +45,7 @@ import {
   parseRenameSystem,
   parseTemplate,
   parseUpdateTenant,
+  parseResetWidget,
   parseWidget,
   systemFieldOf,
   type ActionState,
@@ -54,6 +57,8 @@ const previewLimit = createRateLimiter({ capacity: 10, refillPerSecond: 2 });
 
 function failure(error: unknown): ActionState {
   if (error instanceof StudioError) return { status: 'error', message: error.message };
+  // Another save held the lock past the wait: nothing was changed by this one.
+  if (error instanceof LockTimeoutError) return { status: 'error', message: 'Someone else is saving changes to this design system. Try again in a moment.' };
   if (error instanceof PublishBlockedError) {
     const failures = error.report.contrast.filter((r) => !r.pass).length;
     return {
@@ -279,21 +284,20 @@ export async function revokeEmbedKeyAction(_prev: ActionState, form: FormData): 
 
 /** Saves the chat widget settings of the form's design system (each system of the tenant has its own). */
 export async function saveWidgetAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(form, () => parseWidget(form), async (tenant, widget, systemId) => {
+  return run(form, () => parseWidget(form, { allowLocalhost: embedAllowsLocalhost(process.env) }), async (tenant, widget, systemId) => {
     // The welcome card's own colours must keep the design system's text on them readable, in both modes.
     const problem = welcomeContrastProblem(widget.chat, await publishedSystem(systemId));
     if (problem) throw new StudioError(problem);
     await embedSettings.saveWidget(tenant, widget, systemId);
-    const own = systemId === tenant.id || systemId === tenant.systemId;
-    return own ? 'Chat widget settings saved. Copy the updated snippet to your sites.' : `Chat widget settings of ${systemId} saved. Copy the updated snippet to your sites.`;
+    return isOwnSystem(tenant, systemId) ? 'Chat widget settings saved. Copy the updated snippet to your sites.' : `Chat widget settings of ${systemId} saved. Copy the updated snippet to your sites.`;
   });
 }
 
 /** The form's design system back to the defaults: the built-in ones for the tenant's own, the default system's for a variant. */
 export async function resetWidgetAction(_prev: ActionState, form: FormData): Promise<ActionState> {
-  return run(form, () => ({ ok: true, value: null }), async (tenant, _value, systemId) => {
+  return run(form, () => parseResetWidget(form), async (tenant, _value, systemId) => {
     await embedSettings.resetWidget(tenant, systemId);
-    return systemId === tenant.id || systemId === tenant.systemId
+    return isOwnSystem(tenant, systemId)
       ? 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.'
       : `Chat widget settings of ${systemId} follow ${tenant.systemId}'s again. Copy the updated snippet to your sites.`;
   });

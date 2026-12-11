@@ -95,7 +95,7 @@ Abbreviations:
 
 ## 4. Missing regression tests, in priority order
 
-Items 1 to 3 were added with the P1 fixes on 2026-12-11, and items 4 to 6 with the P2 fixes the same day; see the roadmap. Item 6 landed in part: the parity e2e compares properties and drawn icons in light mode; Escape with IME composition and the consent note on restart are unit tests of the shared rule and the panel. Sizes, corners and dark mode are not compared. The rest are still missing.
+Items 1 to 3 were added with the P1 fixes on 2026-12-11, and items 4 to 6 with the P2 fixes the same day; see the roadmap. Item 6 landed in part: the parity e2e compares properties and drawn icons in light mode; Escape with IME composition and the consent note on restart are unit tests of the shared rule and the panel. Sizes, corners and dark mode are not compared. Item 8 was added with the P3 fixes on 2026-12-11 (`chat-widget-catalog.test.ts`), with the P3 tests the roadmap's Phase 3 lists. Item 7 is still missing.
 
 1. **e2e:** Reset, then edit and Save with no reload; the form shows the saved values (P1-1).
 2. **Unit:** a stored widget with one outdated value keeps its other values and reports that field (P1-2).

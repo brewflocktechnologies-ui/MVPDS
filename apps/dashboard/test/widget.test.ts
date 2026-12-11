@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, GREET_DEFAULTS, HINT_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, readWidget, type EmbedWidget } from '@ds/embed/config';
 import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
 import { parseWidget } from '../src/server/studio/validation';
-import { datasetKey, defaultWidget, escapeAttribute, readStoredWidget, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
+import { datasetKey, defaultWidget, emptyFieldValues, escapeAttribute, readStoredWidget, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
 import { contrastRatio, type DesignSystem } from '@ds/tokens';
 import { findSystem } from '@ds/tokens/catalog';
 import { presetColors, WELCOME_LAYER_TINT, WELCOME_PRESETS, welcomeContrastProblem, welcomeContrasts } from '../src/app/studio/welcome-colors';
@@ -46,7 +46,37 @@ function attributesOf(snippet: string): Record<string, string> {
   return Object.fromEntries([...snippet.matchAll(/\s([a-z-]+)="([^"]*)"/g)].map(([, name, value]) => [name!, unescape(value!)]));
 }
 
+describe('emptyFieldValues (what a field left empty reads as)', () => {
+  it('a copy field and a number take their default; a list, the hint and the greeting stay empty', () => {
+    const empty = emptyFieldValues();
+    expect(empty).toMatchObject({ brand: 'Chat', agentName: 'Support', placeholder: 'Write a message…', endChatConfirmLabel: 'End chat', welcomeStartIcon: 'send', greetDelay: '2', greetInputDelay: '0' });
+    expect(empty).toMatchObject({ quickReplies: '', hint: '', greet: '', greetHeading: '', welcomeLogo: '' });
+    // Each is what the loader reads with that one field empty.
+    for (const [key, value] of Object.entries(empty)) {
+      expect(widgetValues(readWidget({ [key]: '' }))[key], key).toBe(value);
+    }
+  });
+});
+
 describe('parseWidget (the loader readers decide)', () => {
+  it('image and link addresses: at most 2048 characters, and https only unless local addresses are allowed (development)', () => {
+    const base = widgetValues(defaultWidget());
+    const local = 'http://localhost:8080/logo.png';
+    for (const [key, value] of [['launcherImage', local], ['chatbarImage', local], ['welcomeLogo', local], ['poweredByLink', local], ['welcomeTeamPhotos', `https://cdn.example.com/a.png | ${local}`]]) {
+      expect(parseWidget(form({ ...base, [key!]: value! }), { allowLocalhost: false }), key).toMatchObject({ ok: false, state: { fieldErrors: { [key!]: expect.stringMatching(/https/) } } });
+      expect(parseWidget(form({ ...base, [key!]: value! }), { allowLocalhost: true }), key).toMatchObject({ ok: true });
+    }
+    const long = `https://cdn.example.com/${'a'.repeat(2048)}.png`;
+    expect(parseWidget(form({ ...base, welcomeLogo: long }), { allowLocalhost: true })).toMatchObject({ ok: false, state: { fieldErrors: { welcomeLogo: expect.stringMatching(/2048/) } } });
+    expect(parseWidget(form({ ...base, welcomeLogo: 'https://cdn.example.com/logo.png' }), { allowLocalhost: false })).toMatchObject({ ok: true });
+  });
+
+  it('a hidden custom colour that is invalid never blocks a save while the design system’s colours are used; a valid one is kept', () => {
+    const values = { ...widgetValues(defaultWidget()), welcomeColors: 'system', welcomeTop: 'not a colour', welcomeBottom: '#1d4ed8' };
+    expect(parsed(form(values)).chat).toMatchObject({ welcomeColors: 'system', welcomeTop: '', welcomeBottom: '#1d4ed8' });
+    expect(parseWidget(form({ ...values, welcomeColors: 'custom' }))).toMatchObject({ ok: false, state: { fieldErrors: { welcomeTop: expect.stringContaining('data-welcome-top') } } });
+  });
+
   it('reads a full form, the same as the loader reads the same attributes', () => {
     const values = {
       ...widgetValues(defaultWidget()),
@@ -126,8 +156,9 @@ describe('parseWidget (the loader readers decide)', () => {
     }
   });
 
-  it('allows an http link on localhost only', () => {
-    expect(parsed(form({ poweredByLink: 'http://localhost:5174/about' })).chat.poweredByLink).toBe('http://localhost:5174/about');
+  it('allows an http link on localhost only, and only where local addresses are allowed (development)', () => {
+    const result = parseWidget(form({ poweredByLink: 'http://localhost:5174/about' }), { allowLocalhost: true });
+    expect(result.ok && result.value.chat.poweredByLink).toBe('http://localhost:5174/about');
   });
 
   it('ignores fields that are not settings (a tenant id is never read from the form)', () => {
@@ -349,6 +380,16 @@ describe('welcome card colour presets', () => {
         expect(failing, preset.id).toEqual([]);
       }
     }
+  });
+
+  it('are refused, never passed unchecked, on a system without the on-brand text colour', () => {
+    const { ['color.foreground.on-brand']: _dark, ...dark } = defaultSystem.tokens.dark;
+    const noDarkText: DesignSystem = { ...defaultSystem, tokens: { ...defaultSystem.tokens, dark } };
+    const chat = { ...custom({ welcomeTop: '#1d4ed8', welcomeTopDark: '#1d4ed8' }), welcomeFill: 'solid' as const };
+    expect(welcomeContrastProblem(chat, defaultSystem)).toBeUndefined();
+    expect(welcomeContrastProblem(chat, noDarkText)).toMatch(/no color\.foreground\.on-brand in dark/);
+    // The design system's own colours need no check.
+    expect(welcomeContrastProblem({ ...chat, welcomeColors: 'system' }, noDarkText)).toBeUndefined();
   });
 
   it('are checked as the text sees them through the gradient layers: 4.5:1 on its own is not enough', () => {

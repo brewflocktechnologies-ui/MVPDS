@@ -208,6 +208,8 @@ Ranked P0 → P3. Each finding lists its evidence, the files affected, its impac
 
 ### P3: low
 
+**Status, 2026-12-11:** P3-1 to P3-11 fixed (P3-2 and P3-3 in the Studio only, as `versioning.md` forbids narrowing a v1 reader; P3-10 keeps the catalogue's `status` and `tokens` as its record). P3-12 is open. Details: `CUSTOMIZATION-REMEDIATION-ROADMAP.md`, Phase 3.
+
 1. **P3-1: An empty copy field cannot be cleared.** It snaps back to its default without saying so: `readCopy` uses `|| CHAT_DEFAULTS[key]` (`config.ts:677-678`). This applies to brand, agent name, placeholder and the end-chat labels. Verified by code; the scratch run showed no error. The UI should say so, or show the default as a placeholder.
 2. **P3-2: Reader edge cases.**
    - An empty flag attribute counts as on (`config.ts:509`). This matches HTML boolean attributes, but it surprises anyone editing a snippet.

@@ -436,10 +436,10 @@ describe('chat window config (data-brand, data-welcome-*, …)', () => {
     [{ welcomeAlign: 'end' }, /data-welcome-align/],
     [{ welcomeFill: 'glass' }, /data-welcome-fill/],
     [{ welcomeColors: 'brand' }, /data-welcome-colors/],
-    [{ welcomeTop: 'blue' }, /data-welcome-top "blue" \(#rrggbb\)/],
-    [{ welcomeBottom: '#fff' }, /data-welcome-bottom/],
-    [{ welcomeTopDark: '#0095ff80' }, /data-welcome-top-dark/],
-    [{ welcomeBottomDark: 'red;}' }, /data-welcome-bottom-dark/],
+    [{ welcomeColors: 'custom', welcomeTop: 'blue' }, /data-welcome-top "blue" \(#rrggbb\)/],
+    [{ welcomeColors: 'custom', welcomeBottom: '#fff' }, /data-welcome-bottom/],
+    [{ welcomeColors: 'custom', welcomeTopDark: '#0095ff80' }, /data-welcome-top-dark/],
+    [{ welcomeColors: 'custom', welcomeBottomDark: 'red;}' }, /data-welcome-bottom-dark/],
     [{ welcomeHeadingSize: 'xl' }, /data-welcome-heading-size/],
     [{ sendIcon: 'arrow' }, /data-send-icon/],
     [{ welcome: 'no' }, /data-welcome/],
@@ -697,5 +697,15 @@ describe('rules the embed and the Studio preview share', () => {
     expect(isDismissKey({ key: 'Escape', isComposing: false })).toBe(true);
     expect(isDismissKey({ key: 'Escape', isComposing: true })).toBe(false);
     expect(isDismissKey({ key: 'Enter', isComposing: false })).toBe(false);
+  });
+});
+
+describe('custom welcome colours not in use', () => {
+  it('are ignored when invalid while the design system’s colours are used; refused when they are used', () => {
+    const bad = { welcomeTop: 'blue', welcomeBottom: '#12345', welcomeTopDark: '#000000', welcomeBottomDark: '' };
+    const chat = readWidget({ ...bad, welcomeColors: 'system' }).chat;
+    expect(chat).toMatchObject({ welcomeColors: 'system', welcomeTop: '', welcomeBottom: '', welcomeTopDark: '#000000', welcomeBottomDark: '' });
+    expect(readWidget(bad).chat.welcomeTop).toBe('');
+    expect(() => readWidget({ ...bad, welcomeColors: 'custom' })).toThrow(/data-welcome-top/);
   });
 });
