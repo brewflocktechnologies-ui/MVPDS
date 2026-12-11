@@ -142,7 +142,10 @@ describe('access', () => {
     expect(await ctx.repository.getEmbedSettings('initech')).toEqual({ allowedOrigins: [], keys: [] });
     expect(await draft()).toBeUndefined();
 
+    // A loopback origin alone is not enough: only a build made for the e2e suite accepts the opt-in.
     vi.stubEnv('PLATFORM_ORIGIN', 'http://127.0.0.1:3170');
+    expect(await actions.startFromSeedAction(idle, form(seedFields))).toEqual(refused);
+    vi.stubEnv('DS_E2E_BUILD', '1');
     expect(await actions.startFromSeedAction(idle, form(seedFields))).toMatchObject({ status: 'success' });
   });
 

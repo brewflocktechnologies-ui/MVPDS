@@ -196,14 +196,19 @@ export function createStudio({ store, repository, fonts, presets, tenants, seed 
     },
 
     /**
-     * Deletes a variant for good: its draft, its version records, every published version (the store), its fonts, and its
-     * place in the tenant's list. The tenant's own (default) system is deleted with the tenant, never alone. Visitors who
+     * Deletes a variant for good: its draft, its version records, every published version (the store), its fonts, its own
+     * chat widget settings and its place in the tenant's list. The tenant's own (default) system is deleted with the tenant, never alone. Visitors who
      * picked it fall back to the tenant's default; an embed snippet naming it stops working.
      */
     async deleteSystem(tenant: Tenant, systemId: string): Promise<void> {
       if (!isVariantOf(tenant.id, systemId)) throw new StudioError("A tenant's own design system cannot be deleted on its own: delete the tenant to remove it.");
       await locked(systemId, async () => {
         await removeSystemData(systemId);
+        // Its own chat widget settings go with it: a variant created later under the same name starts from none.
+        await repository.updateEmbedSettings(tenant.id, ({ systemWidgets, ...rest }) => {
+          const others = Object.entries(systemWidgets ?? {}).filter(([id]) => id !== systemId);
+          return others.length ? { ...rest, systemWidgets: Object.fromEntries(others) } : rest;
+        });
         await repository.unregisterSystem(tenant.id, systemId);
       });
       tenants.invalidate();

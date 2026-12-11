@@ -50,6 +50,23 @@ async function writeJson(file: string, value: unknown, { exclusive = false } = {
   }
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** `value` if it has the shape of `EmbedSettings` (origins are strings, keys have an id, hash and date, widgets are objects). */
+function asEmbedSettings(value: unknown): EmbedSettings | undefined {
+  if (!isObject(value)) return undefined;
+  const { allowedOrigins, keys, widget, systemWidgets } = value;
+  if (!Array.isArray(allowedOrigins) || !allowedOrigins.every((origin) => typeof origin === 'string')) return undefined;
+  const isKey = (key: unknown) => isObject(key) && typeof key.id === 'string' && typeof key.sha256 === 'string' && typeof key.createdAt === 'string';
+  if (!Array.isArray(keys) || !keys.every(isKey)) return undefined;
+  if (widget !== undefined && !isObject(widget)) return undefined;
+  if (systemWidgets !== undefined && !(isObject(systemWidgets) && Object.values(systemWidgets).every(isObject))) return undefined;
+  return value as unknown as EmbedSettings;
+}
+
+/** An embed settings file that exists but cannot be used: not JSON, or not shaped as `EmbedSettings`. */
+const UNREADABLE = Symbol('unreadable');
+
 /** Inode, mtime and size: changes whenever the file is replaced or rewritten. */
 export async function fileStamp(file: string): Promise<string | undefined> {
   const s = await stat(file).catch(() => undefined);
@@ -191,8 +208,44 @@ export class FsStudioRepository implements StudioRepository {
     return join(this.root, 'embed', `${tenantId}.json`);
   }
 
+  /**
+   * The tenant's embed settings; none stored: empty. A file that cannot be used (corrupt, or the wrong shape) is set
+   * aside as `<tenant>.json.corrupt-<uuid>` (kept for recovery), logged, and read as empty: no origin and no key is
+   * allowed until the tenant adds them again (it fails closed), and the Studio and the embed keep working.
+   */
   async getEmbedSettings(tenantId: string): Promise<EmbedSettings> {
-    return (await readJson<EmbedSettings>(this.#embedFile(tenantId))) ?? emptyEmbedSettings();
+    const read = await this.#readEmbedFile(this.#embedFile(tenantId));
+    if (read !== UNREADABLE) return read ?? emptyEmbedSettings();
+    // Set aside under the lock, after reading it again: a writer may have just replaced it.
+    return this.#locked(`embed-${tenantId}`, () => this.#embedSettingsLocked(tenantId));
+  }
+
+  /** `getEmbedSettings` for a caller that holds the tenant's embed lock. */
+  async #embedSettingsLocked(tenantId: string): Promise<EmbedSettings> {
+    const file = this.#embedFile(tenantId);
+    const read = await this.#readEmbedFile(file);
+    if (read !== UNREADABLE) return read ?? emptyEmbedSettings();
+    const aside = `${file}.corrupt-${randomUUID()}`;
+    await rename(file, aside);
+    console.error(`[studio] the embed settings of ${tenantId} could not be read: set aside as ${aside}; its origins and keys must be added again.`);
+    return emptyEmbedSettings();
+  }
+
+  async #readEmbedFile(file: string): Promise<EmbedSettings | undefined | typeof UNREADABLE> {
+    let text: string;
+    try {
+      text = await readFile(file, 'utf8');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+      throw err;
+    }
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      return UNREADABLE;
+    }
+    return asEmbedSettings(value) ?? UNREADABLE;
   }
 
   embedSettingsStamp(tenantId: string) {
@@ -202,7 +255,7 @@ export class FsStudioRepository implements StudioRepository {
   async updateEmbedSettings(tenantId: string, update: (current: EmbedSettings) => EmbedSettings): Promise<EmbedSettings> {
     const file = this.#embedFile(tenantId);
     return this.#locked(`embed-${tenantId}`, async () => {
-      const next = update(await this.getEmbedSettings(tenantId));
+      const next = update(await this.#embedSettingsLocked(tenantId));
       await writeJson(file, next);
       return next;
     });

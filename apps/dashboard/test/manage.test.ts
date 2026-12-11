@@ -5,7 +5,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
+import { createEmbedSettingsService, systemWidget } from '../src/server/studio/embed-settings';
+import { defaultWidget } from '../src/server/studio/widget';
 import { seedInput } from '../src/server/studio/inputs';
 import { StudioError } from '../src/server/studio/studio';
 import { initech, tempStudio, woff2Bytes } from './helpers';
@@ -163,6 +164,28 @@ describe('delete a design system', () => {
     expect(await ctx.repository.getDraft(pending)).toBeUndefined();
     expect(await ctx.studio.resolveSystem(tenant, pending)).toBeUndefined();
     await expect(ctx.studio.createSystem(tenant, 'pending', 'Pending again')).resolves.toBe(pending);
+  });
+
+  it('its own chat widget settings go with it (in the delete itself), and the other systems keep theirs', async () => {
+    const { tenant, published } = await populated();
+    const embed = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: true });
+    const own = defaultWidget();
+    own.chat = { ...own.chat, brand: 'Default brand' };
+    const variant = defaultWidget();
+    variant.chat = { ...variant.chat, brand: 'Dark brand' };
+    await embed.saveWidget(tenant, own);
+    await embed.saveWidget(tenant, variant, published);
+    const before = await embed.get(tenant);
+
+    await ctx.studio.deleteSystem(tenant, published);
+
+    const after = await embed.get(tenant);
+    expect(after.systemWidgets).toBeUndefined();
+    expect({ ...after, systemWidgets: before.systemWidgets }).toEqual(before);
+    // A variant created again under the same name follows the default system's settings, not the deleted one's.
+    const again = await ctx.studio.createSystem((await ctx.tenants.find('initech.localhost'))!, 'dark-brand', 'Dark brand v2');
+    await ctx.studio.publish((await ctx.tenants.find('initech.localhost'))!, again, 'minor');
+    expect(systemWidget(await embed.get(tenant), (await ctx.tenants.find('initech.localhost'))!, again)).toEqual({ widget: own, own: false });
   });
 
   it('a re-created variant starts again at 1.0.0 with nothing of the old one', async () => {

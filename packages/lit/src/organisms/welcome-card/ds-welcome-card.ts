@@ -3,7 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
 import { DsElement, emit, slotHasContent } from '../../base/ds-element.ts';
 import { closeIcon } from '../../base/icons.ts';
-import type { IconName } from '../../base/icon-glyphs.ts';
+import { registryIconOr, type IconName } from '../../base/icon-glyphs.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
 import { DsButton } from '../../atoms/button/ds-button.ts';
 import { DsIcon } from '../../atoms/icon/ds-icon.ts';
@@ -358,7 +358,7 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
   #renderCta(): TemplateResult {
     const icon = this.scopedTag('ds-icon');
     return html`<button class="cta start-button" type="button" @click=${this.#start}>
-      <${icon} class="cta-icon" name=${this.startIcon}></${icon}>
+      <${icon} class="cta-icon" name=${registryIconOr(this.startIcon, 'send')}></${icon}>
       <span class="cta-text"
         ><span class="cta-label">${this.startLabel}</span>${this.replyTime
           ? html`<span class="cta-sub">${this.replyTime}</span>`
@@ -374,7 +374,7 @@ export class DsWelcomeCard extends ScopedElementsMixin(DsElement) {
       ${this.startHeading ? html`<h3 id="start-heading" class="start-heading">${this.startHeading}</h3>` : nothing}
       ${this.replyTime ? html`<p class="reply-time">${this.replyTime}</p>` : nothing}
       <${button} class="start-button" variant="primary" full-width @click=${this.#start}
-        ><${icon} slot="icon" name=${this.startIcon}></${icon}>${this.startLabel}</${button}
+        ><${icon} slot="icon" name=${registryIconOr(this.startIcon, 'send')}></${icon}>${this.startLabel}</${button}
       >
     </section>`;
   }

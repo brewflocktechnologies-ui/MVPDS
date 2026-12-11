@@ -3,7 +3,7 @@ import { property, state } from 'lit/decorators.js';
 import { html } from 'lit/static-html.js';
 import { DsElement, emit, focusDelegatingShadowRoot, slotHasContent } from '../../base/ds-element.ts';
 import { brandGradient } from '../../base/brand-gradient.ts';
-import type { IconName } from '../../base/icon-glyphs.ts';
+import { registryIconOr, type IconName } from '../../base/icon-glyphs.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
 import { DsBadge, type BadgeTone } from '../../atoms/badge/ds-badge.ts';
 import { DsIcon } from '../../atoms/icon/ds-icon.ts';
@@ -380,6 +380,7 @@ export class DsChatbar extends ScopedElementsMixin(DsElement) {
     const icon = this.scopedTag('ds-icon');
     const badge = this.scopedTag('ds-badge');
     const card = this.layout === 'card';
+    const glyph = registryIconOr(this.icon, '');
     const chevron = this.shape === 'pill' ? nothing : html`<${icon} name="chevron-down" class="chevron"></${icon}>`;
     const unread =
       this.unread > 0 && !this.open
@@ -402,11 +403,11 @@ export class DsChatbar extends ScopedElementsMixin(DsElement) {
       @click=${this.#toggle}
     >
       ${card
-        ? html`${this.#renderGlyph(this.icon, !this.icon && !this.hasIconSlot)}
+        ? html`${this.#renderGlyph(glyph, !glyph && !this.hasIconSlot)}
             <span class="label"><slot></slot></span>
             <span class="text"><slot name="text"></slot></span>
             <span class="cta" aria-hidden="true">${this.ctaLabel}<${icon} name="send"></${icon}></span>`
-        : html`${this.#renderGlyph(this.icon || 'message-circle', false)}
+        : html`${this.#renderGlyph(glyph || 'message-circle', false)}
             <span class="label"><slot></slot></span>
             ${chevron}`}
       ${unread}

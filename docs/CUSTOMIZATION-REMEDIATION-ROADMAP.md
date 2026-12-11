@@ -1,6 +1,6 @@
 # Chat widget Customisation: remediation roadmap
 
-This plan fixes the findings in [CUSTOMIZATION-AUDIT.md](CUSTOMIZATION-AUDIT.md), in priority order. Nothing here is implemented yet. Each item has:
+This plan fixes the findings in [CUSTOMIZATION-AUDIT.md](CUSTOMIZATION-AUDIT.md), in priority order. Phases 1 and 2, and P2-4, are implemented (see each status block); P0-1 and Phase 3 are not. Each item has:
 - **Fix:** what changes.
 - **Tests:** what must be added, and what fails until it lands.
 - **Size:** S is under half a day, M is one to two days, L is more than that.
@@ -13,6 +13,18 @@ These rules apply to every item: keep the architecture as it is; add no configs;
 | ID | Fix | Tests to add | Size | Area |
 |---|---|---|---|---|
 | P0-1 | Add admin authentication and per-tenant authorisation to the Studio at the `TODO(auth)` seams (`server/studio-access.ts`, `server/embed/config.ts` `studioMutationsAllowed`). Then remove the production startup refusal for an authenticated Studio. The proxy and `studioTenant()` stay as they are. | e2e: no session means 401/redirect on the page and on every Server Action. A session for tenant A cannot change tenant B, whether by `Host` or by a `system` field. Startup refuses a Studio that has no auth configured. | L | dashboard / auth |
+
+**P2-4 status, 2026-12-11: fixed with a build-time switch.** The first change, listening on loopback by default, was only a mitigation: the environment at run time still decided, so a reachable server could be started with the flags. Now:
+- **The build decides.** `DS_E2E_BUILD=1` at `next build` makes an e2e build; `next.config.ts` always defines it, so Next writes its value into the code (`isE2eBuild` in `server/embed/config.ts`). A release build's code holds `""` and has no runtime lookup left. Checked: a release build's server JavaScript does not contain `DS_E2E_BUILD`.
+- **A release build refuses to start** when any test-only flag is set (`refuseTestOnlyFlagsInRelease`, the first startup check), even on a loopback origin and with `DS_E2E_BUILD=1` set at run time.
+- **Tests:**
+  - Unit: `embed.test.ts`, "a release build … accepts no test-only flag". `actions.test.ts` and `catalog.test.ts` show a loopback origin alone no longer opts in.
+  - e2e: `startup.spec.ts`, "a release build … never accepts a test-only flag". It builds a release build into `.next-release` (`DS_NEXT_DIST_DIR`) and starts it with every flag, a loopback origin and the switch set at run time, and it exits with the refusal.
+- **Kept:** `start` listens on loopback (`-H 127.0.0.1`).
+- **Still open with P0-1:** the e2e build itself contains the unauthenticated Studio opt-in. It must never be deployed. When admin authentication lands, `STUDIO_E2E_UNAUTHENTICATED` should go.
+
+| ID | Fix | Tests to add | Size | Area |
+|---|---|---|---|---|
 | P2-4 | Ship with P0-1. Test-only flags must also need a loopback listen address, or be removed from production builds. Make `start` listen on loopback by default (`next start -H 127.0.0.1`), and document how to expose it on purpose behind a proxy. | Unit: `startup.ts` refuses `STUDIO_E2E_UNAUTHENTICATED` when the listen address is not loopback. | S | dashboard / startup |
 
 ## Phase 1: defects a tenant can hit (fix now, independent of auth)
@@ -30,6 +42,18 @@ These rules apply to every item: keep the architecture as it is; add no configs;
 | P1-3 | The loader (`packages/embed/src/loader.ts:43`) gets a lenient mode for `readEmbedConfig`: an invalid attribute becomes its default and logs one `console.warn` naming it. `data-system` and the CDN base stay strict. The Studio's `parseWidget` stays strict. Add a "never tighten a v1 reader" rule to `docs/integration/versioning.md`. | Embed unit: a snippet with one invalid attribute mounts the widget with that setting at its default and one warning. Fixture e2e: a hostile page with a bad attribute still shows the launcher. Size-limit: the launcher stays within budget. | M | embed / config |
 
 ## Phase 2: reliability and preview parity
+
+**Status: done on 2026-12-11.** Each fix landed with tests that were seen to fail before it:
+- **P2-2:** `FsStudioRepository.getEmbedSettings` checks the shape. A file that cannot be used is set aside as `<tenant>.json.corrupt-<uuid>` under the tenant's embed lock, logged with `console.error`, and read as empty, so nothing is allowed. A change to it starts from empty settings. Unit: `fs-repository.test.ts`, "unreadable embed settings" (6 tests), and `embed.test.ts`, "a tenant whose settings file is unreadable allows nothing".
+  - **Not done:** the Studio shows no error of its own. The tenant sees no origins and no keys and adds them again; the server log names the file kept aside.
+- **P2-3:** `studio.deleteSystem` removes the variant's `systemWidgets` entry under the tenant's lock, and the action no longer does it separately. Unit: `manage.test.ts`, "its own chat widget settings go with it".
+- **P2-1:** these rules are now shared:
+  - **The launcher label, the welcome heading and Escape** (with IME composition) are pure functions in `@ds/embed/config` (`launcherLabel`, `welcomeHeading`, `isDismissKey`), used by `widget.ts`, `panel.ts` and the preview. Unit: `config.test.ts`, "rules the embed and the Studio preview share".
+  - **Icon resolution** moved into the Lit components (`registryIconOr` in `icon-glyphs.ts`). A name the registry lacks is drawn as the component's default, in the embed and in the preview alike. Lit browser tests: "icons not in the registry" (5).
+  - **Restart:** the panel now shows the consent note again for a new conversation, as its own comment ("for this conversation") and the preview already did. Unit: `panel.test.ts`, "the consent note is dismissed for one conversation".
+  - **Not shared:** corner stacking (CSS on each side, the insets pinned by `chat-window-shell.test.ts`), the greeting delay (one `setTimeout` of `delay` seconds on each side) and the restart sequence itself (React state vs the panel's state). These are short and covered by the parity e2e.
+- **P2-5:** e2e `embed.spec.ts`, "the Studio preview draws what the real widget draws for the same saved settings". It saves settings, including an icon name the registry lacks, then compares the launcher and hint, the greeting and the welcome card between the preview and a real host page: their properties and the icons they draw.
+  - **Not covered:** box sizes (the preview is scaled to fit) and dark mode.
 
 | ID | Fix | Tests to add | Size | Area |
 |---|---|---|---|---|

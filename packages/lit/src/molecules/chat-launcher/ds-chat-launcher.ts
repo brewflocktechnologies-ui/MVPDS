@@ -4,7 +4,7 @@ import { html } from 'lit/static-html.js';
 import { DsElement, emit, focusDelegatingShadowRoot, slotHasContent } from '../../base/ds-element.ts';
 import { attentionStyles, type AttentionMotion } from '../../base/attention.ts';
 import { brandGradient } from '../../base/brand-gradient.ts';
-import type { IconName } from '../../base/icon-glyphs.ts';
+import { registryIconOr, type IconName } from '../../base/icon-glyphs.ts';
 import { chatIcon, closeIcon } from '../../base/icons.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
 import { DsBadge, type BadgeTone } from '../../atoms/badge/ds-badge.ts';
@@ -330,8 +330,9 @@ export class DsChatLauncher extends ScopedElementsMixin(DsElement) {
   protected override render(): TemplateResult {
     const button = this.scopedTag('ds-icon-button');
     const icon = this.scopedTag('ds-icon');
+    const glyph = registryIconOr(this.icon, '');
     const closed = html`<span class="glyph"
-        ><slot name="icon">${this.icon ? html`<${icon} name=${this.icon}></${icon}>` : chatIcon}</slot></span
+        ><slot name="icon">${glyph ? html`<${icon} name=${glyph}></${icon}>` : chatIcon}</slot></span
       ><span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>`;
     const opened = this.openIcon === 'chevron-down' ? html`<${icon} name="chevron-down"></${icon}>` : closeIcon;
     const launcher = html`<${button} class="launcher" variant="primary" .label=${this.label} .expanded=${this.open} @click=${this.#toggle}

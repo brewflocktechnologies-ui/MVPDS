@@ -5,7 +5,7 @@ import { DsElement, emit, slotHasContent } from '../../base/ds-element.ts';
 import { attentionStyles, type AttentionMotion } from '../../base/attention.ts';
 import { closeIcon } from '../../base/icons.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
-import type { IconName } from '../../base/icon-glyphs.ts';
+import { registryIconOr, type IconName } from '../../base/icon-glyphs.ts';
 import { DsIcon } from '../../atoms/icon/ds-icon.ts';
 import { DsIconButton } from '../../atoms/icon-button/ds-icon-button.ts';
 import { DsGreetInput, type GreetInputLayout } from '../../molecules/greet-input/ds-greet-input.ts';
@@ -278,7 +278,7 @@ export class DsGreetWindow extends ScopedElementsMixin(DsElement) {
       <button class="body" type="button" @click=${() => emit(this, 'ds-open', null)}>
         <span class="media" aria-hidden="true" data-attention=${this.open ? this.mediaMotion : 'none'}>
           <slot name="media" @slotchange=${(e: Event) => (this.hasMedia = slotHasContent(e.target as HTMLSlotElement))}></slot>
-          ${this.hasMedia ? nothing : html`<${icon} name=${this.icon}></${icon}>`}
+          ${this.hasMedia ? nothing : html`<${icon} name=${registryIconOr(this.icon, 'sparkles')}></${icon}>`}
         </span>
         ${this.heading ? html`<span class="heading">${this.heading}</span>` : nothing}
         ${this.text ? html`<span class="text">${this.text}</span>` : nothing}

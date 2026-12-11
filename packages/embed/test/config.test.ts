@@ -32,6 +32,9 @@ import {
   readWidget,
   readWidgetLeniently,
   readEmbedConfigLeniently,
+  launcherLabel,
+  welcomeHeading,
+  isDismissKey,
   type EmbedChat,
   type EmbedWidget,
   panelUrl, pointerUrl, readEmbedConfig, readPanelParams, sessionUrl, tokensUrl } from '../src/config';
@@ -674,5 +677,25 @@ describe('tokens.json shape', () => {
     ['an HTML error page', '<html>404</html>'],
   ])('rejects %s with a clear error', (_case, data) => {
     expect(() => assertTokensShape(data, '/ds/acme/1.0.0/tokens.json')).toThrow(/\/ds\/acme\/1\.0\.0\/tokens\.json is not a tokens\.json/);
+  });
+});
+
+describe('rules the embed and the Studio preview share', () => {
+  it('the launcher label names the brand unless it is the default', () => {
+    expect(launcherLabel('Chat')).toBe('Chat');
+    expect(launcherLabel('Acme')).toBe('Chat with Acme');
+  });
+
+  it('the welcome heading: the tenant’s, else the visitor’s first name, else a plain greeting', () => {
+    expect(welcomeHeading('Welcome to Acme', 'Ada Lovelace')).toBe('Welcome to Acme');
+    expect(welcomeHeading('', ' Ada  Lovelace ')).toBe('Hi Ada 👋');
+    expect(welcomeHeading('', undefined)).toBe('Hi there 👋');
+    expect(welcomeHeading('', '  ')).toBe('Hi there 👋');
+  });
+
+  it('Escape dismisses, except while an input method is composing', () => {
+    expect(isDismissKey({ key: 'Escape', isComposing: false })).toBe(true);
+    expect(isDismissKey({ key: 'Escape', isComposing: true })).toBe(false);
+    expect(isDismissKey({ key: 'Enter', isComposing: false })).toBe(false);
   });
 });

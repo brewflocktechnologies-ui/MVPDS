@@ -5,3 +5,4 @@ test-results/
 playwright-report/
 .data/
 public/vendor/
+.next-release/

@@ -1,6 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateEmbedSigningKey, hashTenantSecret, matchTenantSecret } from '@ds/embed-auth';
-import { embedAllowsLocalhost, embedConfig, platformOrigin, studioMutationsAllowed } from '../src/server/embed/config';
+import { embedAllowsLocalhost, embedConfig, platformOrigin, studioMutationsAllowed, TEST_ONLY_FLAGS } from '../src/server/embed/config';
 import { validateStartup } from '../src/server/startup';
 import { createStudioEmbedRegistry, embedOwner } from '../src/server/embed/registry';
 import { createEmbedSettingsService, MAX_EMBED_KEYS } from '../src/server/studio/embed-settings';
@@ -10,6 +12,9 @@ import { initech, seedTenants, tempStudio } from './helpers';
 const prod = { NODE_ENV: 'production' };
 
 describe('embed configuration', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  /** A build made for the e2e suite (`DS_E2E_BUILD=1` at `next build`); without it, a release build. */
+  const e2eBuild = () => vi.stubEnv('DS_E2E_BUILD', '1');
   const real = { ...prod, PLATFORM_ORIGIN: 'https://app.example.com', TRUSTED_PROXY_HOPS: '1' };
 
   it('development defaults: localhost origin, local origins allowed, an ephemeral key, no proxy', () => {
@@ -46,19 +51,41 @@ describe('embed configuration', () => {
         expect(() => embedConfig({ ...real, PLATFORM_ORIGIN: origin, [flag]: '1' }), origin).toThrow(/test-only: refused in production/);
       }
       const loopback = { ...prod, TRUSTED_PROXY_HOPS: '0', EMBED_ALLOW_LOCALHOST: '1', EMBED_EPHEMERAL_SIGNING_KEY: '1', [flag]: '1' };
+      e2eBuild();
       for (const origin of ['http://127.0.0.1:3170', 'http://localhost:3170', 'http://[::1]:3170']) {
         expect(() => embedConfig({ ...loopback, PLATFORM_ORIGIN: origin }), origin).not.toThrow();
       }
     },
   );
 
+  it('a release build (built without DS_E2E_BUILD=1) accepts no test-only flag, even on a loopback origin, whatever the runtime environment says', async () => {
+    const loopback = { ...prod, PLATFORM_ORIGIN: 'http://127.0.0.1:3170', TRUSTED_PROXY_HOPS: '0' };
+    for (const flag of TEST_ONLY_FLAGS) {
+      expect(() => embedConfig({ ...loopback, [flag]: '1' }), flag).toThrow(/test-only: refused in production, and this release build never accepts them/);
+    }
+    // Setting it at run time does nothing: only the build decides (Next inlines it).
+    const all = { ...loopback, DS_E2E_BUILD: '1', EMBED_ALLOW_LOCALHOST: '1', EMBED_EPHEMERAL_SIGNING_KEY: '1', STUDIO_E2E_UNAUTHENTICATED: '1' };
+    expect(studioMutationsAllowed(all)).toBe(false);
+    expect(embedAllowsLocalhost(all)).toBe(false);
+    await expect(validateStartup({ ...all, STUDIO_ENABLED: '1' })).rejects.toThrow(/release build/);
+    // Development is unaffected.
+    expect(studioMutationsAllowed({ NODE_ENV: 'development' })).toBe(true);
+  });
+
   it('the e2e production build opts in on a loopback origin only', () => {
+    e2eBuild();
     const e2e = { ...prod, PLATFORM_ORIGIN: 'http://127.0.0.1:3170', TRUSTED_PROXY_HOPS: '0', EMBED_ALLOW_LOCALHOST: '1', EMBED_EPHEMERAL_SIGNING_KEY: '1' };
     expect(embedConfig(e2e)).toMatchObject({ allowLocalhost: true, signing: { kind: 'ephemeral' } });
     expect(studioMutationsAllowed(e2e)).toBe(false);
     expect(studioMutationsAllowed({ ...e2e, STUDIO_E2E_UNAUTHENTICATED: '1' })).toBe(true);
     expect(studioMutationsAllowed({ ...e2e, STUDIO_E2E_UNAUTHENTICATED: '1', PLATFORM_ORIGIN: 'https://app.example.com' })).toBe(false);
     expect(studioMutationsAllowed({ NODE_ENV: 'development' })).toBe(true);
+  });
+
+  it('the production server listens on loopback unless told otherwise: the test-only flags count on a loopback PLATFORM_ORIGIN, so the server must not be reachable from elsewhere by default', () => {
+    const { scripts } = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8')) as { scripts: Record<string, string> };
+    expect(scripts.start).toMatch(/^next start\b/);
+    expect(scripts.start).toMatch(/(^|\s)-H 127\.0\.0\.1(\s|$)/);
   });
 
   it('rejects malformed keys and hop counts without echoing secrets', async () => {
@@ -83,6 +110,7 @@ describe('startup validation', () => {
   };
 
   it('the unauthenticated Studio is refused in production; dev and the loopback e2e opt-in run', async () => {
+    vi.stubEnv('DS_E2E_BUILD', '1');
     const { privateJwk } = await generateEmbedSigningKey('prod-1');
     const real = { ...prod, PLATFORM_ORIGIN: 'https://app.example.com', TRUSTED_PROXY_HOPS: '1', EMBED_SIGNING_JWK: JSON.stringify(privateJwk) };
     await expect(validateStartup(real)).resolves.toBeUndefined();
@@ -140,6 +168,25 @@ describe('embed registry backed by the Studio', () => {
     await service.issueKey(fresh('newco'));
     expect(await registry.byId('newco')).toBeUndefined();
     expect(await registry.bySystem('default')).toBeUndefined();
+  });
+
+  it('a tenant whose settings file is unreadable allows nothing (no origin, no key) instead of failing, and others are untouched', async () => {
+    ctx = tempStudio();
+    const tenants = { all: async () => [...seedTenants, own('wonka'), own('slugworth')] };
+    const registry = createStudioEmbedRegistry({ tenants, repository: ctx.repository, allowLocalhost: false });
+    const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: false });
+    await service.addOrigin(own('wonka'), 'https://shop.wonka.example');
+    const { secret } = await service.issueKey(own('wonka'));
+    await service.addOrigin(own('slugworth'), 'https://shop.slugworth.example');
+    expect(matchTenantSecret((await registry.byId('wonka'))!, secret)).toBeDefined();
+
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    writeFileSync(join(ctx.dir, 'studio', 'embed', 'wonka.json'), '{ not json');
+    const wonka = (await registry.byId('wonka'))!;
+    expect(wonka).toMatchObject({ tenantId: 'wonka', allowedOrigins: [], keys: [] });
+    expect(matchTenantSecret(wonka, secret)).toBeUndefined();
+    expect((await registry.byId('slugworth'))!.allowedOrigins).toEqual(['https://shop.slugworth.example']);
+    logged.mockRestore();
   });
 });
 

@@ -4,7 +4,7 @@
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateEmbedSigningKey } from '@ds/embed-auth';
 import { canonicalVersion } from '@ds/tokens';
 import { createCatalogApi, type CatalogResponse } from '../src/server/catalog-api';
@@ -155,7 +155,11 @@ describe('configuration', () => {
     await expect(validateStartup({ ...real, DS_CATALOG_TOKEN: TOKEN, STUDIO_E2E_UNAUTHENTICATED: '1' })).rejects.toThrow(/refused in production/);
 
     const loopbackE2e = { NODE_ENV: 'production', PLATFORM_ORIGIN: 'http://127.0.0.1:3170', TRUSTED_PROXY_HOPS: '0', EMBED_ALLOW_LOCALHOST: '1', EMBED_EPHEMERAL_SIGNING_KEY: '1' };
+    // Only a build made for the e2e suite (DS_E2E_BUILD=1 at `next build`) accepts the loopback opt-in.
+    await expect(validateStartup({ ...loopbackE2e, DS_CATALOG_TOKEN: TOKEN, STUDIO_E2E_UNAUTHENTICATED: '1' })).rejects.toThrow(/release build/);
+    vi.stubEnv('DS_E2E_BUILD', '1');
     await expect(validateStartup({ ...loopbackE2e, DS_CATALOG_TOKEN: TOKEN, STUDIO_E2E_UNAUTHENTICATED: '1' })).resolves.toBeUndefined();
+    vi.unstubAllEnvs();
     await expect(validateStartup({ NODE_ENV: 'development', DS_CATALOG_TOKEN: TOKEN })).resolves.toBeUndefined();
     await expect(validateStartup({ NODE_ENV: 'development', DS_CATALOG_TOKEN: 'weak' })).rejects.toThrow(/\[catalog\] DS_CATALOG_TOKEN must be at least 32 characters/);
   });

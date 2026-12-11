@@ -297,6 +297,84 @@ test('the Studio’s chat card drives the real widget: the card in the start cor
   }
 });
 
+/** A Lit element's properties by name, and the names of the icons it draws (the registry's fallback included). */
+function drawn(el: Element, keys: readonly string[]) {
+  const props = Object.fromEntries(keys.map((key) => [key, (el as unknown as Record<string, unknown>)[key]]));
+  const icons = [...el.shadowRoot!.querySelectorAll('[name]')].filter((node) => node.localName !== 'slot').map((node) => node.getAttribute('name'));
+  return { props, icons };
+}
+
+const LAUNCHER_KEYS = ['label', 'size', 'shape', 'ring', 'openIcon', 'hint', 'hintTrigger', 'hintPlacement', 'hintTone'] as const;
+const GREETING_KEYS = ['heading', 'text', 'open', 'textAlign', 'input', 'placeholder'] as const;
+const WELCOME_KEYS = ['heading', 'description', 'startHeading', 'startLabel', 'layout', 'fill'] as const;
+
+test('the Studio preview draws what the real widget draws for the same saved settings: launcher, hint, greeting and welcome card', async ({ page: studio, browser }) => {
+  await studio.goto(`${host(TENANT)}/studio/customisation`);
+  await submit(studio, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
+  const settings: Record<string, string> = {
+    brand: 'Wonka',
+    launcherShape: 'square',
+    launcherSize: 'lg',
+    // Not in the icon registry: both sides draw the built-in bubble (a saved name a later release dropped).
+    launcherIcon: 'no-such-icon',
+    hint: 'Golden tickets?',
+    hintTrigger: 'always',
+    hintTone: 'brand',
+    hintPlacement: 'top',
+    greetHeading: 'Hello from Wonka',
+    greet: 'The chocolate room is open.',
+    greetIcon: 'gift',
+    greetDelay: '0',
+    welcomeHeading: 'Welcome to the factory',
+    welcomeDescription: 'An Oompa replies in minutes.',
+    welcomeStartLabel: 'Write to us',
+    welcomeStartIcon: 'arrow-up',
+  };
+  for (const [key, value] of Object.entries(settings)) {
+    const field = await widgetField(studio, key);
+    if ((await field.evaluate((el) => el.tagName)) === 'SELECT') await field.selectOption(value);
+    else await field.fill(value);
+  }
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await studio.reload();
+  site.snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
+
+  // The preview, as a visitor sees it after the save: closed, then opened on the welcome card.
+  const preview = studio.getByTestId('chat-preview');
+  const previewGreeting = preview.getByTestId('chat-preview-greeting');
+  await expect(previewGreeting).toHaveAttribute('open', '');
+  const previewClosed = {
+    launcher: await preview.getByTestId('chat-preview-launcher').evaluate(drawn, LAUNCHER_KEYS),
+    greeting: await previewGreeting.evaluate(drawn, GREETING_KEYS),
+  };
+  await preview.getByRole('button', { name: 'Chat with Wonka' }).click();
+  const previewWelcome = await preview.locator('ds-welcome-card').evaluate(drawn, WELCOME_KEYS);
+
+  const context = await browser.newContext({ colorScheme: 'light' });
+  const shop = await context.newPage();
+  try {
+    await shop.goto(HOST_ORIGIN);
+    const embedGreeting = shop.locator('ds-chat-widget-v1 .greet');
+    await expect(embedGreeting).toHaveAttribute('open', '');
+    const embedClosed = {
+      launcher: await shop.locator('ds-chat-widget-v1 .trigger.launcher').evaluate(drawn, LAUNCHER_KEYS),
+      greeting: await embedGreeting.evaluate(drawn, GREETING_KEYS),
+    };
+    expect(previewClosed).toEqual(embedClosed);
+    expect(embedClosed.launcher.props).toMatchObject({ label: 'Chat with Wonka', shape: 'square', size: 'lg', hint: 'Golden tickets?' });
+    expect(embedClosed.greeting.icons).toContain('gift');
+
+    await shop.getByRole('button', { name: 'Chat with Wonka' }).click();
+    const embedWelcome = await panelFrame(shop).locator('ds-welcome-card').evaluate(drawn, WELCOME_KEYS);
+    expect(previewWelcome).toEqual(embedWelcome);
+    expect(embedWelcome.props).toMatchObject({ heading: 'Welcome to the factory', startLabel: 'Write to us' });
+    expect(embedWelcome.icons).toContain('arrow-up');
+  } finally {
+    await context.close();
+    site.snippet = '';
+  }
+});
+
 test('the token endpoint: a wrong secret is 401, a non-allow-listed origin is 403', async () => {
   expect((await mint('not-the-secret-0123456789012345678901234567')).status).toBe(401);
   const foreign = await mint(site.secret, 'https://evil.example');

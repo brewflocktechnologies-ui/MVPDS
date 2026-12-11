@@ -700,3 +700,20 @@ describe('ds-welcome-hero', () => {
     expect(size()).toBeLessThan(md);
   });
 });
+
+describe('icons not in the registry (a saved or hand-written name the registry no longer has)', () => {
+  /** The shadow markup without Lit's comment markers. */
+  const drawn = (host: Element) => host.shadowRoot!.innerHTML.replace(/<!--[^]*?-->/g, '');
+
+  it.each([
+    ['ds-chat-launcher', 'icon="no-such-icon"', ''],
+    ['ds-welcome-hero', 'heading="Hi" icon="no-such-icon"', 'heading="Hi"'],
+  ])('%s draws what it draws without one, never an empty icon', async (tag, unknown, fallback) => {
+    const withUnknown = await mount(`<${tag} ${unknown}></${tag}>`);
+    const withFallback = await mount(`<${tag} ${fallback}></${tag}>`);
+    await settle(withUnknown);
+    await settle(withFallback);
+    expect(drawn(withUnknown)).not.toContain('no-such-icon');
+    expect(drawn(withUnknown)).toBe(drawn(withFallback));
+  });
+});

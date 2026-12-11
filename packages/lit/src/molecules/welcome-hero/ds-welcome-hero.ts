@@ -5,7 +5,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { html } from 'lit/static-html.js';
 import { DsElement, slotHasContent } from '../../base/ds-element.ts';
 import { ScopedElementsMixin } from '../../base/scoped-elements.ts';
-import type { IconName } from '../../base/icon-glyphs.ts';
+import { registryIconOr, type IconName } from '../../base/icon-glyphs.ts';
 import { DsIcon } from '../../atoms/icon/ds-icon.ts';
 import { DsAvatar } from '../avatar/ds-avatar.ts';
 
@@ -143,11 +143,12 @@ export class DsWelcomeHero extends ScopedElementsMixin(DsElement) {
     const avatar = this.scopedTag('ds-avatar');
     const icon = this.scopedTag('ds-icon');
     const names = this.avatars.map((a) => a.name).join(', ');
+    const glyph = registryIconOr(this.icon, '');
     return html`<div part="hero" class=${classMap({ hero: true, [this.tone]: true })}>
       <span class="logo" ?hidden=${!this.hasLogo}
         ><slot name="logo" @slotchange=${(e: Event) => (this.hasLogo = slotHasContent(e.target as HTMLSlotElement))}></slot
       ></span>
-      ${this.icon && !this.hasLogo ? html`<${icon} class="logo-icon" name=${this.icon}></${icon}>` : nothing}
+      ${glyph && !this.hasLogo ? html`<${icon} class="logo-icon" name=${glyph}></${icon}>` : nothing}
       ${this.heading ? html`<h2 class="heading">${this.heading}</h2>` : nothing}
       ${this.description ? html`<p class="description">${this.description}</p>` : nothing}
       ${this.avatars.length

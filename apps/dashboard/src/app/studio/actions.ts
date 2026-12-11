@@ -328,9 +328,8 @@ export async function renameSystemAction(_prev: ActionState, form: FormData): Pr
  */
 export async function deleteSystemAction(_prev: ActionState, form: FormData): Promise<ActionState> {
   const state = await run(form, (tenant) => parseDeleteSystem(form, tenant.id), async (tenant, _value, systemId) => {
+    // With its own chat widget settings (removed by the delete itself).
     await studio.deleteSystem(tenant, systemId);
-    // Its own chat widget settings go with it.
-    await embedSettings.resetWidget(tenant, systemId);
     return `${systemId} is deleted.`;
   });
   // `redirect` throws, so it stays outside `run`'s error handling.

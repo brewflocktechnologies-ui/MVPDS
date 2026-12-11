@@ -58,6 +58,12 @@ export const iconNames = Object.keys(glyphs) as IconName[];
 
 export const isIconName = (name: string): name is IconName => Object.hasOwn(glyphs, name);
 
+/**
+ * `name` if the registry has it, else `fallback`: a component given a name the registry does not have (a saved
+ * setting from an older release, a hand-written attribute) draws what it draws by default, never an empty icon.
+ */
+export const registryIconOr = <F extends IconName | ''>(name: string, fallback: F): IconName | F => (isIconName(name) ? name : fallback);
+
 /** The glyph for `name`, or undefined for an unknown name. */
 export function iconGlyph(name: string): Glyph | undefined {
   return isIconName(name) ? glyphs[name] : undefined;

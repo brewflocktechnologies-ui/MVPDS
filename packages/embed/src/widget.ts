@@ -44,7 +44,7 @@ import { getSystemMode, resolveMode, watchSystemMode } from '@ds/engine';
 import { applyEmbedTokens, EMBED_ROOT_CLASS } from '@ds/engine/embed';
 import { DsChatbar, DsChatLauncher, DsGreetWindow, isIconName, ScopedElementsMixin, type IconName, type OpenChangeDetail } from '@ds/lit';
 import type { CanonicalTokenMap, ColorMode } from '@ds/tokens';
-import { CHAT_DEFAULTS, panelUrl, type EmbedConfig } from './config';
+import { isDismissKey, launcherLabel, panelUrl, type EmbedConfig } from './config';
 import { envelope, isAuthToken, listen, parsePanelMessage, type LoaderMessage, type PanelMessage, type PanelSize } from './protocol';
 
 export const WIDGET_TAG = 'ds-chat-widget-v1';
@@ -389,8 +389,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
 
   /** The launcher's and the frame's name: "Chat", or "Chat with <brand>" (`data-brand`). */
   get #label(): string {
-    const { brand } = this.options.chat;
-    return brand === CHAT_DEFAULTS.brand ? brand : `Chat with ${brand}`;
+    return launcherLabel(this.options.chat.brand);
   }
 
   /** Later mode changes go over the protocol: changing `src` would reload the conversation. */
@@ -419,7 +418,7 @@ export class DsChatWidget extends ScopedElementsMixin(LitElement) {
   }
 
   readonly #onKeydown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && !event.isComposing && this.open) {
+    if (isDismissKey(event) && this.open) {
       event.stopPropagation();
       void this.#close();
     }

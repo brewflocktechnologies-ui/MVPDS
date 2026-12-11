@@ -449,6 +449,23 @@ export const CHAT_DEFAULTS: Readonly<EmbedChat> = {
   postchat: false,
 };
 
+/*
+ * Rules the embed and the Studio's preview share (the preview imports them, so the two cannot drift).
+ */
+
+/** The launcher's and the frame's name: "Chat", or "Chat with <brand>" (`data-brand`). */
+export const launcherLabel = (brand: string): string => (brand === CHAT_DEFAULTS.brand ? brand : `Chat with ${brand}`);
+
+/** The welcome card's heading: the tenant's (`data-welcome-heading`), else a greeting by first name when the visitor has one. */
+export function welcomeHeading(heading: string, visitorName?: string): string {
+  if (heading) return heading;
+  const first = visitorName?.trim().split(/\s+/)[0];
+  return first ? `Hi ${first} 👋` : 'Hi there 👋';
+}
+
+/** Escape that closes a popup, then the chat; never while an input method is composing text. */
+export const isDismissKey = (event: { key: string; isComposing: boolean }): boolean => event.key === 'Escape' && !event.isComposing;
+
 /** Longest names and button labels, and longest messages, in characters. */
 export const CHAT_NAME_MAX_LENGTH = 60;
 export const CHAT_LABEL_MAX_LENGTH = 40;

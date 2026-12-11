@@ -90,12 +90,12 @@ Abbreviations:
 | Older saved settings | U `widget.test.ts:228`, `:287`; S | **A stored value that later becomes invalid** (P1-2) |
 | Old snippets keep working | U `config.test.ts` (readers); S (unknown attributes) | **An invalid attribute stops the widget** (P1-3) |
 | Recovery: corrupt file, stale lock | U `fs-repository.test.ts:85` (stale lock); S (corrupt and wrong-shape file) | **No permanent test for a corrupt or wrong-shape file** (P2-2) |
-| Production refusal of the unauthenticated Studio | E `startup.spec.ts`; U `embed.test.ts` (`validateStartup`) | Listen address vs `PLATFORM_ORIGIN` (P2-4) |
+| Production refusal of the unauthenticated Studio | E `startup.spec.ts`; U `embed.test.ts` (`validateStartup`) | None since 2026-12-11: a release build refusing every test-only flag is tested (P2-4) |
 | Changes to the design system and the settings stay independent | U `widget.test.ts:254` (settings → embed file only); S (hashes both ways) | **No permanent test** of "publishing leaves the settings" |
 
 ## 4. Missing regression tests, in priority order
 
-Items 1 to 3 were added with the P1 fixes on 2026-12-11; see the roadmap. The rest are still missing.
+Items 1 to 3 were added with the P1 fixes on 2026-12-11, and items 4 to 6 with the P2 fixes the same day; see the roadmap. Item 6 landed in part: the parity e2e compares properties and drawn icons in light mode; Escape with IME composition and the consent note on restart are unit tests of the shared rule and the panel. Sizes, corners and dark mode are not compared. The rest are still missing.
 
 1. **e2e:** Reset, then edit and Save with no reload; the form shows the saved values (P1-1).
 2. **Unit:** a stored widget with one outdated value keeps its other values and reports that field (P1-2).

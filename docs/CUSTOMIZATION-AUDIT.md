@@ -18,7 +18,7 @@
 - **Code:** read in the source at the line cited, with no run.
 - **Assumption:** neither the code nor a run settles it; the text says what would.
 
-> **Update, 2026-12-11:** P1-1, P1-2 and P1-3 are fixed, each with the failing test that proved it. See the roadmap's Phase 1 table. The rest of this document is the audit as it was run.
+> **Update, 2026-12-11:** P1-1, P1-2 and P1-3 are fixed, each with the failing test that proved it, and so are P2-1 to P2-5 (P2-1 in part; P2-4 with a build-time switch, so a release build never accepts a test-only flag). The roadmap's Phase 1 and Phase 2 status blocks say what each fix covers and what it leaves. The rest of this document is the audit as it was run.
 
 ## Verdict
 

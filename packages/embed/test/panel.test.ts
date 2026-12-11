@@ -416,6 +416,18 @@ describe('conversation', () => {
     expect(focusList).toHaveBeenCalled();
   });
 
+  it('the consent note is dismissed for one conversation: a new chat shows it again (as the Studio preview does)', async () => {
+    const panel = await startPanel({ query: { consent: 'Chats are recorded.', welcome: 'false' } });
+    await signIn(panel);
+    await fire('ds-consent-banner', 'ds-dismiss');
+    expect($('ds-consent-banner')).toBeNull();
+    await fire('.options', 'click');
+    await fire('ds-menu', 'ds-select', { value: 'end' });
+    await fire('ds-confirm-dialog', 'ds-confirm');
+    await fire('ds-chat-status', 'ds-start-new');
+    expect($('ds-consent-banner')!.textContent?.trim()).toBe('Chats are recorded.');
+  });
+
   it('shows a plain "Powered by" footer without a link', async () => {
     await startPanel({ query: { poweredBy: 'Acme Chat' } });
     expect($('ds-chat-footer')!.textContent?.trim()).toBe('Powered by Acme Chat');

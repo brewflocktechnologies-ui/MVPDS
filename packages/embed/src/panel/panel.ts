@@ -41,11 +41,13 @@ import { repeat } from 'lit/directives/repeat.js';
 import {
   cdnBase,
   CHAT_DEFAULTS,
+  isDismissKey,
   listItems,
   readPanelParams,
   sessionUrl,
   tokensUrl,
   welcomeColorTokens,
+  welcomeHeading,
   type EmbedChat,
   type PanelParams,
 } from '../config';
@@ -269,6 +271,8 @@ function start(params: PanelParams): void {
   const restart = () => {
     state.messages = [];
     state.replies = [];
+    // The consent note is dismissed for one conversation: a new one shows it again.
+    state.consentDismissed = false;
     // The welcome view has no header, so no collapse control: it always shows in the regular frame.
     if (state.expanded) setExpanded(false);
     // Without the welcome card (`data-welcome="false"`), a new chat starts straight away.
@@ -379,9 +383,8 @@ function start(params: PanelParams): void {
   const renderBody = (): TemplateResult => {
     switch (state.view) {
       case 'welcome': {
-        const name = visitorName()?.split(/\s+/)[0];
         return html`<ds-welcome-card
-          heading=${chat.welcomeHeading || (name ? `Hi ${name} 👋` : 'Hi there 👋')}
+          heading=${welcomeHeading(chat.welcomeHeading, visitorName())}
           description=${chat.welcomeDescription}
           start-heading=${chat.welcomeStartHeading}
           start-label=${chat.welcomeStartLabel}
@@ -545,7 +548,7 @@ function start(params: PanelParams): void {
 
   document.addEventListener('keydown', (event) => {
     // Popups and dialogs handle their own Escape (menus stop it; a modal dialog cancels itself).
-    if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented || state.confirmOpen || state.cropSrc) return;
+    if (!isDismissKey(event) || event.defaultPrevented || state.confirmOpen || state.cropSrc) return;
     if (state.overlay) {
       closeOverlay();
       return;

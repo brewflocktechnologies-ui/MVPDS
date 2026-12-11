@@ -8,7 +8,10 @@
  * there is no chat backend here), the options menu, emoji picker, end-chat dialog and expand work,
  * and the chat closes from its header or with Escape. It follows `widget.ts` (the host page) and
  * `panel.ts` (the window) and uses the same Lit components (registered by /vendor/ds-lit.js) with
- * the tenant's published tokens, in light or dark, at a desktop or mobile width.
+ * the tenant's published tokens, in light or dark, at a desktop or mobile width. The rules both
+ * sides apply (the launcher label, the welcome heading, Escape) come from `@ds/embed/config`, and
+ * an icon the registry does not have falls back inside the Lit components, as on the site;
+ * e2e/chat-widget.spec.ts compares the preview with the real embed for the same settings.
  *
  * Editing a field shows the part it changes (`focus`): the greeting, the welcome card, the
  * conversation, a pre- or post-chat form, or the closed trigger (with a sample unread count while
@@ -21,7 +24,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DetailedHTMLProps, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { cn } from '@ds/react';
 import { DesignSystemProvider } from '@ds/engine/react';
-import { BADGE_DEFAULTS, CHATBAR_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, listItems, welcomeColorTokens, type EmbedWidget } from '@ds/embed/config';
+import {
+  BADGE_DEFAULTS,
+  CHATBAR_DEFAULTS,
+  isDismissKey,
+  LAUNCHER_DEFAULTS,
+  launcherLabel,
+  LAYOUT_DEFAULTS,
+  listItems,
+  welcomeColorTokens,
+  welcomeHeading,
+  type EmbedWidget,
+} from '@ds/embed/config';
 import { cssVarName, type ColorMode, type DesignSystem } from '@ds/tokens';
 
 type LitElementProps<T = object> = DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & T;
@@ -496,7 +510,7 @@ function ChatWindow({
         )}
         {visit.view === 'welcome' ? (
           <ds-welcome-card
-            heading={chat.welcomeHeading || 'Hi there 👋'}
+            heading={welcomeHeading(chat.welcomeHeading)}
             description={chat.welcomeDescription}
             start-heading={chat.welcomeStartHeading}
             start-label={chat.welcomeStartLabel}
@@ -707,7 +721,7 @@ function Dock({
   const { layout = LAYOUT_DEFAULTS, chat } = widget;
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     // As the embed: Escape closes a popup first, then the chat (dialogs and menus handle their own).
-    if (event.key !== 'Escape' || event.defaultPrevented || visit.confirmOpen) return;
+    if (!isDismissKey(event.nativeEvent) || event.defaultPrevented || visit.confirmOpen) return;
     if (visit.overlay) visit.closeOverlay();
     else if (visit.open) visit.closeChat();
   };
@@ -742,7 +756,7 @@ function Dock({
       {/* Under the open window on a phone, as the embed hides it (kept, not remounted). */}
       <div className={cn('contents', compact && visit.open && 'hidden')}>
         {layout.trigger === 'launcher' ? (
-          <Launcher widget={widget} visit={visit} unread={unread} label={chat.brand === 'Chat' ? 'Chat' : `Chat with ${chat.brand}`} />
+          <Launcher widget={widget} visit={visit} unread={unread} label={launcherLabel(chat.brand)} />
         ) : (
           <Chatbar widget={widget} visit={visit} unread={unread} card={layout.trigger === 'chatcard'} />
         )}

@@ -48,12 +48,14 @@ export default defineConfig({
     reuseExistingServer: false,
     timeout: 300_000,
     env: {
+      // A build for this suite: the only kind that accepts the test-only flags below (next.config.ts).
+      DS_E2E_BUILD: '1',
       STUDIO_ENABLED: '1',
       DS_STORE_ROOT: E2E_STORE_ROOT,
       STUDIO_ADMIN_HOST: E2E_ADMIN_HOST,
       PLATFORM_ORIGIN: E2E_PLATFORM_ORIGIN,
       TRUSTED_PROXY_HOPS: '0',
-      // Test only, and accepted by a production build only because PLATFORM_ORIGIN is loopback:
+      // Test only, and accepted only by this e2e build (DS_E2E_BUILD) on a loopback PLATFORM_ORIGIN:
       // http://localhost host pages, a throwaway signing key, the unauthenticated Studio.
       EMBED_ALLOW_LOCALHOST: '1',
       EMBED_EPHEMERAL_SIGNING_KEY: '1',

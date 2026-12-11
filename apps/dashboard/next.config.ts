@@ -12,7 +12,15 @@ const nextConfig: NextConfig = {
   // Workspace packages live outside this app: trace and bundle from the monorepo root.
   outputFileTracingRoot: workspaceRoot,
   turbopack: { root: workspaceRoot },
-  env: { DS_BUILTIN_STORE_ROOT: builtInStoreRoot(), DS_EMBED_DIST_ROOT: embedDistRoot() },
+  env: {
+    DS_BUILTIN_STORE_ROOT: builtInStoreRoot(),
+    DS_EMBED_DIST_ROOT: embedDistRoot(),
+    // Always defined, so Next writes the build's value into the code: only a build made with DS_E2E_BUILD=1 (the e2e
+    // suite's, playwright.config.ts) accepts the test-only flags; a release build never does (server/embed/config.ts).
+    DS_E2E_BUILD: process.env.DS_E2E_BUILD === '1' ? '1' : '',
+  },
+  // The e2e suite builds a release build beside its own (e2e/startup.spec.ts); everything else uses `.next`.
+  distDir: process.env.DS_NEXT_DIST_DIR || '.next',
   experimental: {
     serverActions: {
       // Same origin only: the Origin of a Server Action must equal its Host. No extra origins.
