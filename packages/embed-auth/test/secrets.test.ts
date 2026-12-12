@@ -50,8 +50,8 @@ describe('tenant secrets', () => {
       matchTenantSecret(rotating, secret);
       expect(compare).toHaveBeenCalledTimes(rotating.keys.length);
       for (const [a, b] of compare.mock.calls) {
-        expect((a as Buffer).length).toBe(32);
-        expect((b as Buffer).length).toBe(32);
+        expect(a as Buffer).toHaveLength(32);
+        expect(b as Buffer).toHaveLength(32);
       }
     }
   });
@@ -61,7 +61,7 @@ describe('tenant secrets', () => {
     compare.mockClear();
     expect(matchTenantSecret(undefined, 'dummy')).toBeUndefined(); // not even the dummy key's own secret
     expect(compare).toHaveBeenCalledTimes(1);
-    expect((compare.mock.calls[0][0] as Buffer).length).toBe(32);
+    expect(compare.mock.calls[0][0] as Buffer).toHaveLength(32);
   });
 
   it('never matches a malformed stored key', () => {

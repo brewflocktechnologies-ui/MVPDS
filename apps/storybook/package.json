@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "React Storybook host for the component library stories (stories live next to the components), composing the @ds/lit web-components Storybook.",
+  "description": "React Storybook host for the component library stories (stories live next to the components). The @ds/lit web-components Storybook is separate (packages/lit).",
   "scripts": {
     "storybook": "storybook dev -p 6006 --no-open",
-    "build-storybook": "storybook build && pnpm --filter @ds/lit build-storybook -o ../../apps/storybook/storybook-static/lit",
+    "build-storybook": "storybook build",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -17,6 +17,9 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@chromatic-com/storybook": "^5.6.0",
+    "@ds/platform-client": "workspace:*",
+    "@storybook/addon-a11y": "^10.6.7",
     "@storybook/addon-docs": "^10.6.7",
     "@storybook/react-vite": "^10.6.7",
     "@tailwindcss/vite": "^4.3.5",

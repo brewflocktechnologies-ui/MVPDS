@@ -16,6 +16,9 @@ const baseURL = `http://localhost:${E2E_PORT}`;
 export const E2E_PLATFORM_ORIGIN = `http://127.0.0.1:${E2E_PORT}`;
 export const E2E_EMBED_HOST_PORT = Number(process.env.DASHBOARD_E2E_HOST_PORT ?? E2E_PORT + 1);
 
+/** The all-tenants catalogue's token in this run (GET /api/design-systems; loopback e2e build only). */
+export const E2E_CATALOG_TOKEN = 'dashboard-e2e-catalog-token-0123456789abcdef';
+
 /** The only host that may manage tenants in this run. */
 export const E2E_ADMIN_HOST = `localhost:${E2E_PORT}`;
 
@@ -40,21 +43,25 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 900 } } }],
   webServer: {
     // Production server on loopback only: the first-paint assertions are about what `next start` sends.
-    command: `node scripts/seed-store.mjs "${E2E_STORE_ROOT}" --clean && pnpm run build && pnpm exec next start -H 127.0.0.1 -p ${E2E_PORT}`,
+    command: `node scripts/seed-store.mjs "${E2E_STORE_ROOT}" --clean && pnpm exec tsx scripts/register-e2e-tenants.ts "${E2E_STORE_ROOT}" && pnpm run build && pnpm exec next start -H 127.0.0.1 -p ${E2E_PORT}`,
     url: `http://127.0.0.1:${E2E_PORT}`,
     reuseExistingServer: false,
     timeout: 300_000,
     env: {
+      // A build for this suite: the only kind that accepts the test-only flags below (next.config.ts).
+      DS_E2E_BUILD: '1',
       STUDIO_ENABLED: '1',
       DS_STORE_ROOT: E2E_STORE_ROOT,
       STUDIO_ADMIN_HOST: E2E_ADMIN_HOST,
       PLATFORM_ORIGIN: E2E_PLATFORM_ORIGIN,
       TRUSTED_PROXY_HOPS: '0',
-      // Test only, and accepted by a production build only because PLATFORM_ORIGIN is loopback:
+      // Test only, and accepted only by this e2e build (DS_E2E_BUILD) on a loopback PLATFORM_ORIGIN:
       // http://localhost host pages, a throwaway signing key, the unauthenticated Studio.
       EMBED_ALLOW_LOCALHOST: '1',
       EMBED_EPHEMERAL_SIGNING_KEY: '1',
       STUDIO_E2E_UNAUTHENTICATED: '1',
+      // The all-tenants catalogue (GET /api/design-systems): on, like the Studio, only in this loopback build.
+      DS_CATALOG_TOKEN: E2E_CATALOG_TOKEN,
     },
   },
 });

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -92,5 +92,90 @@ describe('FsStudioRepository', () => {
     utimesSync(file, old, old);
     expect(await quick.withLock('hooli', async () => 'recovered')).toBe('recovered');
     expect(existsSync(file)).toBe(false);
+  });
+});
+
+describe('FsStudioRepository: a slow holder keeps its lock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-repo-lock-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('a holder working longer than the stale limit refreshes its lock, so another process waits instead of taking it', async () => {
+    // Two instances: two processes sharing the lock files.
+    const a = new FsStudioRepository(dir, { lockTimeoutMs: 5_000, staleLockMs: 300 });
+    const b = new FsStudioRepository(dir, { lockTimeoutMs: 5_000, staleLockMs: 300 });
+    const order: string[] = [];
+    const first = a.withLock('hooli', async () => {
+      order.push('a starts');
+      await sleep(1_000);
+      order.push('a ends');
+    });
+    await sleep(100);
+    const second = b.withLock('hooli', async () => order.push('b runs'));
+    await Promise.all([first, second]);
+    expect(order).toEqual(['a starts', 'a ends', 'b runs']);
+  });
+
+  it('a holder whose lock was taken over (it stalled) leaves the new holder’s lock file in place', async () => {
+    const a = new FsStudioRepository(dir, { lockTimeoutMs: 5_000, staleLockMs: 60_000 });
+    const file = join(dir, 'locks', 'tenant-umbrella.lock');
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await a.withLock('umbrella', async () => {
+      // Another process decided this lock was abandoned and took it.
+      writeFileSync(file, JSON.stringify({ token: 'someone-else' }));
+    });
+    expect(readFileSync(file, 'utf8')).toContain('someone-else');
+    expect(warned).toHaveBeenCalledWith(expect.stringContaining('tenant-umbrella'));
+    warned.mockRestore();
+    rmSync(file);
+  });
+});
+
+describe('FsStudioRepository: unreadable embed settings', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-repo-embed-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const repo = new FsStudioRepository(dir);
+  const embedDir = join(dir, 'embed');
+  const errors = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+  for (const [what, content] of [
+    ['corrupt JSON', '{ not json'],
+    ['valid JSON of the wrong shape', '{"widget": 5}'],
+    ['origins that are not strings', '{"allowedOrigins": [1], "keys": []}'],
+    ['a key without its hash', '{"allowedOrigins": [], "keys": [{"id": "k1"}]}'],
+  ] as const) {
+    it(`${what}: set aside (kept for recovery), logged, and read as empty, so nothing is allowed (fails closed)`, async () => {
+      const logged = errors();
+      mkdirSync(embedDir, { recursive: true });
+      writeFileSync(join(embedDir, 'hooli.json'), content);
+
+      expect(await repo.getEmbedSettings('hooli')).toEqual({ allowedOrigins: [], keys: [] });
+
+      expect(existsSync(join(embedDir, 'hooli.json'))).toBe(false);
+      const aside = readdirSync(embedDir).filter((name) => name.startsWith('hooli.json.corrupt-'));
+      expect(aside).toHaveLength(1);
+      expect(readFileSync(join(embedDir, aside[0]!), 'utf8')).toBe(content);
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('hooli.json.corrupt-'));
+      rmSync(join(embedDir, aside[0]!));
+      logged.mockRestore();
+    });
+  }
+
+  it('a change to an unreadable file starts from empty settings, and the bad file is kept aside', async () => {
+    const logged = errors();
+    mkdirSync(embedDir, { recursive: true });
+    writeFileSync(join(embedDir, 'umbrella.json'), '{ not json');
+    const next = await repo.updateEmbedSettings('umbrella', (current) => ({ ...current, allowedOrigins: [...current.allowedOrigins, 'https://umbrella.example'] }));
+    expect(next).toEqual({ allowedOrigins: ['https://umbrella.example'], keys: [] });
+    expect(await repo.getEmbedSettings('umbrella')).toEqual(next);
+    expect(readdirSync(embedDir).filter((name) => name.startsWith('umbrella.json.corrupt-'))).toHaveLength(1);
+    logged.mockRestore();
+  });
+
+  it('valid settings are read as they are', async () => {
+    const settings = { allowedOrigins: ['https://a.example'], keys: [{ id: 'k1', sha256: 'a'.repeat(64), createdAt: '2026-12-11T00:00:00.000Z' }], widget: { chat: {} }, systemWidgets: {} };
+    mkdirSync(embedDir, { recursive: true });
+    writeFileSync(join(embedDir, 'initech.json'), JSON.stringify(settings));
+    expect(await repo.getEmbedSettings('initech')).toEqual(settings);
   });
 });

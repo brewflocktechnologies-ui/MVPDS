@@ -1,20 +1,20 @@
 /** Page helpers for the chat embed: locating the widget, its panel, and their styles. */
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { expect, type Frame, type Locator, type Page } from '@playwright/test';
+import { GENERATED_ROOT } from '../font-system';
 import { canonicalTokenNames, cssVarName, type CanonicalTokenMap, type ColorMode } from '@ds/tokens/canonical';
 
 /** `native`: scoped custom element registries. `fallback`: the API hidden, as in pre-2026 browsers. */
 export type Registry = 'native' | 'fallback';
 
-export const SYSTEM = 'acme--fluent2';
+export const SYSTEM = 'acme';
 export const CANONICAL_VARS = canonicalTokenNames.map(cssVarName);
 export const PANEL_PATH = '/embed/v1/panel.html';
 export { CDN_ORIGIN as CDN } from '../ports';
 
-/** The published tokens the fixture pages use, read from the token CDN's files. */
+/** The published tokens the fixture pages use, read from the fixture CDN's files (`generated/ds`). */
 export function publishedTokens(mode: ColorMode): CanonicalTokenMap {
-  const dir = fileURLToPath(new URL(`../../../packages/tokens/dist/ds/${SYSTEM}/`, import.meta.url));
+  const dir = `${GENERATED_ROOT}ds/${SYSTEM}/`;
   const { version } = JSON.parse(readFileSync(`${dir}current.json`, 'utf8')) as { version: string };
   return (JSON.parse(readFileSync(`${dir}${version}/tokens.json`, 'utf8')) as Record<ColorMode, CanonicalTokenMap>)[mode];
 }
@@ -72,10 +72,14 @@ export async function panelFrame(page: Page): Promise<Frame> {
   return page.frames().find((f) => f.url().includes(PANEL_PATH))!;
 }
 
-/** Opens the panel with a click and waits until it is shown and has its session token. */
+/** The welcome screen's main action, which starts the conversation. */
+export const startButton = (page: Page): Locator => panelContent(page).getByRole('button', { name: 'Send us a message' });
+
+/** Opens the panel with a click, starts the conversation from the welcome screen, and waits for the session token. */
 export async function openPanel(page: Page): Promise<Frame> {
   await launcherButton(page).click();
   await expect(panelElement(page)).toBeVisible();
+  await startButton(page).click();
   await expect(panelContent(page).locator('ds-chat-composer')).not.toHaveAttribute('disabled');
   return panelFrame(page);
 }
@@ -120,7 +124,7 @@ export function widgetStyles(page: Page) {
         'font-feature-settings', 'font-variation-settings', '-webkit-font-smoothing', 'text-rendering', 'hyphens', 'word-break',
         'overflow-wrap', 'cursor', 'visibility', 'writing-mode', 'caret-color',
       ]),
-      control: pick(control, ['background-color', 'color', 'border-radius', 'border-top-width', 'border-top-style', 'width', 'height', 'box-sizing', 'box-shadow', 'filter', 'transition-duration', 'font-family', 'cursor', 'visibility', 'writing-mode']),
+      control: pick(control, ['background-color', 'background-image', 'color', 'border-radius', 'border-top-width', 'border-top-style', 'width', 'height', 'box-sizing', 'box-shadow', 'filter', 'transition-duration', 'font-family', 'cursor', 'visibility', 'writing-mode']),
       icon: pick(icon, ['width', 'height', 'fill', 'transform']),
       launcher: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     };

@@ -177,6 +177,22 @@ export function atRuleBlocks(css: string, name: string): string[] {
   return out;
 }
 
+/** Every `@utility <name> { … }` rule, whole (an app's own utility classes, to compile its class names with). */
+export function utilityRules(css: string): string[] {
+  const out: string[] = [];
+  for (const m of css.matchAll(/@utility\b[^{;]*\{/g)) {
+    let depth = 0;
+    for (let i = m.index! + m[0].length - 1; i < css.length; i++) {
+      if (css[i] === '{') depth += 1;
+      else if (css[i] === '}' && --depth === 0) {
+        out.push(css.slice(m.index!, i + 1));
+        break;
+      }
+    }
+  }
+  return out;
+}
+
 /** `prop: value` declarations of a block body (nested blocks flattened). */
 export function declarations(body: string): Array<[string, string]> {
   return [...body.matchAll(/(--[\w*-]+|[a-z-]+)\s*:\s*([^;{}]+);/g)].map((m) => [m[1], m[2].trim()]);

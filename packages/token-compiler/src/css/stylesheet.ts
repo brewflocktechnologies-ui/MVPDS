@@ -91,7 +91,9 @@ export function parseStylesheet(css: string): Stylesheet {
       skipped.push(`@${head.value}`);
     } else if (tokens[end]?.type === '{') {
       const selector = serialize(prelude).replace(/\s+/g, ' ');
-      rules.push({ selector, declarations: readDeclarations(tokens.slice(end + 1, close - 1), selector, skipped) });
+      // An unclosed final block runs to the end of the input: there is no `}` to leave out.
+      const bodyEnd = tokens[close - 1]?.type === '}' ? close - 1 : close;
+      rules.push({ selector, declarations: readDeclarations(tokens.slice(end + 1, bodyEnd), selector, skipped) });
     } else {
       skipped.push(`stray "${serialize(prelude)}"`);
     }

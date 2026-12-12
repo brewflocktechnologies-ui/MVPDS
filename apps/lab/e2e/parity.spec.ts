@@ -1,5 +1,6 @@
 /**
- * AT-13 runtime parity: for every built-in design system × mode × direction,
+ * AT-13 runtime parity: for every built-in design system (Default) and two tenant systems published on the stub platform
+ * (github and its variant github--high-contrast, served to the lab on LAB_PLATFORM_URL) × mode × direction,
  * the contract specimen on /parity must compute the same styles in @ds/react
  * and @ds/lit, and the page must pass axe (WCAG 2.2 A/AA).
  *
@@ -27,6 +28,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { builtInSystemIds } from '../built-in-systems';
+import { LAB_PLATFORM_URL } from './platform-env';
 import {
   buttonSpecimens,
   cardSpecimen,
@@ -229,7 +231,10 @@ async function openParity(page: Page, system: string, mode: string) {
   });
 }
 
-for (const system of builtInSystemIds()) {
+/** The systems the matrix runs over: the built-ins on the plain lab, and a tenant published on the stub platform on the lab that reads it. */
+const targets: { system: string; baseURL?: string }[] = [...builtInSystemIds().map((system) => ({ system })), { system: 'github', baseURL: LAB_PLATFORM_URL }, { system: 'github--high-contrast', baseURL: LAB_PLATFORM_URL }];
+
+for (const { system, baseURL: targetURL } of targets) {
   for (const mode of MODES) {
     test.describe(`AT-13 parity: ${system} ${mode}`, () => {
       let context: BrowserContext;
@@ -237,7 +242,7 @@ for (const system of builtInSystemIds()) {
 
       test.beforeAll(async ({ browser }, testInfo) => {
         const { baseURL, viewport } = testInfo.project.use;
-        context = await browser.newContext({ baseURL, viewport });
+        context = await browser.newContext({ baseURL: targetURL ?? baseURL, viewport });
         page = await context.newPage();
         await openParity(page, system, mode);
       });

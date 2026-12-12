@@ -6,6 +6,8 @@
  *   /fonts/   design-system web fonts (`generated/fonts`)
  *   /api/embed/token, /api/embed/session, /.well-known/embed-jwks.json
  *             the embed auth API (`@ds/embed-auth`)
+ *   /robots.txt  disallows everything: this origin serves no pages, only the
+ *             embed runtime, tokens, fonts and the API
  * with the production cache policy:
  *   /ds/<id>/<version>/*, /fonts/*   immutable (1 year; content-addressed or versioned)
  *   /ds/<id>/current.json  60 s, stale-while-revalidate (the pointer moves on publish / rollback)
@@ -38,6 +40,11 @@ const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 
 const POINTER = 'public, max-age=60, stale-while-revalidate=300';
 
+const robots = async () =>
+  new Response('User-agent: *\nDisallow: /\n', {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+  });
+
 function cachePolicy(path: string): string {
   if (/^\/ds\/[^/]+\/current\.json$/.test(path)) return POINTER;
   return IMMUTABLE;
@@ -51,7 +58,8 @@ function cachePolicy(path: string): string {
 function toRequest(req: IncomingMessage, origin: string): Request {
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) {
-    for (const item of Array.isArray(value) ? value : value === undefined ? [] : [value]) headers.append(name, item);
+    const items = Array.isArray(value) ? value : [value].filter((item): item is string => item !== undefined);
+    for (const item of items) headers.append(name, item);
   }
   headers.set('x-forwarded-for', req.socket.remoteAddress ?? 'unknown');
   const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
@@ -111,6 +119,10 @@ export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions
     [EMBED_API_PATHS.token]: (req) => api.token(toRequest(req, origin)),
     [EMBED_API_PATHS.session]: (req) => api.session(toRequest(req, origin)),
     [EMBED_API_PATHS.jwks]: (req) => api.jwks(toRequest(req, origin)),
+    // The chat widget settings (`api/embed/config`): the fixture has none saved, so the snippet's own attributes apply.
+    '/api/embed/config': async () =>
+      Response.json({ attributes: null }, { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' } }),
+    '/robots.txt': robots,
   };
 
   return createServer(async (req, res) => {

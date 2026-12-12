@@ -5,7 +5,7 @@
  */
 import { colorModes } from '@ds/tokens';
 import { importSource, type CompileInput, type ImportInput, type ModeValues, type Seed, type TokenMapping } from '@ds/token-compiler';
-import type { Tenant } from '../../tenants';
+import { variantName, type Tenant } from '../../tenants';
 import { canonicalNames } from '../catalog';
 import { fontFamilyValue, manifestFont } from './fonts';
 import type { StudioInput } from './repository';
@@ -18,21 +18,27 @@ export function mergePins(a: ModeValues | undefined, b: ModeValues): ModeValues 
   return Object.fromEntries(colorModes.map((m) => [m, { ...a?.[m], ...b[m] }]));
 }
 
-export function compileInputFor(tenant: Pick<Tenant, 'id' | 'name'>, version: string, input: StudioInput): CompileInput {
+/** The manifest label: the tenant's name for its default system, "<tenant> - <variant label>" for a variant. */
+export function systemLabel(tenant: Pick<Tenant, 'id' | 'name'>, systemId: string, input: Pick<StudioInput, 'label'>): string {
+  if (systemId === tenant.id) return tenant.name;
+  return `${tenant.name} - ${input.label ?? variantName(tenant.id, systemId)}`;
+}
+
+export function compileInputFor(tenant: Pick<Tenant, 'id' | 'name'>, systemId: string, version: string, input: StudioInput): CompileInput {
   // An uploaded font is authored like a pin, in both modes (fonts do not vary by mode), and
-  // listed in the manifest so every runtime can load it.
-  const font = input.font ? { 'font.family.base': fontFamilyValue(tenant.id, input.font) } : undefined;
+  // listed in the manifest so every runtime can load it. Its family and URL are namespaced by system id.
+  const font = input.font ? { 'font.family.base': fontFamilyValue(systemId, input.font) } : undefined;
   const pins = font ? mergePins(input.pins, { light: font, dark: font }) : input.pins;
   return {
-    id: tenant.id,
-    label: tenant.name,
+    id: systemId,
+    label: systemLabel(tenant, systemId, input),
     version,
     ...(input.extends ? { extends: input.extends } : {}),
     source: input.source,
     ...(input.mapping ? { mapping: input.mapping } : {}),
     ...(pins ? { pins } : {}),
     ...(input.generate ? { generate: input.generate } : {}),
-    ...(input.font ? { fonts: [manifestFont(tenant.id, input.font)] } : {}),
+    ...(input.font ? { fonts: [manifestFont(systemId, input.font)] } : {}),
   };
 }
 

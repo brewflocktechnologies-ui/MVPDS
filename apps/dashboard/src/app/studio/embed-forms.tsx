@@ -32,7 +32,7 @@ export function AddOriginForm() {
   );
 }
 
-export function RemoveOriginForm({ origin }: { origin: string }) {
+export function RemoveOriginForm({ origin }: Readonly<{ origin: string }>) {
   const { state, pending, action, onSubmit, formRef } = useFormAction(removeEmbedOriginAction, { focusOnSuccess: EMBED_SETTINGS });
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">
@@ -74,7 +74,7 @@ export function IssueKeyForm() {
   );
 }
 
-export function RevokeKeyForm({ keyId }: { keyId: string }) {
+export function RevokeKeyForm({ keyId }: Readonly<{ keyId: string }>) {
   const { state, pending, action, onSubmit, formRef } = useFormAction(revokeEmbedKeyAction, { focusOnSuccess: EMBED_SETTINGS });
   return (
     <form ref={formRef} action={action} onSubmit={onSubmit} className="flex flex-col gap-xs">

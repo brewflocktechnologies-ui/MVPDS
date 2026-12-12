@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A host page whose chat launcher shows an always-on hint, to check the hint retires once the visitor opens the chat." />
+    <title>Embed fixture: launcher hint</title>
+    <script src="./host-auth.js"></script>
+    <script
+      src="http://localhost:5175/embed/v1/loader.js"
+      data-system="acme"
+      data-mode="system"
+      data-dir="ltr"
+      data-hint="Chat with us"
+      data-hint-trigger="always"
+      async
+    ></script>
+  </head>
+  <body>
+    <main>
+      <h1>Hint host</h1>
+      <p>The chat launcher shows a hint until the chat is opened.</p>
+    </main>
+  </body>
+</html>

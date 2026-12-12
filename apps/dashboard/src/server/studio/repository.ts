@@ -8,8 +8,9 @@
  * The storage vendor is deferred (proposal 001 §0): everything goes through
  * `StudioRepository`; `FsStudioRepository` (fs-repository.ts) is the first implementation.
  */
+import type { EmbedWidget } from '@ds/embed/config';
 import type { CompileInput, ImportInput, ModeValues, TokenMapping } from '@ds/token-compiler';
-import type { TenantRecord } from '../../tenants';
+import type { Tenant, TenantRecord } from '../../tenants';
 import type { FontStackId } from '../../studio/options';
 
 /** How the draft was started (UI provenance; the compiler only sees `source`). */
@@ -30,6 +31,8 @@ export interface FontRef {
 /** Everything needed to compile a tenant's design system again. */
 export interface StudioInput {
   flow: StudioFlow;
+  /** A variant system's display name (the manifest label is "<tenant name> - <label>"); unused for the tenant's default system. */
+  label?: string;
   /** Preset whose values fill what the source does not provide. */
   extends?: string;
   source: ImportInput;
@@ -67,14 +70,24 @@ export interface EmbedSettings {
   allowedOrigins: string[];
   /** Active keys: several at once, so a secret can be rotated without downtime. */
   keys: EmbedKeyRecord[];
+  /** The chat widget's customisation of the tenant's own (default) design system (the Customisation page), written into its snippet; absent: the defaults. */
+  widget?: EmbedWidget;
+  /** Each published variant's own customisation (`<tenant>--<variant>` ids); a variant without one uses `widget`. */
+  systemWidgets?: Record<string, EmbedWidget>;
+  /**
+   * Set once the Studio has saved or reset the tenant's chat widget settings, even to the defaults (which are then stored as
+   * none). From then on the live widget takes its settings from the Studio (`/api/embed/config`); before, the snippet's own
+   * attributes apply, so a hand-written snippet keeps working.
+   */
+  widgetSaved?: true;
 }
 
 export const emptyEmbedSettings = (): EmbedSettings => ({ allowedOrigins: [], keys: [] });
 
 /** Thrown by `withLock` when another holder keeps the tenant's lock past the wait limit. */
 export class LockTimeoutError extends Error {
-  constructor(tenantId: string) {
-    super(`Timed out waiting for the Studio lock of "${tenantId}"`);
+  constructor(name: string) {
+    super(`Timed out waiting for the Studio lock of "${name}"`);
     this.name = 'LockTimeoutError';
   }
 }
@@ -89,17 +102,33 @@ export interface StudioRepository {
    * record holds only its overrides, e.g. `{ id, systemId }`).
    */
   saveTenant(record: TenantRecord): Promise<void>;
-  getDraft(tenantId: string): Promise<StudioDraft | undefined>;
-  saveDraft(tenantId: string, draft: StudioDraft): Promise<void>;
-  getVersion(tenantId: string, version: string): Promise<VersionRecord | undefined>;
+  /**
+   * Records that `systemId` is published for the tenant, atomically with other tenant-record writes:
+   * a variant joins `systems`; the tenant's own id becomes its default (`withSystem`). `tenant` is the
+   * registry's current view (a seed tenant has no record until now).
+   */
+  registerSystem(tenant: Tenant, systemId: string): Promise<void>;
+  /** Removes the tenant's record, and with it a seed tenant's overrides (a seed tenant itself stays in the registry). Idempotent. */
+  deleteTenant(tenantId: string): Promise<void>;
+  /** Takes `systemId` out of the tenant record's `systems` (no record, or not listed: nothing to do). */
+  unregisterSystem(tenantId: string, systemId: string): Promise<void>;
+  /** Ids of the tenant's systems that have a draft or version records: its own and every `<tenant>--<variant>`. */
+  listSystemIds(tenantId: string): Promise<string[]>;
+  /** Deletes the system's draft and every version record. Idempotent. */
+  deleteSystemRecords(systemId: string): Promise<void>;
+  /** Deletes the tenant's embed settings: its origins and the hashes of its secrets. Idempotent. */
+  deleteEmbedSettings(tenantId: string): Promise<void>;
+  getDraft(systemId: string): Promise<StudioDraft | undefined>;
+  saveDraft(systemId: string, draft: StudioDraft): Promise<void>;
+  getVersion(systemId: string, version: string): Promise<VersionRecord | undefined>;
   /** Immutable: throws if this version already has a record. */
-  saveVersion(tenantId: string, record: VersionRecord): Promise<void>;
+  saveVersion(systemId: string, record: VersionRecord): Promise<void>;
   /**
    * Runs `work` while holding the tenant's exclusive lock, across requests, workers and
    * processes (publish, rollback and recompile take it). Throws `LockTimeoutError` if it
    * cannot be acquired in time.
    */
-  withLock<T>(tenantId: string, work: () => Promise<T>): Promise<T>;
+  withLock<T>(systemId: string, work: () => Promise<T>): Promise<T>;
   /** The tenant's embed settings (empty when none are stored). */
   getEmbedSettings(tenantId: string): Promise<EmbedSettings>;
   /** A cheap fingerprint of the tenant's embed settings, which changes whenever they do. */

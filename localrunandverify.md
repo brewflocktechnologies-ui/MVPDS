@@ -39,7 +39,7 @@ pnpm platform
 The order it enforces:
 1. `pnpm tokens`: design systems into `packages/tokens/dist` (skipped when the token sources are unchanged).
 2. `pnpm --filter @ds/embed build`: the embed bundle, which both the dashboard and the embed fixture serve.
-3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle and its seeded `.data/` store.
+3. `pnpm --filter dashboard dev:prepare`: the dashboard's Lit pre-bundle and its seeded `.data/` store. The GitHub, Google and Microsoft sample tenants are not added here: run `pnpm --filter dashboard onboard:samples` when you want them (published from `docs/onboarding/*/inputs`; a tenant already published is left alone).
 4. In parallel, with no rebuilding: lab (5173), dashboard (3000), embed fixture (5174 and 5175), and Storybook (6006 React, 6007 Lit).
 
 It waits until each server answers, then prints the URLs:
@@ -62,7 +62,7 @@ It waits until each server answers, then prints the URLs:
   - the Studio closed to unknown hosts;
   - the token API requires a secret.
 
-  Expect `smoke: 10/10 passed`.
+  Expect all checks to pass (the count is in `docs/regression/CHECKLIST.md`, step 4.2).
 
 The per-app commands in the later sections (`pnpm dev`, `pnpm dashboard`, `pnpm embed:fixture`, `pnpm storybook`) still work on their own. The token build is safe to run concurrently: it holds a lock and skips when nothing changed. Start them one after another rather than all at once, though, because the dashboard and the fixture each rebuild the embed bundle. `pnpm platform` avoids that.
 
@@ -92,7 +92,7 @@ Run these in order. Each must pass before a change is committed. The [regression
 pnpm tokens
 ```
 
-Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: 9 lines starting with `system`, each `79 tokens × 2 modes` (`default`, `material3`, `fluent2`, then `acme--*` and `globex--*` over each preset), then `css    all.css              9 design systems bundled`.
+Builds every built-in design system into `packages/tokens/dist/`: `ds/<id>/<version>/{tokens.css,tokens.json,manifest.json}`, `ds/<id>/current.json`, `css/all.css` and `systems.json`. Expected output: one line `system default ... 79 tokens × 2 modes`, then `css    all.css              1 design systems bundled`. Default is the only built-in system: tenants (including the sample tenants `github`, `google` and `microsoft`, which `onboard:samples` adds on request) are Studio data, published at runtime, not built here.
 
 Direct `pnpm --filter …` commands don't build tokens first. If one fails with `Cannot find module '../dist/systems.json'`, run `pnpm tokens`.
 
@@ -110,20 +110,20 @@ Runs `tsc` in every package. Turbo's `typecheck` task depends on `build`, so thi
 pnpm test
 ```
 
-Runs 16 Turbo tasks: the builds the tests need, then every Vitest suite. `@ds/embed` also runs `size-limit`. Measured on 2026-11-20 with `pnpm test --force` (no Turbo cache): **748 tests in 50 files, all passing**.
+Runs 16 Turbo tasks: the builds the tests need, then every Vitest suite. `@ds/embed` also runs `size-limit`. Every suite must pass; the expected counts per package are the baselines in [docs/regression/CHECKLIST.md](docs/regression/CHECKLIST.md) (`pnpm test --force` bypasses the Turbo cache).
 
-| Package | Tests | What it proves |
-|---|---|---|
-| `@ds/tokens` | 85 | canonical contract and versioning, derive rules, adapters, frozen output format, filesystem store, `fontFaceRule`, WCAG AA for every built-in system × mode |
-| `@ds/token-compiler` | 148 | presets and fixture tenants byte-equal to the static build; DTCG, resolver, shadcn and preset importers; sanitizer (3,000-payload fuzz); HCT generator; 200-seed WCAG corpus; publish gate; security limits |
-| `@ds/engine` | 29 | core, React providers, Next helpers, embed theming and `adoptStyles` (jsdom), plus a real-Chromium test that a hostile host page cannot override embed tokens |
-| `@ds/react` | 36 | Button, Input, Card behaviour and accessibility |
-| `@ds/lit` | 61 | Lit primitives and chat components in real Chromium: form association, focus, theming, native scoped registries and the random-alias fallback |
-| `@ds/embed` | 90 | config validation, protocol schemas, origin rules, panel session state machine, web fonts, `@ds/embed/server` (canonical paths, `panelCsp`, headers); then `size-limit` |
-| `@ds/embed-auth` | 122 | tenant registry, hashed secrets, Ed25519 keys and JWKS, mint and verify (every claim), `tkid` revocation, single-use `jti`, sessions, rate limits, the HTTP handlers |
-| `@ds/conformance` | 60 | one implementation per component per runtime, no hardcoded colours, canonical tokens only, Tailwind and Lit rules, logical properties, no Radix, component contract |
-| `dashboard` | 103 | published-version resolver, tenant registry, Studio repository, actions, fonts, versions, recompile, embed config, startup validation and embed registry |
-| `lab` | 14 | app shell, switchers, Settings, Token Inspector, parity page |
+| Package | What it proves |
+|---|---|
+| `@ds/tokens` | canonical contract and versioning, derive rules, adapters, frozen output format, filesystem store, `fontFaceRule`, WCAG AA for Default × mode |
+| `@ds/token-compiler` | the built-in system byte-equal to the static build; DTCG, resolver and shadcn importers and the seed generator; sanitizer (3,000-payload fuzz); HCT generator; 200-seed WCAG corpus; publish gate; security limits |
+| `@ds/engine` | core, React providers, Next helpers, embed theming and `adoptStyles` (jsdom), plus a real-Chromium test that a hostile host page cannot override embed tokens |
+| `@ds/react` | Button, Input, Card behaviour and accessibility |
+| `@ds/lit` | Lit primitives and chat components in real Chromium: form association, focus, theming, native scoped registries and the random-alias fallback |
+| `@ds/embed` | config validation, protocol schemas, origin rules, panel session state machine, web fonts, `@ds/embed/server` (canonical paths, `panelCsp`, headers); then `size-limit` |
+| `@ds/embed-auth` | tenant registry, hashed secrets, Ed25519 keys and JWKS, mint and verify (every claim), `tkid` revocation, single-use `jti`, sessions, rate limits, the HTTP handlers |
+| `@ds/conformance` | one implementation per component per runtime, no hardcoded colours, canonical tokens only, Tailwind and Lit rules, logical properties, no Radix, component contract |
+| `dashboard` | published-version resolver, tenant registry, Studio repository, actions, fonts, versions, recompile, embed config, startup validation and embed registry |
+| `lab` | app shell, switchers, Settings, Token Inspector, parity page |
 
 `size-limit` budgets (part of `@ds/embed`'s `test`; or `pnpm --filter @ds/embed size` after `pnpm --filter @ds/embed build`):
 
@@ -141,19 +141,19 @@ These are long. Close any dev servers on the ports they use first.
 pnpm playwright
 ```
 
-The lab suite in Chromium: **139 tests** (13 theming, AT-4–9, and 126 AT-13 parity: 9 systems × 2 modes × LTR/RTL, plus axe). It rewrites `apps/lab/screenshots/*.png` (see section 12).
+The lab suite in Chromium (count: the checklist). It covers theming (AT-4–9 restated for one built-in system), platform tenants on a stub platform (one Tenant picker, a Theme selector only for a tenant with several systems) and the AT-13 parity matrix: Default, plus a published tenant and its variant, × 2 modes × LTR/RTL, plus axe. It rewrites `apps/lab/screenshots/*.png` (see section 12).
 
 ```powershell
 pnpm dashboard:e2e
 ```
 
-The dashboard suite in Chromium: **33 tests**. It builds `@ds/embed`, seeds a temporary store, runs `next build` and `next start` on **3100** (bound to 127.0.0.1, never reusing a server) and serves a test tenant site on 3101. It covers SSR first paint for every host, the mode cookie without JavaScript, spoofed headers, the `/ds` CDN, the Studio flows (brand basics, DTCG import and mapping, shadcn import with contrast fixes, rollback, fonts, axe, access rules, no-JS forms, the stable embed snippet), the embed end to end against the dashboard (5 tests), and the production startup refusals (on 3102).
+The dashboard suite in Chromium (count: the checklist). It builds `@ds/embed`, seeds a temporary store, runs `next build` and `next start` on **3100** (bound to 127.0.0.1, never reusing a server) and serves a test tenant site on 3101. It covers SSR first paint for every host, the mode cookie without JavaScript, spoofed headers, the `/ds` CDN, the Studio flows (brand basics, a second design system `<tenant>--<variant>` in `systems.spec.ts`, DTCG import and mapping, shadcn import with contrast fixes, rollback, fonts, axe, access rules, no-JS forms, the stable embed snippet), the embed end to end against the dashboard (5 tests), and the production startup refusals (on 3102).
 
 ```powershell
 pnpm embed:e2e
 ```
 
-The embed fixture suite in Chromium, Firefox and WebKit: **114 tests passed, 3 skipped**. The skipped ones are the WebKit variants of the AT-14 native scoped-registry runs, because WebKit has no constructible scoped registry yet (the fallback variant covers it). It covers AT-14, AT-15 with real auth, web fonts, strict-CSP hosts, robustness, keyboard and axe. It builds `@ds/embed` first and starts the fixture itself, or reuses one already running on 5174.
+The embed fixture suite in Chromium, Firefox and WebKit (count: the checklist; 3 skipped). The skipped ones are the WebKit variants of the AT-14 native scoped-registry runs, because WebKit has no constructible scoped registry yet (the fallback variant covers it). It covers AT-14, AT-15 with real auth, web fonts, strict-CSP hosts, robustness, keyboard and axe. It builds `@ds/embed` first and starts the fixture itself, or reuses one already running on 5174.
 
 ### 3.5 Distribution checks
 
@@ -167,7 +167,7 @@ Builds and packs `@ds/lit` and `@ds/react` (`pnpm pack` applies `publishConfig`,
 pnpm storybook:build
 ```
 
-Builds the React Storybook into `apps/storybook/storybook-static/` and the Lit Storybook into its `lit/` folder, composed through `refs` (output gitignored).
+Builds the React Storybook into `apps/storybook/storybook-static/` and the Lit Storybook into `packages/lit/storybook-static/`, as two separate Storybooks (output gitignored).
 
 ```powershell
 pnpm registry
@@ -181,18 +181,18 @@ Validates `packages/react/registry.json`, runs `shadcn build` and adapts the sou
 pnpm dev
 ```
 
-Open http://localhost:5173. The lab is the internal Vite app that exercises every built-in design system with `@ds/react` and `@ds/lit`.
+Open http://localhost:5173. The lab is the internal Vite app that exercises Default and the tenants of the platform catalogue with `@ds/react` and `@ds/lit`. Without a platform it offers only Platform (Default); with `pnpm platform` (which shares the catalogue token) the **Tenant** picker also lists the tenants published in the Studio, refreshed on a browser refresh.
 
 ### Human verification: lab
 
-1. **The dashboard loads.** You see the header with Theme, Tenant and Mode pickers, KPI cards and a primary button.
-2. **Switch theme.** Click Default, Material 3 and Fluent 2. The primary button changes colour and corner radius each time, and the page never reloads.
-3. **Switch tenant.** With Fluent 2 selected, click Acme Corp, then Globex. The brand colour changes (orange, then magenta). In DevTools → Elements, `<html>` shows `data-ds-system="acme--fluent2"`, then `globex--fluent2`. With Platform it is the bare preset id, for example `fluent2`.
+1. **The lab loads.** You see the header with the Tenant and Mode pickers, KPI cards and a primary button. Start the whole platform with `pnpm platform` so the Tenant picker has tenants: it onboards and publishes GitHub, Google and Microsoft into the dev store for you.
+2. **Platform is Default.** With Platform selected, `<html>` shows `data-ds-system="default"`. There is no Theme selector.
+3. **Switch tenant.** Click a published tenant (for example GitHub). The brand colour changes, and `<html>` shows `data-ds-system="github"`. The picker lists published tenants only. Add a variant in the tenant's Studio (**New design system**, section 6), publish it and refresh the lab: a **Theme** selector appears (header and Settings) with "Default" and the variant, and `<html>` shows `data-ds-system="github--<variant>"`. Choosing a tenant always selects its default system.
 4. **Switch mode.** Click Dark, then Light. The canvas, cards and text change. `<html>` shows `data-ds-mode` and `style="color-scheme: …"`.
 5. **System mode.** Click System. In DevTools → Rendering, set "Emulate CSS prefers-color-scheme" to dark, then light. The page follows live.
-6. **Persistence without a flash.** Choose Acme Corp, Fluent 2 and Dark, then reload. The page comes back in the same state with no light flash. Application → Local Storage → `mvpds` holds `{"system":"acme--fluent2","mode":"dark"}`.
+6. **Persistence without a flash.** Choose GitHub and Dark, then reload. The page comes back in the same state with no light flash. Application → Local Storage → `mvpds` holds `{"system":"github","mode":"dark"}`.
 7. **Settings.** The Appearance card offers the same choices and drives the same state as the header.
-8. **Token Inspector.** The summary shows the system, mode and 79 tokens. Under Acme, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Under Fluent 2 + Dark, `color.status.danger.foreground` shows Fail at 4.16:1 (the documented vendor exception). Type `radius` in the filter: only radius tokens remain.
+8. **Token Inspector.** The summary shows the system, mode and 95 tokens. Under GitHub, brand tokens show origin `authored` and the rest `base`. The Contrast table lists the WCAG checks. Every contrast row passes in every system and mode. Type `radius` in the filter: only radius tokens remain.
 9. **Parity (AT-13).** Open **Parity**. The same specimen renders twice, in React and in Lit: every Button variant × size plus disabled, the Input with label, hint, required, error and disabled, and the Card with title, subtitle, actions and footer. Switch systems and modes: both columns change identically. Tab through both columns: the focus rings match.
 10. **RTL.** On Parity, click RTL. Both specimens mirror (labels, padding and card actions move to the other side), and still match each other. Click LTR to go back.
 
@@ -207,14 +207,17 @@ Builds tokens, `@ds/embed` and the Lit pre-bundle, seeds a local store in `apps/
 | URL | Tenant | Design system |
 |---|---|---|
 | http://localhost:3000 | Platform | `default` |
-| http://acme.localhost:3000 | Acme Corp | `acme--fluent2` (until its first Studio publish, then `acme`) |
-| http://globex.localhost:3000 | Globex | `globex--material3` |
+| http://github.localhost:3000 | GitHub | `github` (onboarded by `pnpm dashboard`) |
+| http://google.localhost:3000 | Google | `google` (onboarded by `pnpm dashboard`) |
+| http://microsoft.localhost:3000 | Microsoft | `microsoft` (onboarded by `pnpm dashboard`) |
+
+A tenant with more than one design system (Studio, section 6) also gets a system picker in **Settings** (`system-option-<id>`), stored in the `ds-system` cookie and limited to that tenant's own systems.
 
 Any other host renders Platform. The Studio never falls back like that: it returns 404 for unknown hosts.
 
 ### Human verification: dashboard
 
-1. **Tenants by host.** Open the three URLs above. The header shows Platform, Acme Corp and Globex, and the primary button ("New report") takes each brand's colour and shape. In DevTools → Elements, `<html>` shows the matching `data-ds-system`, and `<head>` links `/ds/<id>/<version>/tokens.css`.
+1. **Tenants by host.** Open the four URLs above. The header shows Platform, GitHub, Google and Microsoft, and the primary button ("New report") takes each brand's colour and shape. In DevTools → Elements, `<html>` shows the matching `data-ds-system`, and `<head>` links `/ds/<id>/<version>/tokens.css`.
 2. **Server-rendered first paint.** View the page source (Ctrl+U). `<html>` already carries `data-ds-system` and the `tokens.css` link is there. With no mode cookie there is no `data-ds-mode`: the small inline script resolves `system` before the first paint.
 3. **Mode cookie.** Open Settings and click Dark, Light and System. The page restyles without a reload. Application → Cookies shows `ds-mode` set to your choice (`Path=/`, `SameSite=Lax`, one year). Reload and view the source again: the server now renders `data-ds-mode="dark"` and `style="color-scheme:dark"` on `<html>`.
 4. **System mode follows the OS.** With System selected, set DevTools → Rendering → "Emulate CSS prefers-color-scheme" to dark, then light. The page follows live. With Dark or Light selected, it doesn't.
@@ -229,7 +232,7 @@ Any other host renders Platform. The Studio never falls back like that: it retur
 7. **Spoofed headers are ignored.**
 
    ```powershell
-   curl.exe -s -H "X-Forwarded-Host: acme.localhost" http://127.0.0.1:3000/ | Select-String -Pattern 'data-ds-system="[^"]*"' | ForEach-Object { $_.Matches[0].Value }
+   curl.exe -s -H "X-Forwarded-Host: github.localhost" http://127.0.0.1:3000/ | Select-String -Pattern 'data-ds-system="[^"]*"' | ForEach-Object { $_.Matches[0].Value }
    ```
 
    This prints `data-ds-system="default"`.
@@ -239,19 +242,19 @@ Any other host renders Platform. The Studio never falls back like that: it retur
 With `pnpm dashboard` running, the Studio is at `/studio` on every registered tenant host. In development it is on because of `.env.development`. It has **no authentication**: production refuses to start with it enabled (section 11).
 
 - **The admin host** (`STUDIO_ADMIN_HOST`, here `localhost:3000`, port included): http://localhost:3000/studio is the Platform tenant's Studio plus the **Tenants** card, where tenants are added.
-- **A tenant host**, for example http://acme.localhost:3000/studio: that tenant's Studio, without tenant management.
+- **A tenant host**, for example http://github.localhost:3000/studio: that tenant's Studio, without tenant management.
 
 Sample inputs are in the repository: `apps/dashboard/test/fixtures/figma-light.tokens.json`, `figma-dark.tokens.json` and `shadcn-low-contrast.css`, and a real WOFF2 font (Geist, OFL) at `apps/embed-fixture/fixtures/fonts/geist-latin.woff2`.
 
 ### Human verification: Studio
 
-1. **Admin host and tenants as data.** Open http://localhost:3000/studio. The Tenants card lists Platform, Acme Corp and Globex. In **Add a tenant**, enter Name `Initech`, Id `initech`, Host `initech.localhost`, and submit. The tenant appears in the list with no deploy. Open http://acme.localhost:3000/studio: there is no Tenants card, because only the admin host manages tenants.
+1. **Admin host and tenants as data.** Open http://localhost:3000/studio. The Tenants card lists Platform, GitHub, Google and Microsoft. In **Add a tenant**, enter Name `Initech`, Id `initech`, Host `initech.localhost`, and submit. The tenant appears in the list with no deploy. Open http://github.localhost:3000/studio: there is no Tenants card, because only the admin host manages tenants.
 2. **Unknown hosts get a 404.** In PowerShell:
 
    ```powershell
    curl.exe -s -o NUL -w "%{http_code}`n" -H "Host: evil.localhost:3000" http://127.0.0.1:3000/studio
    curl.exe -s -o NUL -w "%{http_code}`n" http://127.0.0.1:3000/studio
-   curl.exe -s -o NUL -w "%{http_code}`n" -H "Host: acme.localhost:3000" http://127.0.0.1:3000/studio
+   curl.exe -s -o NUL -w "%{http_code}`n" -H "Host: github.localhost:3000" http://127.0.0.1:3000/studio
    ```
 
    The output is `404` (unregistered host), `404` (bare IP) and `200` (a registered tenant). `proxy.ts` returns the 404 before rendering, and also for any Server Action POST from such a host.
@@ -269,11 +272,11 @@ The recompile CLI (after a canonical minor) runs against the same store: `pnpm s
 
 The dashboard's origin (`PLATFORM_ORIGIN`, in development `http://localhost:3000`) is the embed platform. It serves the loader and panel at `/embed/v1/*`, `POST /api/embed/token`, `POST /api/embed/session` and `GET /.well-known/embed-jwks.json`. In development the signing key is ephemeral: it changes on every restart of `pnpm dashboard`, which invalidates earlier tokens.
 
-A tenant can embed only its **own** design system (system id equal to its tenant id), which it gets at its first Studio publish. The Platform tenant never can.
+A tenant can embed only **its own** design systems: its default (system id equal to its tenant id, which it gets at its first Studio publish) and any variant `<tenant>--<variant>` it added. A system the tenant does not own gets no panel. The Platform tenant never can.
 
-1. **Publish Acme's own system.** Open http://acme.localhost:3000/studio, generate a draft (for example **Use these basics**) and publish `1.0.0`. The Embed card's snippet changes from `data-system="acme--fluent2"` to `data-system="acme"`. It says that this id never changes again.
+1. **GitHub is already published.** `pnpm dashboard` onboarded it. Open http://github.localhost:3000/studio: the Embed card's snippet shows `data-system="github"` (a tenant that has not published yet shows `data-system="default"`, and its snippet changes to its own id at its first publish, which never changes again).
 2. **Allowed origins.** In the **Embed** card, under **Allowed origins**, add `http://localhost:8080`. Exact origins only: https, plus `http://localhost` in development. Wildcards and paths are refused.
-3. **Secret, shown once.** Under **Backend secrets**, click **Issue a new secret**. The secret is shown once, with "store it in your backend's secret manager now". Copy it. Reload the page: only the key id and its issue date remain. The platform stores only a SHA-256 hash.
+3. **Secret, shown once.** Issue it in **the tenant's own Studio**, http://github.localhost:3000/studio, whose heading reads "GitHub on github.localhost". `http://localhost:3000/studio` is the Platform tenant's Studio: a secret issued there is refused for `github` with 401 `invalid_client`, and Platform can never embed a chat. Under **Backend secrets**, click **Issue a new secret**. The secret is shown once, with "store it in your backend's secret manager now". Copy it. Reload the page: only the key id and its issue date remain. The platform stores only a SHA-256 hash.
 4. **Host backend example.** **Your backend and page** shows the `curl` call your server makes and the `getToken` page snippet. Save this script **outside the repository**, for example as `C:\temp\ds-site\site.mjs`. It plays a tenant's site on http://localhost:8080 and its backend:
 
    ```js
@@ -283,22 +286,31 @@ A tenant can embed only its **own** design system (system id equal to its tenant
    const API = 'http://127.0.0.1:3000';        // server to server: the dev server listens on 127.0.0.1
    const SECRET = process.env.DS_EMBED_SECRET; // never sent to the browser
 
-   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Acme shop</title>
+   const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>GitHub shop</title>
    <script>
      window.dsChat = { getToken: () => fetch('/backend/embed-token', { method: 'POST' })
        .then((r) => (r.ok ? r.json().then((b) => b.token) : undefined)) };
    </script>
-   <script src="${PLATFORM}/embed/v1/loader.js" data-system="acme" data-mode="system" async></script>
-   </head><body><main><h1>Acme shop</h1></main></body></html>`;
+   <script src="${PLATFORM}/embed/v1/loader.js" data-system="github" data-mode="system" async></script>
+   </head><body><main><h1>GitHub shop</h1></main></body></html>`;
 
    createServer(async (req, res) => {
      if (req.method === 'POST' && req.url === '/backend/embed-token') {
-       // A real backend authenticates its user first. Tokens are single use: mint one per call.
-       const r = await fetch(`${API}/api/embed/token`, {
-         method: 'POST',
-         headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
-         body: JSON.stringify({ tenant: 'acme', sub: 'user-1', name: 'Ada Lovelace', origin: `http://${req.headers.host}` }),
-       });
+       // A real backend authenticates its user first (`sub` is its user id, `name` the greeting).
+       // Tokens are single use: mint one per call.
+       let r;
+       try {
+         r = await fetch(`${API}/api/embed/token`, {
+           method: 'POST',
+           headers: { Authorization: `Bearer ${SECRET}`, 'Content-Type': 'application/json' },
+           body: JSON.stringify({ tenant: 'github', sub: 'user-1', name: 'Ada Lovelace', origin: `http://${req.headers.host}` }),
+         });
+       } catch {
+         console.log('token request failed: is the dashboard running on 127.0.0.1:3000?');
+         res.writeHead(502, { 'Content-Type': 'application/json' }).end('{"error":"platform_unreachable"}');
+         return;
+       }
+       if (!r.ok) console.log(`token request refused: ${r.status} ${await r.clone().text()}`);
        res.writeHead(r.ok ? 200 : 502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
        res.end(r.ok ? await r.text() : JSON.stringify({ error: 'token_unavailable', status: r.status }));
        return;
@@ -314,11 +326,15 @@ A tenant can embed only its **own** design system (system id equal to its tenant
    node C:\temp\ds-site\site.mjs
    ```
 
-5. **The chat on the tenant's site.** Open http://localhost:8080. The Acme chat launcher appears in the bottom inline-end corner, in Acme's published brand. Open it: the panel loads from `localhost:3000`, authenticated (the composer is enabled), and accepts a message. DevTools → Network shows `POST /backend/embed-token` (your backend) and `POST localhost:3000/api/embed/session`. No token appears in any URL.
+   The secret stays in that window's environment, never in a file or the repository. The script prints the reason for every refused token request in its own window.
+
+   **Another port.** The page's origin must be exactly one of the tenant's allowed origins. To run the site on another port (for example 5174, once that origin is allowed), change the port in the last line of the script and add `http://localhost:<port>` under **Allowed origins**. Stop the embed fixture first if it holds the port (`EADDRINUSE`).
+
+5. **The chat on the tenant's site.** Open http://localhost:8080. The GitHub chat launcher appears in the bottom inline-end corner, in GitHub's published brand. Open it: the panel loads from `localhost:3000`, authenticated (the composer is enabled), and accepts a message. DevTools → Network shows `POST /backend/embed-token` (your backend) and `POST localhost:3000/api/embed/session`. No token appears in any URL.
 6. **The token endpoint directly.** In a third PowerShell window (same `$env:DS_EMBED_SECRET`):
 
    ```powershell
-   $body = '{"tenant":"acme","sub":"user-1","origin":"http://localhost:8080"}'
+   $body = '{"tenant":"github","sub":"user-1","origin":"http://localhost:8080"}'
    Invoke-RestMethod -Method Post -Uri http://127.0.0.1:3000/api/embed/token -Headers @{ Authorization = "Bearer $env:DS_EMBED_SECRET" } -ContentType 'application/json' -Body $body
    ```
 
@@ -327,10 +343,10 @@ A tenant can embed only its **own** design system (system id equal to its tenant
 8. **Panel headers.**
 
    ```powershell
-   curl.exe -s -D - -o NUL "http://127.0.0.1:3000/embed/v1/panel.html?system=acme"
+   curl.exe -s -D - -o NUL "http://127.0.0.1:3000/embed/v1/panel.html?system=github"
    ```
 
-   Expect `Cache-Control: private, no-store` and `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors http://localhost:8080`. With `?system=default` (no tenant owns it) it is `frame-ancestors 'none'`. `/embed/v1/Panel.html` and other spellings are a 404.
+   Expect `Cache-Control: private, no-store` and `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors http://localhost:8080`. With `?system=default` (no tenant owns it) it is `frame-ancestors 'none'`. `/embed/v1/Panel.html` and other spellings are a 404.
 9. **Revoke.** In the Embed card, click **Revoke** next to the key. The `Invoke-RestMethod` call from step 6 now fails with 401. Tokens it minted before are refused too (they carry its id as `tkid`). Reload http://localhost:8080 and open the chat: the panel shows "Sign-in required". Issue a new secret and restart the script with it to recover.
 10. **JWKS.**
 
@@ -341,6 +357,16 @@ A tenant can embed only its **own** design system (system id equal to its tenant
     One key: `kty` `OKP`, `crv` `Ed25519`, `alg` `Ed25519`, `use` `sig`, and a `kid` starting with `ephemeral-` in development. There is only the public `x`, never `d`. The response is `public, max-age=300` with `Access-Control-Allow-Origin: *`.
 
 Stop the site script with Ctrl+C when done.
+
+**When the chat says "Sign-in required".** The composer is enabled only while the visitor has a session. Read the site script's window first, then the dashboard's log (`[embed] token.refused` or `[embed] session.refused`, with a `reason`):
+
+| What you see | Cause | Fix |
+|---|---|---|
+| `token request refused: 401 {"error":"invalid_client"}` | The secret is another tenant's (often Platform's) or was revoked | Issue a new secret on http://github.localhost:3000/studio and restart the script with it |
+| `token request refused: 403` | The page's origin is not in **Allowed origins** | Add the exact origin: `localhost` and `127.0.0.1` are different origins |
+| `token request failed: is the dashboard running…` | Nothing listens on port 3000 | Start `pnpm dashboard` |
+| Session `401 {"error":"invalid_token"}` right after restarting the dashboard | The development signing key changed | Reload the page: the script mints a new token on every call |
+| Session `401 {"error":"invalid_token"}` on a fixture page pointed at `localhost:3000` | The page still gets tokens from the fixture's own test platform (`:5175`), which the dashboard does not trust | Use a site whose backend calls the dashboard, like the script above |
 
 ## 8. Embed fixture
 
@@ -356,7 +382,7 @@ Builds tokens and `@ds/embed`, then serves two origins from one command:
 
 ### Human verification: embed fixture
 
-1. **Hostile and clean match.** Open http://localhost:5174/clean.html and http://localhost:5174/hostile.html side by side. The hostile page has Comic Sans, magenta uppercase text, `html { font-size: 10px }`, red zero-radius `--ds-*` overrides, a rule on the widget tag and its own `ds-button`. The Acme chat launcher looks the same on both pages.
+1. **Hostile and clean match.** Open http://localhost:5174/clean.html and http://localhost:5174/hostile.html side by side. The hostile page has Comic Sans, magenta uppercase text, `html { font-size: 10px }`, red zero-radius `--ds-*` overrides, a rule on the widget tag and its own `ds-button`. The GitHub chat launcher looks the same on both pages.
 2. **Authenticated panel.** Click the launcher. The panel (an iframe from `localhost:5175`) opens with the same colours and radius, authenticated with a real token from the host backend (the composer is enabled). Send a message: it appears as your bubble.
 3. **Keyboard.** Reload, Tab to the launcher and press Enter. The panel opens and focus moves to the Message box. Escape closes it and returns focus to the launcher. Space opens it too.
 4. **RTL.** Open http://localhost:5174/clean-rtl.html and http://localhost:5174/hostile-rtl.html. The launcher sits bottom-left and the two pages still match. Open the panel: it is right-to-left.
@@ -374,14 +400,14 @@ Without native scoped registries (WebKit today), internal tags are defined globa
 pnpm storybook
 ```
 
-Runs two Storybook 10 dev servers in parallel: the React Storybook (`apps/storybook`, stories from `packages/react`) on **http://localhost:6006**, and the Lit web-components Storybook (`packages/lit`, CEM autodocs) on **http://localhost:6007**. The React one composes the Lit one through `refs`. It waits up to 60 s at startup for 6007 to answer.
+Runs two Storybook 10 dev servers in parallel: the React Storybook (`apps/storybook`, stories from `packages/react`) on **http://localhost:6006**, and the Lit web-components Storybook (`packages/lit`, CEM autodocs) on **http://localhost:6007**. They are two separate Storybooks: `pnpm storybook:react` and `pnpm storybook:lit` start either one alone.
 
 ### Human verification: Storybook
 
-1. On http://localhost:6006, use the toolbar's Theme, Tenant and Mode menus on any Button, Input or Card story. The component restyles without a reload.
-2. Open **Showcase → Themes side by side**: the **Themes side by side** story (one column per preset) and the **Light and dark** story (every preset in both modes).
-3. **Composition.** The sidebar has a second section, **Web components (@ds/lit)**, with the Lit primitives and chat components. Its stories render from 6007.
-4. **Lit directly.** Open http://localhost:6007. It has the same Theme, Tenant and Mode toolbar. Use it on the `ds-button`, `ds-input`, `ds-card` and chat stories, and check the autodocs pages (attributes, events, slots and parts from `custom-elements.json`). In the composed view on 6006, use the Lit Storybook's own toolbar on 6007 to switch the Lit stories (see the limitation in [ROADMAP.md](ROADMAP.md)).
+1. On http://localhost:6006, use the toolbar's Tenant and Mode menus on any Button, Input or Card story. The **Tenant** menu lists Platform plus the Studio tenants (after a browser refresh; needs `pnpm platform`). The **Theme** menu lists the non-default systems of tenants ("GitHub - Dark brand") and is empty when no tenant has a variant. The component restyles without a reload.
+2. Open **Showcase → Tenants side by side** (one column per tenant: Platform plus the catalogue tenants) and the **Light and dark** story (every system in both modes).
+3. **React only.** The sidebar on 6006 holds only the React stories (Button, Input, Card, Showcase). There is no Lit section.
+4. **Lit.** Open http://localhost:6007. It has the same Tenant, Theme and Mode toolbar. Use it on the `ds-button`, `ds-input`, `ds-card` and chat stories, and check the autodocs pages (attributes, events, slots and parts from `custom-elements.json`).
 
 ## 10. Try the shadcn registry
 
@@ -442,9 +468,9 @@ Startup refuses to serve when:
   - dashboard dev: 3000 (fixed; `STUDIO_ADMIN_HOST` and the default `PLATFORM_ORIGIN` assume it);
   - dashboard e2e: `$env:DASHBOARD_E2E_PORT` (default 3100), `$env:DASHBOARD_E2E_HOST_PORT` (default the next port), and the startup test uses the e2e port + 2. The suite never reuses a server;
   - embed fixture: `$env:EMBED_HOST_PORT` and `$env:EMBED_CDN_PORT` (defaults 5174 and 5175, both strict), for example to run beside another checkout;
-  - Storybook: 6006 (React) and 6007 (Lit). `$env:DS_LIT_STORYBOOK_URL` composes another Lit Storybook deployment.
+  - Storybook: 6006 (React) and 6007 (Lit), two separate Storybooks.
 - **Lab screenshots changed.** `pnpm playwright` rewrites `apps/lab/screenshots/*.png`, and re-runs often differ only by anti-aliasing noise. Look at them, and revert with `git checkout -- apps/lab/screenshots` when nothing visible changed.
-- **`acme.localhost` does not load:** use a browser that resolves `*.localhost` to loopback (Chrome, Edge, Firefox). From scripts, send the host explicitly: `curl.exe -H "Host: acme.localhost:3000" http://127.0.0.1:3000/`.
+- **`github.localhost` does not load:** use a browser that resolves `*.localhost` to loopback (Chrome, Edge, Firefox). From scripts, send the host explicitly: `curl.exe -H "Host: github.localhost:3000" http://127.0.0.1:3000/`.
 - **The dashboard always shows Platform:** the tenant comes from `Host` only. Headers such as `X-Forwarded-Host` are ignored by design.
 - **`/studio` is a 404:** the host isn't a registered tenant host (bare IPs and unknown names never fall back), or the server isn't running with `STUDIO_ENABLED=1`. Tenant management appears only on `STUDIO_ADMIN_HOST` (`localhost:3000`, port included).
 - **The Embed card says the chat can't be embedded yet:** publish the tenant's own system first. Until then the tenant renders a shared built-in.
@@ -470,4 +496,17 @@ Expected output (verified 2026-11-20):
 passed: true errors: 0 provenance: { authored: 0, generated: 54, base: 25, derived: 0 }
 ```
 
-With `id: 'fluent2'` or `id: 'acme--x'`, the report's `errors` say the id is reserved. Seeds take `primary` (any CSS colour), optional `secondary`, `neutral` and `fontFamily`, `corner` (`sharp`, `rounded`, `pill`) and `density` (`compact`, `comfortable`). `report.contrast`, `report.suggestions` and `report.fix` explain any gate failure. The tests are the best tour: `pnpm --filter @ds/token-compiler test`.
+With `id: 'default'`, the report's `errors` say the id is reserved (only the built-in id is). An id with `--` such as `github--x` is accepted by the compiler; the Studio is what checks that it is a variant of the tenant that publishes it. Seeds take `primary` (any CSS colour), optional `secondary`, `neutral` and `fontFamily`, `corner` (`sharp`, `rounded`, `pill`) and `density` (`compact`, `comfortable`). `report.contrast`, `report.suggestions` and `report.fix` explain any gate failure. The tests are the best tour: `pnpm --filter @ds/token-compiler test`.
+
+## 14. Platform catalogue and tenant onboarding
+
+Needs `pnpm platform` running (it gives the dashboard, the lab and both Storybooks one catalogue token).
+
+1. Open `http://localhost:3000/studio` on a tenant host (for example `github.localhost:3000`), publish the tenant's own system, then refresh `http://localhost:5173`. The tenant is in the **Tenant** picker after Platform, GitHub, Google and Microsoft, with its own colours in light and dark.
+2. If the tenant has a second system (`<tenant>--<variant>`), a **Theme** picker appears in the lab header and in Settings. It is absent for a tenant with one system.
+3. Refresh `http://localhost:6006` (React) or `:6007` (Lit): the **Tenant** toolbar menu lists the same tenants, and the **Theme** menu lists only the selected tenant's systems (**Default**, then its others); it shows Default and cannot be opened for a tenant with one system.
+4. Open `http://localhost:3000/studio/themes` on the admin host (`localhost:3000`): every tenant is listed with its system, version and colours, and a light and dark preview opens on demand.
+5. Check the raw endpoint is closed to browsers: `http://localhost:3000/api/design-systems` returns 401 without a token when the dashboard has `DS_CATALOG_TOKEN` (404 when it has none), and no CORS headers are sent even with a valid one.
+6. Onboarding a new tenant changes no code. Follow the [golden flow](docs/onboarding/GOLDEN-FLOW.md); the GitHub, Google and Microsoft examples in [docs/onboarding](docs/onboarding) show the inputs, mappings and sign-off. Progress is logged in `docs/onboarding/progress/registry.jsonl` (view it with `npx serve docs/onboarding/progress`).
+
+Catalogue troubleshooting (messages in the lab and Storybook, what each one means): [docs/integration/platform-catalog.md](docs/integration/platform-catalog.md#troubleshooting).

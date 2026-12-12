@@ -75,9 +75,9 @@ Prerequisites: React 19, Tailwind 4 and a shadcn-style `components.json` with th
 4. **Load a design system.** The theme only references `--ds-*` variables. Their values come from the tenant's published `tokens.css`, selected on an ancestor element:
 
    ```html
-   <html data-ds-system="acme--material3" data-ds-mode="light">
+   <html data-ds-system="acme" data-ds-mode="light">
      <head>
-       <link rel="stylesheet" href="https://cdn.example.com/ds/acme--material3/0.1.0/tokens.css" />
+       <link rel="stylesheet" href="https://cdn.example.com/ds/acme/0.1.0/tokens.css" />
    ```
 
    Read the current version from `/ds/<system>/current.json`. `@ds/engine/react` (`DesignSystemProvider`) toggles `data-ds-mode` at runtime, `colorModeInitScript` resolves `system` mode before first paint, and `@ds/engine/next` covers Next.js server rendering.
@@ -110,5 +110,5 @@ Run on Windows on 2026-11-20 (Node 24.20), in a scratch app outside the repo (`%
 3. A hand-written `components.json` (style `new-york`, the default `@/…` aliases) with `"registries": { "@ds": "http://localhost:4319/r/{name}.json" }`, and `python -m http.server 4319` serving `packages/react/public`.
 4. `npx shadcn@4.23.0 add @ds/button --yes` resolved `@ds/base`, installed `@base-ui/react`, `class-variance-authority`, `clsx` and `tailwind-merge`, and created `src/styles/ds-theme.css`, `src/styles/ds-bridge.css`, `src/lib/utils.ts` and `src/components/ui/button.tsx`, whose import was `import { cn } from '@/lib/utils'`.
 5. `npx shadcn@4.23.0 add @ds/input @ds/card --yes` created `input.tsx` and `card.tsx`, and skipped the three base files because they were identical.
-6. With the CSS imports from step 3 of the consumer guide, `public/tokens.css` (`acme--material3`) and `data-ds-system` / `data-ds-mode` on `<html>`, `npm run build` (`tsc -b && vite build`) passed once `"node"` was added to `types`. Without it, `tsc` reported `TS2591: Cannot find name 'process'` in `button.tsx`. The built CSS contained `.bg-brand,.bg-primary{background-color:var(--ds-color-brand-background)}`, `.min-h-control{min-height:var(--ds-size-control-height)}` and no default palette (`oklch`: 0 matches).
-7. In the browser, the primary button's computed background was `rgb(194, 65, 12)` (Acme brand `#C2410C`), with `min-height: 40px` and a `9999px` radius: Material 3's control shape.
+6. With the CSS imports from step 3 of the consumer guide, `public/tokens.css` (`acme`) and `data-ds-system` / `data-ds-mode` on `<html>`, `npm run build` (`tsc -b && vite build`) passed once `"node"` was added to `types`. Without it, `tsc` reported `TS2591: Cannot find name 'process'` in `button.tsx`. The built CSS contained `.bg-brand,.bg-primary{background-color:var(--ds-color-brand-background)}`, `.min-h-control{min-height:var(--ds-size-control-height)}` and no default palette (`oklch`: 0 matches).
+7. In the browser, the primary button's computed background was `rgb(194, 65, 12)` (Acme brand `#C2410C`), with `min-height: 40px` (the `--ds-size-control-height` of the Default base).

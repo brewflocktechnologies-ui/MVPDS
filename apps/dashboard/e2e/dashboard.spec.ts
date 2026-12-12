@@ -38,8 +38,8 @@ const canvas = (page: import('@playwright/test').Page) =>
 test.describe('first HTML response (no JavaScript)', () => {
   for (const { host, systemId } of [
     { host: `localhost:${E2E_PORT}`, systemId: 'default' },
-    { host: `acme.localhost:${E2E_PORT}`, systemId: 'acme--fluent2' },
-    { host: `globex.localhost:${E2E_PORT}`, systemId: 'globex--material3' },
+    { host: `acme.localhost:${E2E_PORT}`, systemId: 'default' }, // seed tenants render Default until they publish
+    { host: `globex.localhost:${E2E_PORT}`, systemId: 'default' },
   ]) {
     test(`${host} is server-rendered with ${systemId} and its tokens.css`, async ({ request }) => {
       const { version } = published(systemId);
@@ -63,13 +63,13 @@ test.describe('first HTML response (no JavaScript)', () => {
   test('only the host selects the tenant: spoofed headers are ignored on every route', async ({ request }) => {
     const spoofed = {
       host: `acme.localhost:${E2E_PORT}`,
-      'x-ds-system': 'globex--material3',
+      'x-ds-system': 'globex',
       'x-forwarded-host': `globex.localhost:${E2E_PORT}`,
     };
     // Pages, the not-found page, and paths a middleware matcher would typically skip.
     for (const path of ['/', '/settings', '/favicon.ico', '/no-such-page']) {
       const html = await (await request.get(path, { headers: spoofed })).text();
-      expect(html, path).toMatch(/<html[^>]*data-ds-system="acme--fluent2"/);
+      expect(html, path).toMatch(/<html[^>]*data-ds-system="default"/);
     }
   });
 });
@@ -104,8 +104,8 @@ test('an explicit mode ignores OS colour-scheme changes', async ({ page, context
   expect(await canvas(page)).toBe(hexToRgb(published('default').tokens.light['color.surface.canvas']));
 });
 
-test('the acme host renders acme tokens in the browser', async ({ page }) => {
-  const { tokens } = published('acme--fluent2');
+test('a seed tenant host renders Default (its tokens) in the browser until it publishes', async ({ page }) => {
+  const { tokens } = published('default');
   await page.emulateMedia({ colorScheme: 'light' });
   // Chromium resolves *.localhost to loopback, so this is a real tenant host.
   await page.goto(`http://acme.localhost:${E2E_PORT}/`);
@@ -187,34 +187,34 @@ test('overview renders the tenant with a token-styled primary action, without co
 
 test.describe('/ds local CDN', () => {
   test('versioned artifacts are immutable; current.json has a short TTL', async ({ request }) => {
-    const { version } = published('acme--fluent2');
+    const { version } = published('default');
 
-    const css = await request.get(`/ds/acme--fluent2/${version}/tokens.css`);
+    const css = await request.get(`/ds/default/${version}/tokens.css`);
     expect(css.status()).toBe(200);
     expect(css.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
     expect(css.headers()['content-type']).toBe('text/css; charset=utf-8');
-    expect(await css.text()).toContain('[data-ds-system="acme--fluent2"][data-ds-mode="dark"]');
+    expect(await css.text()).toContain('[data-ds-system="default"][data-ds-mode="dark"]');
 
-    const json = await request.get(`/ds/acme--fluent2/${version}/tokens.json`);
+    const json = await request.get(`/ds/default/${version}/tokens.json`);
     expect(json.headers()['content-type']).toBe('application/json; charset=utf-8');
     expect(json.headers()['cache-control']).toBe('public, max-age=31536000, immutable');
 
-    const current = await request.get('/ds/acme--fluent2/current.json');
+    const current = await request.get('/ds/default/current.json');
     expect(current.status()).toBe(200);
     expect(current.headers()['cache-control']).toBe('public, max-age=60, stale-while-revalidate=600');
     expect(await current.json()).toEqual({ version });
   });
 
   test('anything else is a 404', async ({ request }) => {
-    const { version } = published('acme--fluent2');
+    const { version } = published('default');
     for (const path of [
-      `/ds/acme--fluent2/${version}/secret.txt`,
-      '/ds/acme--fluent2/latest/tokens.css',
+      `/ds/default/${version}/secret.txt`,
+      '/ds/default/latest/tokens.css',
       `/ds/unknown/${version}/tokens.css`,
       '/ds/ACME/current.json',
       '/ds/_drafts/acme/tokens.css',
-      `/ds/acme--fluent2/${version}/tokens.css/extra`,
-      '/ds/acme--fluent2',
+      `/ds/default/${version}/tokens.css/extra`,
+      '/ds/default',
       '/ds/..%2F..%2Fpackage.json/current.json',
     ]) {
       expect((await request.get(path)).status(), path).toBe(404);

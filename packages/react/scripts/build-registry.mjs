@@ -36,7 +36,8 @@ function aliasImports(file, content) {
   });
 }
 
-const PREAMBLE = /^[\s\S]*?^@import "tailwindcss" source\(none\);\s*^@source "[^"]+";\s*/m;
+// The package preamble; it is dropped together with anything before it.
+const PREAMBLE = /^@import "tailwindcss" source\(none\);\s*^@source "[^"]+";\s*/m;
 const THEME_HEADER = `/*
  * Design-system token theme for Tailwind 4, from the registry item @ds/base.
  *
@@ -52,8 +53,9 @@ const THEME_HEADER = `/*
 `;
 
 function themeFromStyles(content) {
-  if (!PREAMBLE.test(content)) throw new Error('src/styles.css: package preamble (@import "tailwindcss" source(none); @source) not found');
-  return THEME_HEADER + content.replace(PREAMBLE, '');
+  const preamble = PREAMBLE.exec(content);
+  if (!preamble) throw new Error('src/styles.css: package preamble (@import "tailwindcss" source(none); @source) not found');
+  return THEME_HEADER + content.slice(preamble.index + preamble[0].length);
 }
 
 for (const name of readdirSync(out).filter((f) => f.endsWith('.json') && f !== 'registry.json')) {
@@ -61,7 +63,7 @@ for (const name of readdirSync(out).filter((f) => f.endsWith('.json') && f !== '
   const item = JSON.parse(readFileSync(path, 'utf8'));
   for (const file of item.files ?? []) {
     // LF everywhere, so the output does not depend on the checkout's line endings.
-    file.content = file.content.replace(/\r\n/g, '\n');
+    file.content = file.content.replaceAll('\r\n', '\n');
     if (file.path === 'src/styles.css') file.content = themeFromStyles(file.content);
     else if (/\.tsx?$/.test(file.path)) file.content = aliasImports(file.path, file.content);
   }

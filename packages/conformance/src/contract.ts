@@ -2,16 +2,30 @@
  * Component contract: the public shape of Button, Input and Card that every
  * registered component library must implement, and the canonical tokens each
  * part consumes. Derived from the original `@ds/components` CSS (the first
- * reference implementation, now `@ds/react`).
+ * reference implementation, now `@ds/react`). A component that only some
+ * libraries ship (the chat launcher, Lit only) names them in `libraries`.
  *
- * Tests check that every listed token exists in the canonical list and that
- * each library's styles for the component reference every listed token.
+ * Tests check that every listed token exists in the canonical list, that each
+ * implementing library's styles for the component reference every listed token,
+ * and, where `api` is given, that the source declares exactly that public API.
  */
 import type { CanonicalTokenName } from '@ds/tokens/canonical';
 
-export type ContractComponentName = 'Button' | 'Input' | 'Card';
+export type ContractComponentName = 'Button' | 'Input' | 'Card' | 'ChatLauncher';
+
+/** The public API a component's source declares (Lit: `@property` attributes and the `@slot`, `@csspart`, `@fires` doc tags). */
+export interface ContractApi {
+  attributes: readonly string[];
+  slots: readonly string[];
+  parts: readonly string[];
+  events: readonly string[];
+}
 
 export interface ComponentContract {
+  /** Ids of the libraries that implement it (`libraries.ts`); every library when absent. */
+  libraries?: readonly string[];
+  /** Exact public API, checked against the source. */
+  api?: ContractApi;
   /** Visual variants (`variant` prop). */
   variants: readonly string[];
   /** Control sizes (`size` prop). Empty when the component has one size. */
@@ -143,9 +157,91 @@ export const componentContract: Record<ContractComponentName, ComponentContract>
       ],
     },
   },
+  ChatLauncher: {
+    libraries: ['lit'],
+    variants: [],
+    sizes: ['sm', 'md', 'lg'],
+    states: ['rest', 'hover', 'open', 'focus-visible'],
+    options: {
+      shape: ['circle', 'rounded', 'square'],
+      ring: ['none', 'always', 'hover'],
+      badgePlacement: ['top-end', 'top-start', 'bottom-end', 'bottom-start'],
+      attention: ['none', 'pulse', 'bounce', 'float', 'wiggle'],
+      openIcon: ['close', 'chevron-down'],
+    },
+    api: {
+      attributes: [
+        'open',
+        'label',
+        'size',
+        'shape',
+        'ring',
+        'icon',
+        'icon-fill',
+        'open-icon',
+        'hover-dots',
+        'hide-on-open',
+        'unread',
+        'unread-label',
+        'badge-placement',
+        'badge-tone',
+        'badge-pulse',
+        'badge-max',
+        'badge-dot',
+        'hint',
+        'hint-placement',
+        'hint-arrow',
+        'hint-trigger',
+        'hint-tone',
+        'hint-shape',
+        'hint-size',
+        'hint-outline',
+        'hint-elevation',
+        'attention',
+      ],
+      slots: ['icon', 'badge'],
+      parts: ['badge'],
+      events: ['ds-open-change'],
+    },
+    parts: {
+      root: [
+        'size.control-height',
+        'radius.circular',
+        'radius.xlarge',
+        'radius.medium',
+        'shadow.16',
+        // brand gradient
+        'color.brand.background',
+        'color.brand.background-gradient-mid',
+        'color.brand.background-gradient-end',
+        'gradient.brand.angle',
+        // ring
+        'color.brand.ring',
+        'color.surface.card',
+        'stroke.width.thick',
+        'stroke.width.thin',
+        // motion
+        'motion.duration.normal',
+        'motion.duration.fast',
+        'motion.duration.attention',
+        'motion.duration.loop',
+        'motion.easing.standard',
+        'motion.easing.emphasized',
+        'motion.scale.hover',
+        'motion.scale.pulse',
+      ],
+      icon: ['font.size.500', 'font.size.600', 'font.size.700'],
+      badge: ['color.surface.card', 'stroke.width.thick', 'spacing.xxs'],
+    },
+  },
 };
 
 export const contractComponentNames = Object.keys(componentContract) as ContractComponentName[];
+
+/** The contract components a library must implement. */
+export function contractNamesFor(libraryId: string): ContractComponentName[] {
+  return contractComponentNames.filter((name) => componentContract[name].libraries?.includes(libraryId) ?? true);
+}
 
 /** Every canonical token a component's contract lists, de-duplicated. */
 export function contractTokens(name: ContractComponentName): CanonicalTokenName[] {

@@ -9,9 +9,10 @@
  * loader, to keep the loader small.
  */
 import { loadSystemFonts } from './fonts';
-import { DsChatWidget, WIDGET_TAG, type GetToken, type WidgetOptions } from './widget';
+import { DsChatWidget, WIDGET_TAG, type WidgetOptions } from './widget';
 
-export type { GetToken, WidgetOptions };
+export type { GetToken } from './widget';
+export type { WidgetOptions };
 
 /** Mounts the widget, once per page: a second call returns the existing one. */
 export function mountChatWidget(options: WidgetOptions): DsChatWidget {

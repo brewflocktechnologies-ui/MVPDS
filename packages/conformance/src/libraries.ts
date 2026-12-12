@@ -1,7 +1,8 @@
 /**
  * Component library registry.
  *
- * Every runtime that ships Button / Input / Card registers here. The
+ * Every runtime that ships Button / Input / Card registers here, plus any
+ * contract component scoped to it (`libraries` in contract.ts). The
  * architecture and contract tests iterate this list, so adding `@ds/react` or
  * `@ds/lit` later means adding one entry, not new tests.
  *
@@ -44,7 +45,8 @@ export interface ComponentLibrary {
   root: string;
   /** Present when components are styled with Tailwind utilities instead of CSS files. */
   tailwind?: TailwindStyling;
-  components: Record<ContractComponentName, ComponentEntry>;
+  /** Exactly the contract components the library implements (`contractNamesFor(id)`). */
+  components: Partial<Record<ContractComponentName, ComponentEntry>>;
 }
 
 export const componentLibraries: ComponentLibrary[] = [
@@ -64,9 +66,14 @@ export const componentLibraries: ComponentLibrary[] = [
     packageName: '@ds/lit',
     root: 'packages/lit/src',
     components: {
-      Button: { source: 'button/ds-button.ts', exportName: 'DsButton', styles: ['button/button.styles.ts'] },
-      Input: { source: 'input/ds-input.ts', exportName: 'DsInput', styles: ['field/field.styles.ts'] },
-      Card: { source: 'card/ds-card.ts', exportName: 'DsCard', styles: ['card/ds-card.ts'] },
+      Button: { source: 'atoms/button/ds-button.ts', exportName: 'DsButton', styles: ['atoms/button/button.styles.ts'] },
+      Input: { source: 'atoms/input/ds-input.ts', exportName: 'DsInput', styles: ['atoms/field/field.styles.ts'] },
+      Card: { source: 'atoms/card/ds-card.ts', exportName: 'DsCard', styles: ['atoms/card/ds-card.ts'] },
+      ChatLauncher: {
+        source: 'molecules/chat-launcher/ds-chat-launcher.ts',
+        exportName: 'DsChatLauncher',
+        styles: ['molecules/chat-launcher/ds-chat-launcher.ts', 'base/brand-gradient.ts', 'base/attention.ts'],
+      },
     },
   },
 ];

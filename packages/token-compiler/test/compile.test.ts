@@ -6,19 +6,18 @@ import { canonicalToDtcg } from '@ds/tokens/adapters';
 import { FsDesignSystemStore } from '@ds/tokens/store';
 import { builtInSystems } from '@ds/tokens/catalog';
 import { modeRecord } from '@ds/tokens/compile';
-import { contrastRatio, parseArtifacts, parseFixtureSystemId, presetList, type CanonicalTokenMap } from '@ds/tokens';
+import { contrastRatio, parseArtifacts, presetList, type CanonicalTokenMap } from '@ds/tokens';
 import {
   colorRoles,
   compileBuiltIn,
   compileDesignSystem,
-  importPreset,
   mcuSpecVersion,
   publish,
   PublishBlockedError,
   type CompileInput,
   type DtcgDocument,
 } from '../src';
-import { presetById, presets, presetSource, staticArtifacts, tenantSource } from './fixtures';
+import { presetById, presets, presetSource, staticArtifacts } from './fixtures';
 
 const compile = (input: CompileInput) => compileDesignSystem(input, { presets });
 const dtcg = (map: Partial<CanonicalTokenMap>) => canonicalToDtcg(map, { descriptions: false }) as DtcgDocument;
@@ -27,57 +26,47 @@ const meta = { id: 'tenant', label: 'Tenant', version: '1.0.0' };
 describe('the trusted built-in path is byte-equal to the static build', () => {
   it.each(presetList.map((p) => [p.id, p.label]))('preset %s', async (id, label) => {
     const { version, artifacts } = staticArtifacts(id);
-    const result = await compileBuiltIn({ id, label, version, source: { format: 'preset', preset: id, modes: presetSource(id) } }, { presets });
-    expect(result.report.errors).toEqual([]);
-    expect(result.report.passed).toBe(true);
-    expect(result.artifacts).toEqual(artifacts);
-  });
-
-  const fixtures = builtInSystems.filter((s) => s.manifest.extends);
-  it.each(fixtures.map((s) => [s.manifest.id, s]))('fixture tenant %s (sanitizer and generators change nothing)', async (id, system) => {
-    const { tenant, preset } = parseFixtureSystemId(id);
-    const { version, artifacts } = staticArtifacts(id);
-    const input = { id, label: system.manifest.label, version, extends: preset, source: { format: 'dtcg', modes: tenantSource(tenant) } } as const;
+    const input = { id, label, version, source: { format: 'dtcg', modes: presetSource(id) } } as const;
     const result = await compileBuiltIn(input, { presets });
     expect(result.report.errors).toEqual([]);
+    expect(result.report.passed).toBe(true);
     expect(result.artifacts).toEqual(artifacts);
     // The same id is reserved on the tenant path.
     expect((await compile(input)).report.errors).toEqual([expect.objectContaining({ token: 'id', reason: expect.stringMatching(/^reserved/) })]);
   });
 });
 
-describe('preset importer', () => {
-  it('runs the vendor adapter per mode and turns its failures into diagnostics', () => {
-    const light = importPreset('material3', { light: presetSource('material3').light });
-    expect(light.errors).toEqual([]);
-    expect(light.modes.light!['color.brand.background']).toEqual({ value: '#6750A4', source: 'material3:color.brand.background' });
-    expect(light.modes.dark).toBeUndefined();
-    const broken = importPreset('material3', { light: [{ md: { sys: {} } }] });
-    expect(broken.errors[0]).toMatchObject({ token: 'material3', mode: 'light', reason: expect.stringMatching(/missing source token/) });
-    expect(importPreset('carbon', {}).errors[0].reason).toMatch(/no preset adapter "carbon"/);
-  });
-
-  it('a tenant-edited vendor source is sanitized like any other import', async () => {
-    const [base, mode] = presetSource('fluent2').light;
-    const edited = structuredClone(mode) as { fluent: { color: Record<string, { $value: string }> } };
-    edited.fluent.color.colorBrandBackground.$value = 'expression(alert(1))';
-    const result = await compile({ ...meta, source: { format: 'preset', preset: 'fluent2', modes: { light: [base, edited as DtcgDocument] } } });
-    expect(result.report.errors).toEqual(
-      expect.arrayContaining([expect.objectContaining({ token: 'color.brand.background', reason: 'expression() is not allowed (from fluent2:color.brand.background)' })]),
-    );
-  });
-});
-
 describe('compileDesignSystem', () => {
+  it("re-derives what the preset derived from the tenant's own values (canonical 1.2.0 bubbles, gradients)", async () => {
+    const { system, report } = await compile({
+      ...meta,
+      extends: 'default',
+      source: { format: 'dtcg', modes: { light: dtcg({ 'color.brand.background': '#C2410C', 'motion.duration.fast': '90ms' }) } },
+    });
+    expect(report.errors).toEqual([]);
+    const { tokens } = system!;
+    const { origins } = system!.manifest;
+    for (const mode of ['light', 'dark'] as const) {
+      expect(tokens[mode]['color.message.own.background'], mode).toBe(tokens[mode]['color.brand.background']);
+      expect(tokens[mode]['color.brand.background-gradient-end'], mode).toBe(tokens[mode]['color.brand.background']);
+      expect(origins[mode]['color.message.own.background'], mode).toBe('derived');
+    }
+    expect(tokens.light['color.message.own.background']).toBe('#C2410C');
+    expect(tokens.light['motion.duration.fast']).toBe('90ms');
+    expect(tokens.light['motion.duration.slow']).toBe('300ms');
+    // Values Default authored are still taken from it.
+    expect(origins.light['font.family.base']).toBe('base');
+  });
+
   it('fills a partial system from its extends preset and records origins and provenance', async () => {
     const result = await compile({
       ...meta,
-      extends: 'fluent2',
+      extends: 'default',
       source: { format: 'dtcg', modes: { light: dtcg({ 'color.brand.background': '#C2410C', 'radius.medium': '6px' }) } },
     });
     const { system, report } = result;
     expect(report.errors).toEqual([]);
-    expect(system!.manifest).toMatchObject({ id: 'tenant', extends: 'fluent2', version: '1.0.0' });
+    expect(system!.manifest).toMatchObject({ id: 'tenant', extends: 'default', version: '1.0.0' });
     const { origins, generators } = system!.manifest;
     expect(origins.light['color.brand.background']).toBe('authored');
     // Mode-independent tokens of a light-only source are authored in dark too.
@@ -88,7 +77,7 @@ describe('compileDesignSystem', () => {
     expect(origins.light['color.brand.background-hover']).toBe('generated');
     expect(generators!.light!['color.brand.background-hover']).toMatchObject({ rule: 'brand-state', mcuSpecVersion });
     expect(origins.light['font.family.base']).toBe('base');
-    expect(system!.tokens.light['font.family.base']).toBe(presetById('fluent2').tokens.light['font.family.base']);
+    expect(system!.tokens.light['font.family.base']).toBe(presetById('default').tokens.light['font.family.base']);
     expect(report.provenance.light.authored).toBe(2);
     expect(report.provenance.light.generated).toBe(2);
     expect(report.mcuSpecVersion).toBe(mcuSpecVersion);
@@ -191,32 +180,26 @@ describe('compileDesignSystem', () => {
     expect(suggestion.tone.to).toBeLessThan(suggestion.tone.from);
   });
 
-  it('vendor exceptions apply to unmodified preset values only', async () => {
-    // Fluent's dark danger text passes on the preset and on a tenant that leaves it alone…
-    const untouched = await compile({ ...meta, extends: 'fluent2', source: { format: 'dtcg', modes: { light: dtcg({}), dark: dtcg({}) } } });
+  it('there are no vendor contrast exceptions: an unmodified extends of default passes on its own values', async () => {
+    const untouched = await compile({ ...meta, extends: 'default', source: { format: 'dtcg', modes: { light: dtcg({}), dark: dtcg({}) } } });
+    expect(untouched.report.errors).toEqual([]);
     expect(untouched.report.passed).toBe(true);
-    // …but a tenant that authors the same value owns it, and gets a suggestion.
-    const value = presetById('fluent2').tokens.dark['color.status.danger.foreground'];
-    const authored = await compile({
-      ...meta,
-      extends: 'fluent2',
-      source: { format: 'dtcg', modes: { light: dtcg({}), dark: dtcg({ 'color.status.danger.foreground': value }) } },
-    });
-    expect(authored.report.passed).toBe(false);
-    expect(authored.report.suggestions[0]).toMatchObject({ token: 'color.status.danger.foreground', mode: 'dark' });
+    expect(untouched.system!.manifest.contrast!.dark.exceptions).toEqual([]);
   });
 
-  it('tenants cannot claim preset or fixture ids, so they never get preset privileges or :root', async () => {
-    const source = { format: 'preset', preset: 'fluent2', modes: presetSource('fluent2') } as const;
-    for (const id of ['fluent2', 'default', 'material3', 'acme--fluent2', 'x--y']) {
+  it('tenants cannot claim preset ids, so they never get preset privileges or :root; variant ids are ordinary', async () => {
+    const source = { format: 'dtcg', modes: presetSource('default') } as const;
+    const variant = await compile({ ...meta, id: 'acme--dark', source });
+    expect(variant.report.errors).toEqual([]);
+    expect(variant.artifacts!['tokens.css']).not.toContain(':root');
+    for (const id of ['default']) {
       const { report, system } = await compile({ ...meta, id, source });
       expect(system, id).toBeUndefined();
       expect(report.errors, id).toContainEqual(expect.objectContaining({ token: 'id', reason: expect.stringMatching(/^reserved/) }));
     }
-    // Vendor values under a tenant id are the tenant's own: no exception, and no :root.
+    // Default's values under a tenant id are the tenant's own: no exception, and no :root.
     const copy = await compile({ ...meta, source });
-    expect(copy.report.passed).toBe(false);
-    expect(copy.report.contrast.find((r) => !r.pass)).toMatchObject({ mode: 'dark', fg: 'color.status.danger.foreground', bg: 'color.surface.card' });
+    expect(copy.report.errors).toEqual([]);
     expect(copy.system!.manifest.contrast!.dark.exceptions).toEqual([]);
     expect(copy.artifacts!['tokens.css']).not.toContain(':root');
   });

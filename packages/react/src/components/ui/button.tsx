@@ -65,7 +65,7 @@ const hasContent = (node: ReactNode) => node !== undefined && node !== null && n
  * `type="button"` by default, disabled handling); canonical tokens supply the
  * shape, colour and density of the active design system.
  */
-function Button({ variant = 'secondary', size = 'medium', icon, fullWidth = false, className, children, ...props }: ButtonProps) {
+function Button({ variant = 'secondary', size = 'medium', icon, fullWidth = false, className, children, ...props }: Readonly<ButtonProps>) {
   const iconOnly = hasContent(icon) && !hasContent(children);
   const unnamed = iconOnly && !props['aria-label'] && !props['aria-labelledby'];
   useEffect(() => {

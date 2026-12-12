@@ -5,7 +5,7 @@ import { useLabSelection } from '../selection';
 
 export function SettingsPage() {
   const { mode, modePreference, modes, setModePreference } = useDesignSystem();
-  const { preset: theme, tenant, presets: themes, tenants, setPreset: setTheme, setTenant } = useLabSelection();
+  const { system, tenant, tenants, themes, selectTenant, setSystem } = useLabSelection();
   const [saved, setSaved] = useState(false);
 
   return (
@@ -53,47 +53,49 @@ export function SettingsPage() {
 
         <Card headingLevel={2} title="Appearance" subtitle="Applied instantly across the whole app, without a reload.">
           <fieldset className="option-group">
-            <legend className="option-group__legend">Theme</legend>
+            <legend className="option-group__legend">Tenant</legend>
             <div className="option-list">
-              {themes.map((t) => (
+              {tenants.map((t) => (
                 <Button
                   key={t.id}
-                  variant={t.id === theme ? 'primary' : 'secondary'}
-                  aria-pressed={t.id === theme}
-                  data-testid={`settings-theme-${t.id}`}
+                  variant={t.id === tenant.id ? 'primary' : 'secondary'}
+                  aria-pressed={t.id === tenant.id}
+                  data-testid={`settings-tenant-${t.id}`}
                   className="option"
                   fullWidth
-                  onClick={() => setTheme(t.id)}
+                  onClick={() => selectTenant(t.id)}
                 >
                   <span className="option__text">
-                    <span className="option__label">{t.label}</span>
+                    <span className="option__label">{t.name}</span>
                     <span className="option__description">{t.description}</span>
                   </span>
                 </Button>
               ))}
             </div>
           </fieldset>
-          <fieldset className="option-group">
-            <legend className="option-group__legend">Tenant</legend>
-            <div className="option-list">
-              {tenants.map((t) => (
-                <Button
-                  key={t.id}
-                  variant={t.id === tenant ? 'primary' : 'secondary'}
-                  aria-pressed={t.id === tenant}
-                  data-testid={`settings-tenant-${t.id}`}
-                  className="option"
-                  fullWidth
-                  onClick={() => setTenant(t.id)}
-                >
-                  <span className="option__text">
-                    <span className="option__label">{t.name}</span>
-                    <span className="option__description">{t.tagline}</span>
-                  </span>
-                </Button>
-              ))}
-            </div>
-          </fieldset>
+          {themes.length > 1 ? (
+            <fieldset className="option-group">
+              <legend className="option-group__legend">Theme</legend>
+              <div className="option-list">
+                {themes.map((t) => (
+                  <Button
+                    key={t.id}
+                    variant={t.id === system.manifest.id ? 'primary' : 'secondary'}
+                    aria-pressed={t.id === system.manifest.id}
+                    data-testid={`settings-theme-${t.id}`}
+                    className="option"
+                    fullWidth
+                    onClick={() => setSystem(() => t.id)}
+                  >
+                    <span className="option__text">
+                      <span className="option__label">{t.label}</span>
+                      <span className="option__description">{t.id}</span>
+                    </span>
+                  </Button>
+                ))}
+              </div>
+            </fieldset>
+          ) : null}
           <fieldset className="option-group">
             <legend className="option-group__legend">Colour mode</legend>
             <div className="option-list">

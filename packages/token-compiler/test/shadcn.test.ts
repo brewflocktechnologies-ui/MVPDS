@@ -106,7 +106,7 @@ describe('shadcn theme CSS importer', () => {
   });
 
   it('round-trips: a system written as shadcn variables imports back to the same canonical values', () => {
-    const system = findSystem('globex--fluent2')!;
+    const system = findSystem('default')!;
     const block = (mode: 'light' | 'dark') =>
       Object.entries(shadcnToCanonical)
         .map(([variable, canonical]) => `  ${variable}: ${system.tokens[mode][canonical]};`)

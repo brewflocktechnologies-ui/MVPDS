@@ -47,7 +47,7 @@ const sessionRequest = (token: string | undefined, body: unknown, { origin = PAN
   });
 
 const validMint = { tenant: 'acme', sub: 'user-1', origin: HOST, name: 'Ada' };
-const onHost = { origin: HOST, system: 'acme--fluent2' };
+const onHost = { origin: HOST, system: 'acme' };
 
 /** A request body streamed in chunks, with no Content-Length (chunked transfer). */
 function chunkedRequest(bytes: number): Request {
@@ -105,7 +105,7 @@ describe('POST /api/embed/token', () => {
     const { api, logged } = await setup();
     await api.token(tokenRequest({ ...validMint, origin: 'https://attacker-chosen.test' }));
     await api.token(tokenRequest({ ...validMint, tenant: 'attacker-tenant' }));
-    await api.session(sessionRequest('attacker.token.value', { origin: 'https://attacker-origin.test', system: 'acme--fluent2' }));
+    await api.session(sessionRequest('attacker.token.value', { origin: 'https://attacker-origin.test', system: 'acme' }));
     expect(logged.length).toBeGreaterThan(0);
     expect(logged.join('\n')).not.toMatch(/attacker/);
   });
@@ -208,10 +208,10 @@ describe('POST /api/embed/session', () => {
   });
 
   it.each([
-    ['another allowed origin than the token is bound to', { origin: OTHER_ALLOWED, system: 'acme--fluent2' }],
-    ['a non-allow-listed origin', { origin: 'https://evil.test', system: 'acme--fluent2' }],
-    ["another tenant's design system", { origin: HOST, system: 'globex--material3' }],
-    ['an unknown design system', { origin: HOST, system: 'initech--fluent2' }],
+    ['another allowed origin than the token is bound to', { origin: OTHER_ALLOWED, system: 'acme' }],
+    ['a non-allow-listed origin', { origin: 'https://evil.test', system: 'acme' }],
+    ["another tenant's design system", { origin: HOST, system: 'globex' }],
+    ['an unknown design system', { origin: HOST, system: 'initech' }],
   ])('401 for %s', async (_case, body) => {
     const { api } = await setup();
     const response = await api.session(sessionRequest(await minted(api), body));
@@ -223,7 +223,7 @@ describe('POST /api/embed/session', () => {
   it('401 without a token, 400 for a malformed body', async () => {
     const { api } = await setup();
     expect((await api.session(sessionRequest(undefined, onHost))).status).toBe(401);
-    expect((await api.session(sessionRequest(await minted(api), { origin: `${HOST}/`, system: 'acme--fluent2' }))).status).toBe(400);
+    expect((await api.session(sessionRequest(await minted(api), { origin: `${HOST}/`, system: 'acme' }))).status).toBe(400);
     expect((await api.session(sessionRequest(await minted(api), { origin: HOST, system: '../x' }))).status).toBe(400);
   });
 
@@ -262,7 +262,7 @@ describe('localhost only behind the dev flag', () => {
 
   it('accepts them with allowLocalhost', async () => {
     const { api } = await setup({ registry: new InMemoryEmbedTenantRegistry([local], { allowLocalhost: true }), panelOrigin: 'http://localhost:5175', allowLocalhost: true });
-    expect(await api.panelFrameAncestors('acme--fluent2')).toBe('http://localhost:5174');
+    expect(await api.panelFrameAncestors('acme')).toBe('http://localhost:5174');
   });
 });
 
@@ -281,9 +281,32 @@ describe('GET /.well-known/embed-jwks.json', () => {
 describe('panel frame-ancestors', () => {
   it("is the tenant's allow-list for its design system, and 'none' otherwise", async () => {
     const { api } = await setup();
-    expect(await api.panelFrameAncestors('acme--fluent2')).toBe(acme.allowedOrigins.join(' '));
-    expect(await api.panelFrameAncestors('initech--fluent2')).toBe("'none'");
-    expect(await api.panelFrameAncestors("acme--fluent2' https://evil.test")).toBe("'none'");
+    expect(await api.panelFrameAncestors('acme')).toBe(acme.allowedOrigins.join(' '));
+    expect(await api.panelFrameAncestors('initech')).toBe("'none'");
+    expect(await api.panelFrameAncestors("acme' https://evil.test")).toBe("'none'");
     expect(await api.panelFrameAncestors(null)).toBe("'none'");
+  });
+});
+
+describe('a tenant with several design systems', () => {
+  const multi = { ...acme, systemIds: ['acme--dark'] };
+  const registry = () => new InMemoryEmbedTenantRegistry([multi, globex]);
+
+  it('opens a session for a variant system with a token of the same tenant, and frames only the tenant’s origins', async () => {
+    const { api } = await setup({ registry: registry() });
+    const token = ((await (await api.token(tokenRequest(validMint))).json()) as { token: string }).token;
+    const response = await api.session(sessionRequest(token, { origin: HOST, system: 'acme--dark' }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ tenant: 'acme', sub: 'user-1' });
+    expect(await api.panelFrameAncestors('acme--dark')).toBe(acme.allowedOrigins.join(' '));
+    expect(await api.panelFrameAncestors('acme')).toBe(acme.allowedOrigins.join(' '));
+  });
+
+  it('a token of another tenant is refused on this tenant’s variant, and an unknown variant frames nothing', async () => {
+    const { api } = await setup({ registry: registry() });
+    const globexToken = ((await (await api.token(tokenRequest({ tenant: 'globex', sub: 'u', origin: HOST }, { secret: 'globex-secret' }))).json()) as { token: string }).token;
+    expect((await api.session(sessionRequest(globexToken, { origin: HOST, system: 'acme--dark' }))).status).toBe(401);
+    expect(await api.panelFrameAncestors('acme--unknown')).toBe("'none'");
+    expect(await api.panelFrameAncestors('globex--dark')).toBe("'none'");
   });
 });

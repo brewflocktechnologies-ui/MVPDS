@@ -21,6 +21,7 @@
  */
 import type { CanonicalTokenMap, CanonicalTokenName, ColorMode } from './canonical';
 import type { ContrastSummary } from './contrast';
+import { assertValidSystemId } from './ids';
 
 export const SYSTEM_ATTRIBUTE = 'data-ds-system';
 export const MODE_ATTRIBUTE = 'data-ds-mode';
@@ -148,29 +149,22 @@ export interface DesignSystemStore {
   publishVersion(id: string, version: string, artifacts: DesignSystemArtifacts): Promise<void>;
   getVersion(id: string, version: string): Promise<DesignSystemArtifacts | undefined>;
   listVersions(id: string): Promise<string[]>;
+  /** Ids of the design systems that have a published `current` version, sorted. Drafts and non-system entries are not listed. */
+  listSystems(): Promise<string[]>;
   /** The version `/ds/<id>/current.json` points at (short-TTL pointer; rollback moves it). */
   getCurrent(id: string): Promise<string | undefined>;
   setCurrent(id: string, version: string): Promise<void>;
+  /**
+   * Deletes a design system entirely: every published version, the `current` pointer and any draft. Idempotent
+   * (nothing to delete is not an error). Published versions are otherwise immutable: this is the only way to remove one.
+   */
+  removeSystem(id: string): Promise<void>;
   /** Public URL of an artifact, e.g. `/ds/acme/2026.11.3/tokens.css`. */
   assetUrl(id: string, version: string, file: ArtifactName): string;
 }
 
-// Lowercase only, ends alphanumeric. `--` is allowed: fixture ids are `<tenant>--<preset>`.
-const ID_PATTERN = /^[a-z0-9]+(?:-{1,2}[a-z0-9]+)*$/;
-// Strict semver with an optional lowercase prerelease; never ends in a dot.
-const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9a-z]+(?:\.[0-9a-z]+)*)?$/;
-// Windows reserves these names in every directory.
-const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/;
-
-export function assertValidSystemId(id: string): void {
-  if (!ID_PATTERN.test(id) || RESERVED.test(id) || id.length > 64) {
-    throw new Error(`Invalid design-system id "${id}" (lowercase letters, digits and dashes, max 64)`);
-  }
-}
-
-export function assertValidVersion(version: string): void {
-  if (!VERSION_PATTERN.test(version)) throw new Error(`Invalid design-system version "${version}" (use semver, e.g. 2026.11.3)`);
-}
+// The id and version rules live in ids.ts (self-contained, so plain Node can load them); re-exported here.
+export { assertValidSystemId, assertValidVersion } from './ids';
 
 /** `[data-ds-system="acme"][data-ds-mode="dark"]` */
 export function systemSelector(id: string, mode: ColorMode): string {
@@ -184,14 +178,18 @@ export function systemWithoutModeSelector(id: string): string {
   return `[${SYSTEM_ATTRIBUTE}="${id}"]:not([${MODE_ATTRIBUTE}])`;
 }
 
-/** Fixture systems compile a tenant over a preset. `platform` has no overrides, so it is the preset itself. */
-export function fixtureSystemId(tenant: string, preset: string): string {
-  return tenant === 'platform' ? preset : `${tenant}--${preset}`;
+/**
+ * A tenant's extra design systems are named `<tenant>--<variant>`; its default system is the tenant id itself.
+ * `--` cannot occur in a tenant id, so a variant id never collides with another tenant.
+ */
+export function variantSystemId(tenant: string, variant: string): string {
+  return `${tenant}--${variant}`;
 }
 
-export function parseFixtureSystemId(id: string): { tenant: string; preset: string } {
+/** The tenant a system id belongs to (`github--high-contrast` -> `github`; `github` -> `github`). */
+export function tenantOfSystemId(id: string): string {
   const at = id.indexOf('--');
-  return at === -1 ? { tenant: 'platform', preset: id } : { tenant: id.slice(0, at), preset: id.slice(at + 2) };
+  return at === -1 ? id : id.slice(0, at);
 }
 
 export function parseArtifacts(artifacts: DesignSystemArtifacts): DesignSystem {

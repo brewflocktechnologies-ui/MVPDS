@@ -1,7 +1,7 @@
 {
   "name": "mvpds",
   "private": true,
-  "description": "Multi-tenant design system platform MVP: one canonical semantic layer rendering Default, Material 3 and Fluent 2 themes.",
+  "description": "Multi-tenant design system platform MVP: one canonical semantic layer rendering the Default design system and tenant-published systems, light and dark.",
   "packageManager": "pnpm@10.16.0",
   "scripts": {
     "dev": "turbo run dev --filter=lab",
@@ -10,12 +10,15 @@
     "smoke": "node scripts/smoke.mjs",
     "build": "turbo run build",
     "test": "turbo run test",
+    "coverage": "node scripts/coverage.mjs",
     "typecheck": "turbo run typecheck",
     "tokens": "pnpm --filter @ds/tokens build",
     "playwright": "pnpm tokens && pnpm --filter lab e2e",
     "playwright:install": "pnpm --filter lab exec playwright install chromium",
     "storybook": "pnpm tokens && pnpm --parallel --filter storybook --filter @ds/lit storybook",
-    "storybook:build": "pnpm tokens && pnpm --filter storybook build-storybook",
+    "storybook:react": "pnpm tokens && pnpm --filter storybook storybook",
+    "storybook:lit": "pnpm tokens && pnpm --filter @ds/lit storybook",
+    "storybook:build": "pnpm tokens && pnpm --filter storybook --filter @ds/lit build-storybook",
     "registry": "pnpm --filter @ds/react registry",
     "pack:check": "node scripts/pack-check.mjs",
     "dashboard": "pnpm tokens && pnpm --filter dashboard dev",
@@ -25,6 +28,7 @@
     "embed:e2e": "pnpm tokens && pnpm --filter @ds/embed build && pnpm --filter embed-fixture e2e"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "3.2.7",
     "turbo": "^2.3.3",
     "typescript": "^5.7.2"
   },

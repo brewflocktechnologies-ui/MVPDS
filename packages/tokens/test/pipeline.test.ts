@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -15,28 +15,25 @@ import {
   deriveMissing,
   deriveRules,
   evaluateContrast,
-  fixtureSystemId,
   luminance,
   parseOpaqueHex,
   parseArtifacts,
-  parseFixtureSystemId,
+  tenantOfSystemId,
   presetList,
   rootTokenNames,
   systemSelector,
   systemWithoutModeSelector,
-  tenantList,
+  variantSystemId,
   vendorContrastExceptions,
 } from '../src/index';
 import { builtInSystems, findSystem, presetTokens } from '../src/catalog';
 import {
   assertCompleteCanonical,
-  fluent2Adapter,
-  material3Adapter,
+  identityAdapter,
   mergeDtcg,
-  mixHex,
   type DtcgTree,
 } from '../src/adapters';
-import { artifactsFor, assembleSystem, builtInPrivileges, compileMode, missingTokens } from '../src/compile';
+import { artifactsFor, assembleSystem, baseLayer, builtInPrivileges, compileMode, missingTokens } from '../src/compile';
 import { FsDesignSystemStore } from '../src/store-fs';
 
 const root = resolve(__dirname, '..');
@@ -81,6 +78,56 @@ describe('canonical schema', () => {
     for (const t of later) expect(deriveRules, t.name).toHaveProperty([t.name]);
   });
 
+  it('1.3.0 adds gradient mid and angle, the brand ring and motion attention, loop and scale tokens, all derivable', () => {
+    const added = canonicalTokens.filter((t) => t.since === '1.3.0').map((t) => t.name);
+    expect(added).toEqual([
+      'color.brand.background-gradient-mid',
+      'gradient.brand.angle',
+      'color.brand.ring',
+      'motion.duration.attention',
+      'motion.duration.loop',
+      'motion.scale.hover',
+      'motion.scale.pulse',
+    ]);
+    for (const name of added) expect(deriveRules, name).toHaveProperty([name]);
+  });
+
+  it('1.2.0 adds message, info, presence, scrim, gradient and motion tokens, all derivable', () => {
+    const added = canonicalTokens.filter((t) => t.since === '1.2.0').map((t) => t.name);
+    expect(added).toEqual(
+      expect.arrayContaining([
+        'color.message.own.background',
+        'color.message.other.foreground',
+        'color.status.info.foreground',
+        'color.status.presence',
+        'color.overlay.scrim',
+        'opacity.scrim',
+        'color.brand.background-gradient-end',
+        'motion.duration.fast',
+        'motion.easing.emphasized',
+      ]),
+    );
+    expect(canonicalTokens.filter((t) => t.domain === 'Motion').map((t) => t.type)).toEqual(
+      expect.arrayContaining(['duration', 'cubicBezier']),
+    );
+  });
+
+  it('constant derive rules fill motion tokens, but never override an authored value', () => {
+    const { tokens, derived } = deriveMissing({ 'motion.duration.fast': '80ms' });
+    expect(tokens['motion.duration.fast']).toBe('80ms');
+    expect(tokens['motion.duration.slow']).toBe('300ms');
+    expect(tokens['opacity.scrim']).toBe('0.4');
+    expect(derived).toContain('motion.duration.slow');
+    expect(derived).not.toContain('motion.duration.fast');
+  });
+
+  it('a tenant that authors only the brand gets message bubbles and gradients in its brand', () => {
+    const { tokens } = deriveMissing({ 'color.brand.background': '#123456', 'color.foreground.on-brand': '#FFFFFF' });
+    expect(tokens['color.message.own.background']).toBe('#123456');
+    expect(tokens['color.brand.background-gradient-end']).toBe('#123456');
+    expect(tokens['color.message.own.foreground']).toBe('#FFFFFF');
+  });
+
   it('derive rules chain to a fixed point and never overwrite authored values', () => {
     const { tokens, derived } = deriveMissing({ 'radius.medium': '6px', 'radius.input': '2px' });
     expect(tokens['radius.control']).toBe('6px');
@@ -91,24 +138,13 @@ describe('canonical schema', () => {
 });
 
 describe('adapters', () => {
-  it.each(colorModes)('material3 adapter produces the complete canonical set (%s)', (mode) => {
-    const map = material3Adapter(themeSource('material3', mode));
+  it.each(colorModes)('the identity adapter produces the complete canonical set (%s)', (mode) => {
+    const map = identityAdapter(themeSource('default', mode));
     expect(Object.keys(map).sort()).toEqual([...canonicalTokenNames].sort());
-    expect(map['color.brand.background']).toBe(mode === 'light' ? '#6750A4' : '#D0BCFF');
-    expect(map['radius.control']).toBe('9999px');
-    expect(map['size.input-height']).toBe('56px');
-  });
-
-  it.each(colorModes)('fluent2 adapter produces the complete canonical set (%s)', (mode) => {
-    const map = fluent2Adapter(themeSource('fluent2', mode));
-    expect(Object.keys(map).sort()).toEqual([...canonicalTokenNames].sort());
-    expect(map['color.brand.background']).toBe(mode === 'light' ? '#0F6CBD' : '#115EA3');
-    expect(map['radius.control']).toBe('4px');
-    expect(map['size.unit']).toBe('4px');
   });
 
   it('adapters fail loudly when a source token is missing', () => {
-    expect(() => material3Adapter(json('sources/material3/base.tokens.json'))).toThrow(/missing source token/);
+    expect(() => identityAdapter(json('sources/default/base.tokens.json'))).toThrow(/missing source token|Missing/);
   });
 
   it('contract check rejects incomplete tokens', () => {
@@ -123,19 +159,13 @@ describe('adapters', () => {
     expect(merged).toEqual({ a: { $type: 'color', x: { $value: '#FFFFFF' }, y: { $value: '#111111' } } });
   });
 
-  it('mixHex composites Material state layers', () => {
-    expect(mixHex('#000000', '#FFFFFF', 0.5)).toBe('#808080');
-    expect(mixHex('#6750A4', '#FFFFFF', 0)).toBe('#6750A4');
-  });
 });
 
 describe('design systems (frozen output format)', () => {
-  it('builds every preset and every tenant over every preset', () => {
-    const fixtures = tenantList.filter((t) => t.id !== 'platform');
-    expect(builtInSystems).toHaveLength(presetIds.length * (1 + fixtures.length));
-    for (const preset of presetIds) {
-      for (const tenant of tenantList) expect(findSystem(fixtureSystemId(tenant.id, preset)), `${tenant.id}/${preset}`).toBeDefined();
-    }
+  it('builds exactly the Default system: tenants are Studio data, not built-ins', () => {
+    expect(presetIds).toEqual(['default']);
+    expect(builtInSystems.map((s) => s.manifest.id)).toEqual(['default']);
+    expect(findSystem('default')).toBeDefined();
   });
 
   it.each(systemModes)('%s.%s is a complete canonical set', (id, mode) => {
@@ -158,55 +188,45 @@ describe('design systems (frozen output format)', () => {
   });
 
   it('artifacts round-trip and manifests record canonical version and origins', () => {
-    const id = 'acme--fluent2';
+    const id = 'default';
     const { version } = JSON.parse(read(`dist/ds/${id}/current.json`)) as { version: string };
     const files = ['tokens.css', 'tokens.json', 'manifest.json'] as const;
     const artifacts = Object.fromEntries(files.map((f) => [f, read(`dist/ds/${id}/${version}/${f}`)]));
     const system = parseArtifacts(artifacts as never);
     expect(system).toEqual(findSystem(id));
-    expect(system.manifest).toMatchObject({ id, extends: 'fluent2', canonicalVersion, modes: [...colorModes] });
-  });
-
-  it('presets are genuinely different in each mode', () => {
-    for (const mode of colorModes) {
-      const maps = presetIds.map((id) => presetTokens[id][mode]);
-      for (const key of ['color.brand.background', 'radius.control', 'font.family.base'] as const) {
-        expect(new Set(maps.map((m) => m[key])).size, `${mode} ${key}`).toBe(3);
-      }
-    }
+    expect(system.manifest).toMatchObject({ id, canonicalVersion, modes: [...colorModes] });
+    expect(system.manifest).not.toHaveProperty('extends');
   });
 
   it.each(presetIds)('%s dark differs from light only in colour and elevation', (id) => {
     const { light, dark } = presetTokens[id];
     const changed = canonicalTokenNames.filter((n) => light[n] !== dark[n]);
     expect(changed.length).toBeGreaterThan(10);
-    for (const name of changed) expect(name, name).toMatch(/^(color\.|shadow\.)/);
+    for (const name of changed) expect(name, name).toMatch(/^(color.|shadow.)/);
     expect(dark['color.surface.canvas']).not.toBe(light['color.surface.canvas']);
   });
 
-  it('fixture tenants author exactly their source overrides; the rest comes from the preset', () => {
-    for (const tenant of tenantList.filter((t) => t.id !== 'platform')) {
-      for (const mode of colorModes) {
-        const source = flatValues(json(`tenants/${tenant.id}/${mode}.tokens.json`));
-        for (const preset of presetIds) {
-          const system = findSystem(fixtureSystemId(tenant.id, preset))!;
-          const authored = Object.entries(system.manifest.origins[mode]).filter(([, o]) => o === 'authored').map(([n]) => n);
-          expect(authored.sort()).toEqual(Object.keys(source).sort());
-          expect(system.tokens[mode]).toEqual({ ...presetTokens[preset][mode], ...source });
-        }
+  it('a tenant over Default authors only its overrides; what Default authored is the base, what Default derived re-derives from the tenant (authored > base > derived)', () => {
+    const preset = findSystem('default')!;
+    const overrides = { 'color.brand.background': '#1F883D', 'radius.surface': '2px' };
+    const layers = { light: { authored: overrides, base: baseLayer(preset, 'light') }, dark: { authored: overrides, base: baseLayer(preset, 'dark') } };
+    const tenant = assembleSystem({ id: 'acme', label: 'Acme', version: '1.0.0', extends: 'default' }, layers);
+    for (const mode of colorModes) {
+      const origins = tenant.manifest.origins[mode];
+      const authored = Object.entries(origins).filter(([, o]) => o === 'authored').map(([n]) => n);
+      expect(authored.sort()).toEqual(Object.keys(overrides).sort());
+      const presetDerived = canonicalTokenNames.filter((n) => preset.manifest.origins[mode][n] === 'derived');
+      for (const name of canonicalTokenNames) {
+        if (name in overrides) continue;
+        // Default's own (authored) values are inherited as is; derive never overrides them.
+        if (!presetDerived.includes(name)) expect(tenant.tokens[mode][name], name).toBe(preset.tokens[mode][name]);
+        else expect(origins[name], name).toBe('derived');
       }
+      // Default derived these from its brand; the tenant's are derived from the tenant's brand.
+      expect(tenant.tokens[mode]['color.message.own.background']).toBe('#1F883D');
+      expect(tenant.tokens[mode]['color.brand.background-gradient-end']).toBe('#1F883D');
     }
-    const acme = findSystem('acme--default')!;
-    expect(acme.tokens.dark['color.brand.foreground']).not.toBe(acme.tokens.light['color.brand.foreground']);
-  });
-
-  it('derive rules never override a value the base preset sets (authored > base > derived)', () => {
-    // acme authors brand + focus only; Fluent's own radius.surface (medium, not large) and status borders survive.
-    const acme = findSystem('acme--fluent2')!;
-    expect(acme.tokens.light['radius.surface']).toBe(presetTokens.fluent2.light['radius.surface']);
-    expect(Object.values(acme.manifest.origins.light)).not.toContain('derived');
-    // Presets record derived gaps: Material has no success/warning border source.
-    expect(findSystem('material3')!.manifest.origins.light['color.status.success.border']).toBe('derived');
+    expect(tenant.manifest.extends).toBe('default');
   });
 
   it('tokens.json is byte-stable: keys follow the canonical schema order', () => {
@@ -215,10 +235,10 @@ describe('design systems (frozen output format)', () => {
     }
   });
 
-  it('fixture ids round-trip', () => {
-    expect(fixtureSystemId('platform', 'fluent2')).toBe('fluent2');
-    expect(parseFixtureSystemId('acme--material3')).toEqual({ tenant: 'acme', preset: 'material3' });
-    expect(parseFixtureSystemId('default')).toEqual({ tenant: 'platform', preset: 'default' });
+  it("a tenant's variant system ids are `<tenant>--<variant>` and map back to the tenant", () => {
+    expect(variantSystemId('github', 'high-contrast')).toBe('github--high-contrast');
+    expect(tenantOfSystemId('github--high-contrast')).toBe('github');
+    expect(tenantOfSystemId('github')).toBe('github');
   });
 });
 
@@ -271,8 +291,65 @@ describe('DesignSystemStore (filesystem)', () => {
   });
 });
 
+describe('DesignSystemStore.listSystems', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-list-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const store = new FsDesignSystemStore(dir);
+  const artifactsFor = (id: string, version: string) => ({
+    'tokens.css': ':root{}',
+    'tokens.json': '{}',
+    'manifest.json': JSON.stringify({ id, version }),
+  });
+
+  it('is empty for a store that does not exist or holds nothing', async () => {
+    expect(await new FsDesignSystemStore(join(dir, 'missing')).listSystems()).toEqual([]);
+    expect(await store.listSystems()).toEqual([]);
+  });
+
+  it('lists only systems with a published current version, sorted, and ignores everything else in the store root', async () => {
+    for (const id of ['github', 'github--high-contrast', 'brewflock']) {
+      await store.publishVersion(id, '1.0.0', artifactsFor(id, '1.0.0'));
+      await store.setCurrent(id, '1.0.0');
+    }
+    // Published but never made current, a draft, the fonts folder, a half-written temp dir and an invalid id.
+    await store.publishVersion('pending', '1.0.0', artifactsFor('pending', '1.0.0'));
+    await store.saveDraft('drafty', artifactsFor('drafty', '0.0.0'));
+    mkdirSync(join(dir, 'fonts', 'github'), { recursive: true });
+    mkdirSync(join(dir, 'github.tmp-1234'), { recursive: true });
+    writeFileSync(join(dir, 'github.tmp-1234', 'current.json'), '{}');
+    mkdirSync(join(dir, 'Not_An_Id'), { recursive: true });
+    writeFileSync(join(dir, 'Not_An_Id', 'current.json'), '{}');
+    writeFileSync(join(dir, 'stray.txt'), 'x');
+
+    expect(await store.listSystems()).toEqual(['brewflock', 'github', 'github--high-contrast']);
+  });
+
+  it('a rollback or a new version does not change the listing, and a newly published system appears', async () => {
+    await store.publishVersion('github', '1.1.0', artifactsFor('github', '1.1.0'));
+    await store.setCurrent('github', '1.1.0');
+    await store.publishVersion('newtenant', '1.0.0', artifactsFor('newtenant', '1.0.0'));
+    await store.setCurrent('newtenant', '1.0.0');
+    expect(await store.listSystems()).toEqual(['brewflock', 'github', 'github--high-contrast', 'newtenant']);
+  });
+
+  it('removeSystem deletes every version, the pointer and the draft of one system, idempotently, and nothing else', async () => {
+    await store.saveDraft('newtenant', artifactsFor('newtenant', '0.0.0'));
+    await store.removeSystem('newtenant');
+    await store.removeSystem('newtenant');
+    await store.removeSystem('never-existed');
+    expect(await store.listSystems()).toEqual(['brewflock', 'github', 'github--high-contrast']);
+    expect(await store.listVersions('newtenant')).toEqual([]);
+    expect(await store.getCurrent('newtenant')).toBeUndefined();
+    expect(await store.getDraft('newtenant')).toBeUndefined();
+    expect(await store.listVersions('github')).toEqual(['1.0.0', '1.1.0']);
+    expect(await store.getDraft('drafty')).toBeDefined();
+    // The id is checked like every other store call: no path escapes the root.
+    await expect(store.removeSystem('../elsewhere')).rejects.toThrow();
+  });
+});
+
 describe('shared compile module (@ds/tokens/compile)', () => {
-  const base = presetTokens.fluent2.light;
+  const base = baseLayer(findSystem('default')!, 'light');
 
   it('layers authored > generated > base > derived and records each origin', () => {
     const { tokens, origins } = compileMode(
@@ -286,7 +363,7 @@ describe('shared compile module (@ds/tokens/compile)', () => {
     expect(origins['font.family.base']).toBe('base');
     expect(Object.keys(tokens)).toEqual(canonicalTokenNames);
     // Without a base, derive rules fill derivable gaps.
-    const { 'radius.input': _dropped, ...withoutInputRadius } = base;
+    const { 'radius.input': _dropped, ...withoutInputRadius } = presetTokens.default.light;
     expect(compileMode({ authored: withoutInputRadius }, 't').origins['radius.input']).toBe('derived');
   });
 
@@ -300,8 +377,8 @@ describe('shared compile module (@ds/tokens/compile)', () => {
   });
 
   it('assembles a manifest with generator provenance only when something was generated', async () => {
-    const layers = { light: { authored: {}, base }, dark: { authored: {}, base: presetTokens.fluent2.dark } };
-    const plain = assembleSystem({ id: 'x', label: 'X', version: '1.0.0', extends: 'fluent2', generators: { light: {}, dark: {} } }, layers);
+    const layers = { light: { authored: {}, base }, dark: { authored: {}, base: baseLayer(findSystem('default')!, 'dark') } };
+    const plain = assembleSystem({ id: 'x', label: 'X', version: '1.0.0', extends: 'default', generators: { light: {}, dark: {} } }, layers);
     expect(plain.manifest).not.toHaveProperty('generators');
     const provenance = { rule: 'seed-role', inputs: { tone: 40 }, mcuSpecVersion: '2025' };
     const generated = assembleSystem(
@@ -320,16 +397,14 @@ describe('shared compile module (@ds/tokens/compile)', () => {
         expect(system.manifest.contrast?.[mode]).toMatchObject({ checked: contrastPairs.length, failures: [] });
       }
     }
-    expect(findSystem('fluent2')!.manifest.contrast!.dark.exceptions).toEqual([
-      { fg: 'color.status.danger.foreground', bg: 'color.surface.card', min: 4.5, ratio: 4.16 },
-    ]);
+    expect(vendorContrastExceptions).toEqual([]); // Default needs none
   });
 
   it(':root is painted only with the trusted built-in privilege, never because an id is "default"', async () => {
     const system = findSystem('default')!;
     expect((await artifactsFor(system))['tokens.css']).not.toContain(':root');
     expect((await artifactsFor(system, builtInPrivileges('default')))['tokens.css']).toContain(':root, [data-ds-system="default"]');
-    expect(builtInPrivileges('default', 'fluent2')).toEqual({ trust: { kind: 'extends', preset: 'fluent2' } });
+    expect(builtInPrivileges('tenant', 'default')).toEqual({ trust: { kind: 'extends', preset: 'default' } });
   });
 
   it('mergeDtcg drops prototype keys instead of assigning them', () => {
@@ -370,28 +445,10 @@ describe('WCAG AA contrast for every design system × mode', () => {
     );
   });
 
-  it('vendor exceptions are documented with their measured ratio and cover only trusted, unmodified preset values', () => {
-    expect(vendorContrastExceptions.length).toBeGreaterThan(0);
-    for (const e of vendorContrastExceptions) {
-      const find = (results: ReturnType<typeof evaluateContrast>) => results.find((r) => r.fg === e.fg && r.bg === e.bg)!;
-      const preset = findSystem(e.preset)!;
-      expect(contrastRatio(preset.tokens[e.mode][e.fg], preset.tokens[e.mode][e.bg])).toBeCloseTo(e.ratio, 2);
-      expect(e.reason).not.toBe('');
-      expect(find(evaluateContrast(preset, e.mode, { kind: 'preset', preset: e.preset }))).toMatchObject({ pass: true, exception: e });
-      // The manifest id grants nothing: without a trusted flag, the preset's own values fail.
-      expect(find(evaluateContrast(preset, e.mode)).pass).toBe(false);
-      // A tenant extending the preset inherits the exception while both values come from the base…
-      const tenant = findSystem(fixtureSystemId('acme', e.preset))!;
-      const extendsTrust = { kind: 'extends', preset: e.preset } as const;
-      expect(find(evaluateContrast(tenant, e.mode, extendsTrust)).pass).toBe(true);
-      // …but not once it authors either value, even an identical one.
-      const authored = structuredClone(tenant);
-      authored.manifest.origins[e.mode][e.fg] = 'authored';
-      expect(find(evaluateContrast(authored, e.mode, extendsTrust)).pass).toBe(false);
-      // A regression below the documented ratio fails even on the preset.
-      const regressed = structuredClone(preset);
-      regressed.tokens[e.mode][e.fg] = regressed.tokens[e.mode][e.bg];
-      expect(find(evaluateContrast(regressed, e.mode, { kind: 'preset', preset: e.preset })).pass).toBe(false);
+  it('there are no vendor exceptions: every pair passes on its own, so no trust is needed', () => {
+    expect(vendorContrastExceptions).toEqual([]);
+    for (const [id, mode] of systemModes) {
+      expect(evaluateContrast(findSystem(id)!, mode).filter((r) => !r.pass)).toEqual([]);
     }
   });
 

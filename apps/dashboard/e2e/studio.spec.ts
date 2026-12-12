@@ -303,7 +303,7 @@ test.describe('access (no fallback to the platform tenant)', () => {
     await page.goto(`${host('acme')}/studio`);
     await expect(page.getByRole('heading', { name: 'Design System Studio' })).toBeVisible();
     await expect(page.getByRole('form', { name: 'Add a tenant' })).toHaveCount(0);
-    await expect(page.getByTestId('embed-snippet')).toContainText('data-system="acme--fluent2"');
+    await expect(page.getByTestId('embed-snippet')).toContainText('data-system="default"');
   });
 });
 
@@ -315,7 +315,8 @@ test('forms work without JavaScript, by POST, and never put input in the URL', a
   noJs.on('request', (r) => requests.push({ method: r.method(), url: r.url() }));
   await noJs.goto(`${host('nojs')}/studio`);
   const form = noJs.getByRole('form', { name: 'Start from a template' });
-  await form.getByLabel('Template').selectOption('material3');
+  // One preset: no select, `default` is submitted as a hidden field.
+  await expect(form.getByLabel('Template')).toHaveCount(0);
   await form.getByRole('button', { name: 'Use template' }).click();
   await expect(noJs.getByTestId('gate-status')).toHaveText('The draft passes the publish gate.');
   await expect(noJs.getByRole('form', { name: 'Start from a template' }).getByRole('status')).toHaveText('Draft created from the template.');

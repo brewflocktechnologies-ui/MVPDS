@@ -11,7 +11,7 @@
  *   GET  /.well-known/embed-jwks.json  public keys, cacheable, CORS `*` (no credentials)
  *   POST /api/embed/session          panel (our origin only) → panel session
  *        Authorization: Bearer <JWT>
- *        { "origin": "<the panel's bound parent origin>", "system": "acme--fluent2" }
+ *        { "origin": "<the panel's bound parent origin>", "system": "acme" }
  *        → 200 { "sessionId", "tenant", "sub", "name"?, "expiresIn" } | 400 | 401 | 403 | 405 | 503
  *
  * Session exchange: single-use per token (`jti`). The JWT's origin binding is

@@ -19,6 +19,16 @@ import {
   type DesignSystemStore,
 } from './system';
 
+/** True when `name` is a valid design-system id (the validator throws otherwise). */
+function isSystemId(name: string): boolean {
+  try {
+    assertValidSystemId(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const exists = (path: string) =>
   access(path).then(
     () => true,
@@ -108,6 +118,17 @@ export class FsDesignSystemStore implements DesignSystemStore {
       .sort();
   }
 
+  async listSystems() {
+    if (!(await exists(this.root))) return [];
+    const entries = await readdir(this.root, { withFileTypes: true });
+    const ids = entries
+      .filter((e) => e.isDirectory() && !e.name.startsWith('_') && !e.name.includes('.tmp-') && isSystemId(e.name))
+      // The store root also holds non-system folders (the fonts store); only a published `current` makes a system.
+      .map((e) => e.name);
+    const published = await Promise.all(ids.map(async (id) => ((await exists(join(this.root, id, 'current.json'))) ? id : undefined)));
+    return published.filter((id): id is string => id !== undefined).sort();
+  }
+
   async getCurrent(id: string) {
     assertValidSystemId(id);
     const file = join(this.root, id, 'current.json');
@@ -123,6 +144,14 @@ export class FsDesignSystemStore implements DesignSystemStore {
     const tmp = `${file}.tmp-${randomUUID()}`;
     await writeFile(tmp, `${JSON.stringify({ version }, null, 2)}\n`);
     await rename(tmp, file);
+  }
+
+  async removeSystem(id: string) {
+    assertValidSystemId(id);
+    // The pointer goes first, so nothing resolves a half-deleted system; then the versions and the draft.
+    await rm(join(this.root, id, 'current.json'), { force: true });
+    await rm(join(this.root, id), { recursive: true, force: true });
+    await rm(join(this.root, '_drafts', id), { recursive: true, force: true });
   }
 
   assetUrl(id: string, version: string, file: ArtifactName) {

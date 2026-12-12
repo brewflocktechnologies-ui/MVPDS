@@ -26,9 +26,9 @@ const outcomes = await recompileAll({
 });
 
 for (const o of outcomes) {
-  if (o.status === 'published') console.log(`${o.tenantId}: ${o.from} → ${o.to}`);
-  else if (o.status === 'up-to-date') console.log(`${o.tenantId}: ${o.version} is up to date`);
-  else console.error(`${o.tenantId}: ${o.from ?? 'current version'} not recompiled: ${o.reason}`);
+  if (o.status === 'published') console.log(`${o.systemId}: ${o.from} → ${o.to}`);
+  else if (o.status === 'up-to-date') console.log(`${o.systemId}: ${o.version} is up to date`);
+  else console.error(`${o.systemId}: ${o.from ?? 'current version'} not recompiled: ${o.reason}`);
 }
 console.log(`[recompile] ${outcomes.filter((o) => o.status === 'published').length} published, store ${config.storeRoot}`);
 if (outcomes.some((o) => o.status === 'failed')) process.exit(1);

@@ -35,7 +35,7 @@ export const resetStyles = css`
 `;
 
 export abstract class DsElement extends LitElement {
-  static override styles: CSSResultGroup = resetStyles;
+  static override readonly styles: CSSResultGroup = resetStyles;
 }
 
 /** Shadow-root options for interactive components: focusing the host focuses the inner control. */

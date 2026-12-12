@@ -15,7 +15,9 @@ export default defineConfig({
         test: {
           name: 'browser',
           include: ['test/**/*.browser.test.ts'],
-          browser: { enabled: true, provider: 'playwright', headless: true, instances: [{ browser: 'chromium' }] },
+          // Vitest's default API port (63315) falls inside a range Windows can reserve (Hyper-V / WinNAT), which fails
+          // with `listen EACCES`. A fixed port outside the usual reserved ranges, different per package.
+          browser: { enabled: true, provider: 'playwright', headless: true, api: { port: 63600 }, instances: [{ browser: 'chromium' }] },
         },
       },
     ],

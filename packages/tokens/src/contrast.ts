@@ -20,7 +20,7 @@ export function parseOpaqueHex(hex: string): [number, number, number] {
     const why = /^[0-9a-fA-F]{4}$|^[0-9a-fA-F]{8}$/.test(h) ? 'it has an alpha channel' : 'it is not a hex colour';
     throw new Error(`contrast needs an opaque sRGB hex colour (#RGB or #RRGGBB), got "${hex}": ${why}. Normalise it first.`);
   }
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+  return [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
 }
 
 /** Relative luminance of a #RGB / #RRGGBB colour. */
@@ -64,6 +64,16 @@ export const contrastPairs: readonly ContrastPair[] = [
   { fg: 'color.brand.stroke', bg: 'color.background.1', min: 3 },
   { fg: 'color.stroke.accessible', bg: 'color.surface.card', min: 3 },
   { fg: 'color.focus.stroke-outer', bg: 'color.surface.canvas', min: 3 },
+  // Added in canonical 1.2.0: chat bubbles, gradients, info status and presence.
+  { fg: 'color.foreground.on-brand', bg: 'color.brand.background-gradient-end', min: 4.5 },
+  { fg: 'color.message.own.foreground', bg: 'color.message.own.background', min: 4.5 },
+  { fg: 'color.message.other.foreground', bg: 'color.message.other.background', min: 4.5 },
+  { fg: 'color.status.info.foreground', bg: 'color.surface.card', min: 4.5 },
+  { fg: 'color.status.info.foreground', bg: 'color.status.info.background', min: 4.5 },
+  { fg: 'color.status.presence', bg: 'color.surface.card', min: 3 },
+  // Added in canonical 1.3.0: the gradient's middle stop and the launcher ring (a UI stroke on the page).
+  { fg: 'color.foreground.on-brand', bg: 'color.brand.background-gradient-mid', min: 4.5 },
+  { fg: 'color.brand.ring', bg: 'color.surface.canvas', min: 3 },
 ];
 
 /**
@@ -79,19 +89,8 @@ export interface VendorContrastException extends ContrastPair {
   reason: string;
 }
 
-export const vendorContrastExceptions: readonly VendorContrastException[] = [
-  // Fluent 2 webDarkTheme: colorStatusDangerForeground1 (cranberry tint30 #DC626D)
-  // on colorNeutralBackground1 (#292929) measures 4.16:1 in Fluent itself.
-  {
-    preset: 'fluent2',
-    mode: 'dark',
-    fg: 'color.status.danger.foreground',
-    bg: 'color.surface.card',
-    min: 4.5,
-    ratio: 4.16,
-    reason: 'Fluent 2 official dark palette',
-  },
-];
+/** Empty: Default, the only preset, passes every pair. The mechanism stays for a future vendor preset. */
+export const vendorContrastExceptions: readonly VendorContrastException[] = [];
 
 export interface ContrastResult extends ContrastPair {
   mode: ColorMode;

@@ -15,7 +15,7 @@
  * and every token added after 1.0.0 must have a derive rule (see derive.ts), so
  * design systems published against an older version keep compiling.
  */
-export const canonicalVersion = '1.1.0';
+export const canonicalVersion = '1.3.0';
 
 export type CanonicalDomain =
   | 'Brand'
@@ -23,14 +23,16 @@ export type CanonicalDomain =
   | 'Background'
   | 'Surface'
   | 'Status'
+  | 'Message'
   | 'Border'
   | 'Focus'
   | 'Typography'
   | 'Spacing'
   | 'Radius'
-  | 'Elevation';
+  | 'Elevation'
+  | 'Motion';
 
-export type CanonicalType = 'color' | 'dimension' | 'fontFamily' | 'fontWeight' | 'number' | 'shadow';
+export type CanonicalType = 'color' | 'dimension' | 'fontFamily' | 'fontWeight' | 'number' | 'shadow' | 'duration' | 'cubicBezier';
 
 export interface CanonicalTokenDef {
   /** Dot path, e.g. `color.brand.background`. */
@@ -60,6 +62,10 @@ export const canonicalTokens = [
   t('color.brand.background-pressed', 'Brand', 'color', 'colorBrandBackgroundPressed', 'Primary action fill, pressed'),
   t('color.brand.foreground', 'Brand', 'color', 'colorBrandForeground1', 'Brand-coloured text and icons, links'),
   t('color.brand.stroke', 'Brand', 'color', 'colorBrandStroke1', 'Brand-coloured stroke, e.g. active input indicator'),
+  t('color.brand.background-gradient-end', 'Brand', 'color', 'colorBrandBackground', 'End stop of brand gradients (launcher, welcome); equals the brand fill unless authored', '1.2.0'),
+  t('color.brand.background-gradient-mid', 'Brand', 'color', 'colorBrandBackground', 'Middle stop of brand gradients; equals the brand fill unless authored', '1.3.0'),
+  t('gradient.brand.angle', 'Brand', 'number', 'colorBrandBackground', 'Direction of brand gradients in degrees (180: top to bottom)', '1.3.0'),
+  t('color.brand.ring', 'Brand', 'color', 'colorBrandStroke1', 'Outline ring around brand controls (launcher); equals the brand stroke unless authored', '1.3.0'),
 
   // Foreground
   t('color.foreground.1', 'Foreground', 'color', 'colorNeutralForeground1', 'Primary text'),
@@ -81,6 +87,8 @@ export const canonicalTokens = [
   t('color.surface.canvas', 'Surface', 'color', 'colorNeutralBackground2', 'Application canvas behind content'),
   t('color.surface.card', 'Surface', 'color', 'colorNeutralBackground1', 'Card / container surface'),
   t('color.surface.raised', 'Surface', 'color', 'colorNeutralBackground1', 'Raised chrome: header, navigation'),
+  t('color.overlay.scrim', 'Surface', 'color', 'colorBackgroundOverlay', 'Backdrop behind modal dialogs (painted at opacity.scrim)', '1.2.0'),
+  t('opacity.scrim', 'Surface', 'number', 'colorBackgroundOverlay', 'Opacity of the modal backdrop, 0 to 1', '1.2.0'),
 
   // Status
   t('color.status.danger.foreground', 'Status', 'color', 'colorStatusDangerForeground1', 'Error text'),
@@ -92,6 +100,16 @@ export const canonicalTokens = [
   t('color.status.warning.background', 'Status', 'color', 'colorStatusWarningBackground1', 'Warning tint background'),
   t('color.status.success.border', 'Status', 'color', 'colorStatusSuccessBorder1', 'Success stroke', '1.1.0'),
   t('color.status.warning.border', 'Status', 'color', 'colorStatusWarningBorder1', 'Warning stroke', '1.1.0'),
+  t('color.status.info.foreground', 'Status', 'color', 'colorBrandForeground1', 'Informational text', '1.2.0'),
+  t('color.status.info.background', 'Status', 'color', 'colorNeutralBackground2', 'Informational tint background', '1.2.0'),
+  t('color.status.info.border', 'Status', 'color', 'colorBrandStroke1', 'Informational stroke', '1.2.0'),
+  t('color.status.presence', 'Status', 'color', 'colorPaletteGreenBackground3', 'Online / available presence indicator', '1.2.0'),
+
+  // Message (chat bubbles)
+  t('color.message.own.background', 'Message', 'color', 'colorBrandBackground', "The viewer's own chat bubble", '1.2.0'),
+  t('color.message.own.foreground', 'Message', 'color', 'colorNeutralForegroundOnBrand', "Text in the viewer's own chat bubble", '1.2.0'),
+  t('color.message.other.background', 'Message', 'color', 'colorNeutralBackground2', "Another participant's chat bubble", '1.2.0'),
+  t('color.message.other.foreground', 'Message', 'color', 'colorNeutralForeground1', "Text in another participant's chat bubble", '1.2.0'),
 
   // Border
   t('color.stroke.1', 'Border', 'color', 'colorNeutralStroke1', 'Control border'),
@@ -154,6 +172,17 @@ export const canonicalTokens = [
   t('shadow.8', 'Elevation', 'shadow', 'shadow8', 'Raised elevation'),
   t('shadow.16', 'Elevation', 'shadow', 'shadow16', 'Overlay elevation'),
   t('shadow.card', 'Elevation', 'shadow', 'shadow4', 'Elevation used by Card'),
+
+  // Motion
+  t('motion.duration.fast', 'Motion', 'duration', 'durationFast', 'Hover, press and small state changes', '1.2.0'),
+  t('motion.duration.normal', 'Motion', 'duration', 'durationNormal', 'Popovers, menus and expanding content', '1.2.0'),
+  t('motion.duration.slow', 'Motion', 'duration', 'durationSlow', 'Panels and dialogs entering or leaving', '1.2.0'),
+  t('motion.easing.standard', 'Motion', 'cubicBezier', 'curveEasyEase', 'Default easing curve', '1.2.0'),
+  t('motion.easing.emphasized', 'Motion', 'cubicBezier', 'curveEasyEaseMax', 'Playful, overshooting easing for launchers and pop-ins', '1.2.0'),
+  t('motion.duration.attention', 'Motion', 'duration', 'durationUltraSlow', 'One cycle of an attention motion (played three times; components cap it so the whole stays under five seconds)', '1.3.0'),
+  t('motion.duration.loop', 'Motion', 'duration', 'durationUltraSlow', 'One cycle of a looping indicator (typing and hover dots)', '1.3.0'),
+  t('motion.scale.hover', 'Motion', 'number', 'curveEasyEaseMax', 'Scale of a floating control on hover (launcher)', '1.3.0'),
+  t('motion.scale.pulse', 'Motion', 'number', 'curveEasyEaseMax', 'Peak scale of a pulse (badge, attention)', '1.3.0'),
 ] as const satisfies readonly CanonicalTokenDef[];
 
 export type CanonicalTokenName = (typeof canonicalTokens)[number]['name'];
@@ -176,17 +205,19 @@ export const canonicalDomains: CanonicalDomain[] = [
   'Background',
   'Surface',
   'Status',
+  'Message',
   'Border',
   'Focus',
   'Typography',
   'Spacing',
   'Radius',
   'Elevation',
+  'Motion',
 ];
 
 /** `color.brand.background` → `--ds-color-brand-background` */
 export function cssVarName(name: string): string {
-  return `--ds-${name.replace(/\./g, '-')}`;
+  return `--ds-${name.replaceAll('.', '-')}`;
 }
 
 /** `color.brand.background` → `var(--ds-color-brand-background)` */

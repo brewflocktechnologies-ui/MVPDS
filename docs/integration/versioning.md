@@ -7,7 +7,7 @@ Proposal 001 §3.5 and §2.1, plus the canonical-versioning ADR in `DECISIONS.md
 | `@ds/react`, `@ds/lit` (npm) and the shadcn registry items | `package.json` `version` | Component contract: props, attributes, events, slots, parts |
 | Embed (`/embed/v1/loader.js`, `<ds-chat-widget-v1>`) | URL path and tag name (`v1`) | Snippet, `data-*` config, host API (`window.dsChat`), postMessage protocol |
 | Loader ⇄ panel protocol | `version` in every message (`PROTOCOL_VERSION`, now 1) | Message schemas in `packages/embed/src/protocol.ts` |
-| Canonical token contract | `canonicalVersion` in `packages/tokens/src/canonical.ts` (now 1.1.0) | Token names, types and derive rules |
+| Canonical token contract | `canonicalVersion` in `packages/tokens/src/canonical.ts` (now 1.2.0) | Token names, types and derive rules |
 | A tenant's design system | `/ds/<id>/<version>/` and `current.json` | Its compiled `tokens.css` / `tokens.json` / `manifest.json` |
 
 ## Component libraries: semver tied to the component contract
@@ -37,6 +37,18 @@ Embeds run on pages we don't control, next to other versions of themselves, so t
 - the loader URL: `/embed/v1/loader.js` (short TTL; minors and patches roll out by replacing it);
 - the one global tag: `ds-chat-widget-v1` (internals are scoped);
 - the hashed chunks: `/embed/v1/assets/*-<hash>.js` (immutable).
+
+**Snippets already out there keep working:**
+- An unknown `data-*` attribute is ignored.
+- A missing attribute is its default.
+- The loader reads an invalid value as its default, with one `console.warn` naming it (`readEmbedConfigLeniently`). One bad attribute never takes a site's chat offline.
+- Only an invalid `data-system` stops it.
+- The Studio stays strict: it refuses an invalid value on save (`readWidget`). A stored value a newer release refuses is dropped alone, at its default, and named on the Customisation page (`readStoredWidget`).
+- **Within v1 a reader is never narrowed:** no value it accepted becomes invalid. Two of its v1 readings follow from that and stay:
+  - an empty flag attribute is on (`data-expandable=""`, as an HTML boolean attribute); only `false` turns a flag off;
+  - a whole number is read with `Number`, so `data-max-length="0x10"` is 16.
+- A reader may be widened. The custom welcome colours (`data-welcome-top` and the like) are checked only while `data-welcome-colors="custom"`: otherwise an invalid one is unused and ignored.
+- The Studio may be stricter than the loader, on save only: an image or link address there is https (http on localhost only where local origins are allowed, in development) and at most 2048 characters. The loader still reads `http://localhost` and any length, so snippets out there keep working.
 
 A breaking change to the snippet, the `data-*` attributes, `window.dsChat`, or the protocol ships as `v2`: `/embed/v2/loader.js` and `<ds-chat-widget-v2>`. **v1 stays served** until its hosts have moved; both can run on one page. The panel only accepts messages whose `protocol` is `ds-chat` and whose `version` is its own, so a v1 panel ignores a v2 loader. New optional fields keep the same `PROTOCOL_VERSION`; anything a v1 peer would misread needs a new protocol version.
 

@@ -64,9 +64,10 @@ export function canonicalToDtcg(map: Partial<CanonicalTokenMap>, { descriptions 
     const parts = name.split('.');
     let node = root;
     for (const part of parts.slice(0, -1)) {
-      node = (node[part] ??= {}) as DtcgTree;
+      node[part] ??= {};
+      node = node[part] as DtcgTree;
     }
-    node[parts[parts.length - 1]] = {
+    node[parts.at(-1)!] = {
       $value: value as string,
       $type: def.type,
       ...(descriptions ? { $description: `${def.description} (seed: Fluent 2 ${def.seed})` } : {}),
@@ -118,18 +119,3 @@ export function assertPartialCanonical(map: Record<string, string>, label: strin
   if (extra.length) throw new Error(`[${label}] unknown canonical tokens: ${extra.join(', ')}`);
 }
 
-/**
- * Alpha-composites `overlay` at `amount` (0..1) over `base`, both #RRGGBB.
- * Used to express Material state layers (hover 8%, pressed 10%…) as solid colours.
- */
-export function mixHex(base: string, overlay: string, amount: number): string {
-  const parse = (hex: string) => {
-    const h = hex.replace('#', '');
-    if (!/^[0-9a-fA-F]{6}$/.test(h)) throw new Error(`mixHex expects #RRGGBB, got "${hex}"`);
-    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
-  };
-  const a = parse(base);
-  const b = parse(overlay);
-  const mixed = a.map((c, i) => Math.round(c * (1 - amount) + b[i] * amount));
-  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('').toUpperCase()}`;
-}

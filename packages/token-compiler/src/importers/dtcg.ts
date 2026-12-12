@@ -135,16 +135,45 @@ function aliasResolver(tokens: Map<string, RawToken>) {
 
 const asList = (source: DtcgModeSource) => (Array.isArray(source) ? source : [source]);
 
+/** The (canonical name, source path) pairs to import: the mapping's valid entries, else every canonical token under its own name. */
+function mappingPairs(mapping: TokenMapping | undefined, result: ImportResult): [string, string][] {
+  if (!mapping) return canonicalTokenNames.map((n) => [n, n]);
+  const known = new Set<string>(canonicalTokenNames);
+  for (const name of Object.keys(mapping)) if (!known.has(name)) result.errors.push({ token: name, reason: 'mapping targets an unknown canonical token' });
+  return Object.entries(mapping).filter((entry): entry is [string, string] => known.has(entry[0]) && typeof entry[1] === 'string');
+}
+
+/** Imports one mode's tokens by `pairs`, recording the source paths it used. */
+function importMode(
+  mode: ColorMode,
+  tokens: Map<string, RawToken>,
+  pairs: [string, string][],
+  result: ImportResult,
+  used: Set<string>,
+): ImportedMode {
+  const resolve = aliasResolver(tokens);
+  const imported: ImportedMode = {};
+  for (const [canonical, path] of pairs) {
+    const token = tokens.get(path);
+    if (!token) continue;
+    used.add(path);
+    try {
+      const { value, type } = resolve(token);
+      // A token without a declared type is read as the canonical slot's type.
+      const css = dtcgValueToCss(type ?? canonicalTypes.get(canonical)!, value);
+      if (css.ok) imported[canonical] = { value: css.css, source: path, ...(type ? { sourceType: type } : {}) };
+      else result.errors.push({ token: path, mode, reason: css.reason });
+    } catch (err) {
+      result.errors.push({ token: path, mode, reason: errorMessage(err) });
+    }
+  }
+  return imported;
+}
+
 /** Imports DTCG documents per mode. */
 export function importDtcg(modes: Partial<Record<ColorMode, DtcgModeSource>>, mapping?: TokenMapping): ImportResult {
   const result = emptyImport();
-  const known = new Set<string>(canonicalTokenNames);
-  if (mapping) {
-    for (const name of Object.keys(mapping)) if (!known.has(name)) result.errors.push({ token: name, reason: 'mapping targets an unknown canonical token' });
-  }
-  const pairs: [string, string][] = mapping
-    ? Object.entries(mapping).filter((entry): entry is [string, string] => known.has(entry[0]) && typeof entry[1] === 'string')
-    : canonicalTokenNames.map((n) => [n, n]);
+  const pairs = mappingPairs(mapping, result);
   const seen: string[] = [];
   const used = new Set<string>();
 
@@ -155,23 +184,7 @@ export function importDtcg(modes: Partial<Record<ColorMode, DtcgModeSource>>, ma
     const tokens = collectTokens(mergeDtcg(...(asList(source) as DtcgTree[])) as DtcgDocument, docErrors);
     result.errors.push(...docErrors.map((e) => ({ ...e, mode })));
     seen.push(...tokens.keys());
-    const resolve = aliasResolver(tokens);
-    const imported: ImportedMode = {};
-    for (const [canonical, path] of pairs) {
-      const token = tokens.get(path);
-      if (!token) continue;
-      used.add(path);
-      try {
-        const { value, type } = resolve(token);
-        // A token without a declared type is read as the canonical slot's type.
-        const css = dtcgValueToCss(type ?? canonicalTypes.get(canonical)!, value);
-        if (css.ok) imported[canonical] = { value: css.css, source: path, ...(type ? { sourceType: type } : {}) };
-        else result.errors.push({ token: path, mode, reason: css.reason });
-      } catch (err) {
-        result.errors.push({ token: path, mode, reason: errorMessage(err) });
-      }
-    }
-    result.modes[mode] = imported;
+    result.modes[mode] = importMode(mode, tokens, pairs, result, used);
   }
 
   if (mapping) {

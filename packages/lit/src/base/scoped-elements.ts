@@ -95,7 +95,7 @@ export function ScopedElementsMixin<T extends LitConstructor>(
   Base: T,
 ): T & Constructor<ScopedElementsHostInterface> & { scopedElements: ScopedElements } {
   abstract class ScopedElementsHost extends Base {
-    static scopedElements: ScopedElements = {};
+    static readonly scopedElements: ScopedElements = {};
 
     /** The tag to render for an internal element (use with `html` from `lit/static-html.js`). */
     protected scopedTag(name: string): StaticValue {

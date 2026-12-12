@@ -10,7 +10,7 @@ const values = (result: ReturnType<typeof importDtcg>, mode: 'light' | 'dark') =
 
 describe('DTCG 2025.10 importer', () => {
   it('round-trips a compiled system: tokens.json → DTCG → import → compile gives the same tokens', async () => {
-    const source = findSystem('acme--material3')!;
+    const source = findSystem('default')!;
     const modes = Object.fromEntries(colorModes.map((m) => [m, canonicalToDtcg(source.tokens[m]) as DtcgDocument]));
     const imported = importDtcg(modes);
     expect(imported.errors).toEqual([]);

@@ -36,9 +36,9 @@ Spawn four general-purpose agents in one message, all in the background, each ow
 | Agent | Command | Baseline |
 |---|---|---|
 | packaging | `pnpm pack:check`, then `pnpm registry`, then `pnpm storybook:build` | all exit 0 |
-| lab-e2e | `pnpm playwright` | 139 passed |
-| dashboard-e2e | `pnpm dashboard:e2e` | 33 passed |
-| embed-e2e | `pnpm embed:e2e` | 114 passed, 3 skipped |
+| lab-e2e | `pnpm playwright` | the baseline in the checklist (phase 3.1) |
+| dashboard-e2e | `pnpm dashboard:e2e` | the baseline in the checklist (phase 3.2) |
+| embed-e2e | `pnpm embed:e2e` | the baseline in the checklist (phase 3.3) |
 
 Brief each agent with:
 - the exact command;
@@ -55,7 +55,7 @@ Wait for all four notifications. Never predict their results.
 ### 3. Phase 4 yourself, after every agent has finished
 
 1. Start `pnpm platform` in the background. Wait until its log shows `ready` for all four servers. Read the output file once a minute; it needs up to about 3 minutes.
-2. `pnpm smoke`: expect `10/10 passed`.
+2. `pnpm smoke`: expect the count in checklist 4.2 (all checks passed; `DS_CATALOG_TOKEN` exported adds the catalogue checks).
 3. Visual spot checks in the browser pane, per checklist 4.3: screenshot or read each page, check the console for errors.
 4. `pnpm clean:slate`: expect `clean`, with all ports free.
 

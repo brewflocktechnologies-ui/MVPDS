@@ -45,7 +45,17 @@ const RESETS: [string, string][] = [
 
 export function embedStyleText(tokens: Partial<CanonicalTokenMap>, colorScheme: 'light' | 'dark'): string {
   const declarations = [RESET_ALL, ...embedDeclarations(tokens), ...RESETS, ['color-scheme', colorScheme]];
-  return `.${EMBED_ROOT_CLASS} { ${declarations.map(([k, v]) => `${k}: ${v}`).join('; ')}; }`;
+  const body = declarations.map(([k, v]) => `${k}: ${v}`).join('; ');
+  return `.${EMBED_ROOT_CLASS} { ${body}; }`;
+}
+
+/**
+ * One rule setting validated `tokens` on `selector`, for overriding a few tokens on part of an embed (empty when there
+ * are none). `selector` must be the caller's own constant, never host or tenant input.
+ */
+export function embedTokenRule(selector: string, tokens: Partial<CanonicalTokenMap>): string {
+  const declarations = embedDeclarations(tokens);
+  return declarations.length ? `${selector} { ${declarations.map(([k, v]) => `${k}: ${v}`).join('; ')}; }` : '';
 }
 
 type StyleTarget = Document | ShadowRoot;
@@ -81,11 +91,11 @@ export function adoptStyles(target: StyleTarget, key: string, css: string): void
   const parent = isDocument ? (target as Document).head : (target as ShadowRoot);
   const owner = isDocument ? (target as Document) : (target as ShadowRoot).ownerDocument;
   let style = [...parent.querySelectorAll<HTMLStyleElement>('style[data-ds-embed]')].find(
-    (s) => s.getAttribute('data-ds-embed') === key,
+    (s) => s.dataset.dsEmbed === key,
   );
   if (!style) {
     style = owner.createElement('style');
-    style.setAttribute('data-ds-embed', key);
+    style.dataset.dsEmbed = key;
     parent.prepend(style);
   }
   style.textContent = css;

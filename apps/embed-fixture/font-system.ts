@@ -1,5 +1,5 @@
 /**
- * A fixture design system with a web font (`fontdemo`): Fluent 2 plus an
+ * A fixture design system with a web font (`fontdemo`): Default plus an
  * authored `font.family.base`, with the font in its manifest. Published at
  * startup by `./publish-font-system`. The font file (Geist, OFL; see
  * fixtures/fonts/OFL.txt) is served content-addressed at

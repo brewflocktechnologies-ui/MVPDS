@@ -23,7 +23,15 @@ const fontWeightNames: Record<string, number> = {
   'extra-black': 950, 'ultra-black': 950,
 };
 
-const component = (c: unknown, scale = 1) => (c === 'none' ? 'none' : typeof c === 'number' ? String(c * scale) : undefined);
+function alphaSuffix(alpha: unknown): string | undefined {
+  if (alpha === undefined || alpha === 1) return '';
+  return typeof alpha === 'number' ? ` / ${alpha}` : undefined;
+}
+
+function component(c: unknown, scale = 1): string | undefined {
+  if (c === 'none') return 'none';
+  return typeof c === 'number' ? String(c * scale) : undefined;
+}
 
 /** Colour spaces the allow-list can express (Color module §4). */
 const colorSpaces: Record<string, (c: string[]) => string> = {
@@ -37,7 +45,7 @@ function colorToCss(value: unknown): Result {
   if (typeof value === 'string') return ok(value);
   if (!isObject(value)) return fail('colour must be a string or a DTCG colour object');
   const { colorSpace, components, alpha, hex } = value;
-  const alphaText = alpha === undefined || alpha === 1 ? '' : typeof alpha === 'number' ? ` / ${alpha}` : undefined;
+  const alphaText = alphaSuffix(alpha);
   if (alphaText === undefined) return fail('colour alpha must be a number');
   const toCss = typeof colorSpace === 'string' ? own(colorSpaces, colorSpace) : undefined;
   if (!toCss) {
@@ -47,7 +55,7 @@ function colorToCss(value: unknown): Result {
   }
   if (!Array.isArray(components) || components.length !== 3) return fail('colour needs three components');
   const parts = components.map((c) => component(c, colorSpace === 'srgb' ? 255 : 1));
-  if (parts.some((p) => p === undefined)) return fail('colour components must be numbers or "none"');
+  if (parts.includes(undefined)) return fail('colour components must be numbers or "none"');
   return ok(`${toCss(parts as string[])}${alphaText})`);
 }
 
@@ -63,22 +71,28 @@ function fontFamilyToCss(value: unknown): Result {
   return ok(value.map((f: string) => (/^[A-Za-z-]+$/.test(f) ? f : `'${f}'`)).join(', '));
 }
 
+function shadowLayerToCss(layer: unknown): Result {
+  if (!isObject(layer)) return fail('shadow must be a string, a shadow object or an array of them');
+  const parts: string[] = layer.inset === true ? ['inset'] : [];
+  for (const key of ['offsetX', 'offsetY', 'blur', 'spread'] as const) {
+    if (layer[key] === undefined) continue;
+    const length = measureToCss(layer[key], `shadow ${key}`);
+    if (!length.ok) return length;
+    parts.push(String(length.css));
+  }
+  const color = colorToCss(layer.color);
+  if (!color.ok) return color;
+  return ok([...parts, color.css].join(' '));
+}
+
 function shadowToCss(value: unknown): Result {
   if (typeof value === 'string') return ok(value);
   const layers = Array.isArray(value) ? value : [value];
   const css: string[] = [];
   for (const layer of layers) {
-    if (!isObject(layer)) return fail('shadow must be a string, a shadow object or an array of them');
-    const parts: string[] = layer.inset === true ? ['inset'] : [];
-    for (const key of ['offsetX', 'offsetY', 'blur', 'spread'] as const) {
-      if (layer[key] === undefined) continue;
-      const length = measureToCss(layer[key], `shadow ${key}`);
-      if (!length.ok) return length;
-      parts.push(String(length.css));
-    }
-    const color = colorToCss(layer.color);
-    if (!color.ok) return color;
-    css.push([...parts, color.css].join(' '));
+    const result = shadowLayerToCss(layer);
+    if (!result.ok) return result;
+    css.push(String(result.css));
   }
   return ok(css.join(', '));
 }

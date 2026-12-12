@@ -6,6 +6,8 @@ Master execution prompt for AI agent.
 
 Goal: Build a runnable MVP proving a canonical semantic layer can render the same SaaS application using Default, Material 3 and Fluent 2 themes.
 
+> **Update (2026-11-21):** the Material 3 and Fluent 2 themes named in this goal were later removed. The platform now builds one built-in system, Default; tenants are Studio data that extend it and may add variants (`<tenant>--<variant>`). The text below is kept as the original history; see [DECISIONS.md](DECISIONS.md).
+
 Follow phased execution, validation, stop gates, and human verification.
 
 Use React, TypeScript, Vite, Turbo, pnpm, DTCG, Style Dictionary, Vitest, Playwright, Storybook.

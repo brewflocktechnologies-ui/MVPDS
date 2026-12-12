@@ -9,9 +9,9 @@
  * The publish gate passes only with no errors (steps 1–3) and no contrast failure (step 4).
  *
  * Two entry points share one pipeline:
- *   compileDesignSystem  tenant input: preset ids and `<x>--<y>` fixture ids are reserved,
+ *   compileDesignSystem  tenant input: preset ids are reserved,
  *                        vendor exceptions apply only to unmodified `extends` values, no `:root`;
- *   compileBuiltIn       repo-owned sources only (presets, fixture tenants): built-in privileges,
+ *   compileBuiltIn       repo-owned sources only (the Default preset): built-in privileges,
  *                        byte-identical to the static build. Never route tenant input here.
  */
 import {
@@ -31,7 +31,7 @@ import {
   type TokenOrigin,
   type VendorTrust,
 } from '@ds/tokens';
-import { artifactsFor, assembleSystem, builtInPrivileges, missingTokens, modeRecord, type ModeLayers, type TrustedEmit } from '@ds/tokens/compile';
+import { artifactsFor, assembleSystem, baseLayer, builtInPrivileges, missingTokens, modeRecord, type ModeLayers, type TrustedEmit } from '@ds/tokens/compile';
 import { contrastGate, planFixes, type FixPlan, type Suggestion } from './gate';
 import { generateBrandStates, generateFromSeed, generateModeFrom, type GeneratedMode } from './generate/generator';
 import { mcuSpecVersion } from './generate/palette';
@@ -161,6 +161,20 @@ function applyPins(pins: unknown, authored: Record<ColorMode, Values>, errors: I
 const valuesOf = (layer: GeneratedMode): Values => Object.fromEntries(Object.entries(layer).map(([n, g]) => [n, g!.value]));
 const other = (mode: ColorMode): ColorMode => (mode === 'dark' ? 'light' : 'dark');
 
+/** Generates `mode`'s missing colours from the other mode, warning when that mixes authored and generated colours. */
+function fillFromOtherMode(mode: ColorMode, authored: Record<ColorMode, Values>, layers: Record<ColorMode, GeneratedMode>, warnings: Issue[]): void {
+  let from: Values;
+  if (mode === 'light') from = authored.dark;
+  else from = { ...valuesOf(layers.light), ...authored.light };
+  const fromOther = generateModeFrom(mode, from);
+  const filled = Object.keys(fromOther).filter((n) => !(n in authored[mode]) && isModeDependent(n));
+  const authoredColours = Object.keys(authored[mode]).some(isModeDependent);
+  if (filled.length && authoredColours) {
+    warnings.push({ token: mode, mode, reason: `${filled.length} token(s) ${mode} does not author were generated from ${other(mode)} (mixed mode)` });
+  }
+  Object.assign(layers[mode], fromOther);
+}
+
 /** Generated layers per mode (never for authored tokens) and their provenance. */
 function generate(
   input: CompileInput,
@@ -179,16 +193,7 @@ function generate(
   const crossMode = { dark: input.generate?.darkFromLight ?? !isSeed, light: input.generate?.lightFromDark ?? !isSeed };
   // Light first from dark's AUTHORED values, then dark from light's authored and generated values.
   for (const mode of ['light', 'dark'] as const) {
-    if (crossMode[mode]) {
-      const from = mode === 'light' ? authored.dark : { ...valuesOf(layers.light), ...authored.light };
-      const fromOther = generateModeFrom(mode, from);
-      const filled = Object.keys(fromOther).filter((n) => !(n in authored[mode]) && isModeDependent(n));
-      const authoredColours = Object.keys(authored[mode]).some(isModeDependent);
-      if (filled.length && authoredColours) {
-        warnings.push({ token: mode, mode, reason: `${filled.length} token(s) ${mode} does not author were generated from ${other(mode)} (mixed mode)` });
-      }
-      Object.assign(layers[mode], fromOther);
-    }
+    if (crossMode[mode]) fillFromOtherMode(mode, authored, layers, warnings);
     const fill = authored[mode]['color.brand.background'];
     const onBrand = authored[mode]['color.foreground.on-brand'] ?? layers[mode]['color.foreground.on-brand']?.value ?? base?.[mode]['color.foreground.on-brand'];
     if (fill && onBrand) Object.assign(layers[mode], generateBrandStates(fill, onBrand));
@@ -205,9 +210,12 @@ function provenanceSummary(system: DesignSystem): CompileReport['provenance'] {
   });
 }
 
-/** Ids the static build owns: the presets and every `<tenant>--<preset>` fixture id. */
+/**
+ * Ids the static build owns: the presets. A `<tenant>--<variant>` id is an ordinary tenant system; which
+ * tenant may publish which id is decided by the Studio, and it never gets preset privileges or `:root`.
+ */
 function isReservedId(id: string, presets: readonly DesignSystem[]): boolean {
-  return id.includes('--') || presetList.some((p) => p.id === id) || presets.some((p) => p.manifest.id === id);
+  return presetList.some((p) => p.id === id) || presets.some((p) => p.manifest.id === id);
 }
 
 function validateMeta(input: CompileInput, presets: readonly DesignSystem[], trusted: boolean, errors: Issue[]): DesignSystem | undefined {
@@ -222,7 +230,7 @@ function validateMeta(input: CompileInput, presets: readonly DesignSystem[], tru
     }
   }
   if (!trusted && typeof input.id === 'string' && isReservedId(input.id, presets)) {
-    fail('id', input.id, 'reserved: preset ids and "<tenant>--<preset>" fixture ids belong to the built-in catalog');
+    fail('id', input.id, 'reserved: preset ids belong to the built-in catalog');
   }
   if (typeof input.label !== 'string' || input.label.length === 0 || input.label.length > MAX_LABEL || /[\p{Cc}\p{Cf}\p{Cs}]/u.test(input.label)) {
     fail('label', input.label, `label must be 1–${MAX_LABEL} characters without control or formatting characters`);
@@ -254,10 +262,10 @@ async function compile(input: CompileInput, { presets }: CompileOptions, privile
   const sanitized = sanitizeImport(imported, errors);
   const authored = modeRecord((m) => sanitized[m] ?? {});
   if (!pinLimit) applyPins(input.pins, authored, errors);
-  const base = preset?.tokens as Record<ColorMode, Values> | undefined;
-  const generated = generate(input, authored, base, errors, warnings);
+  const bases = preset ? modeRecord((m) => baseLayer(preset, m)) : undefined;
+  const generated = generate(input, authored, bases as Record<ColorMode, Values> | undefined, errors, warnings);
   const layers = modeRecord(
-    (m): ModeLayers => ({ authored: authored[m], generated: valuesOf(generated[m]), ...(preset ? { base: preset.tokens[m] } : {}) }),
+    (m): ModeLayers => ({ authored: authored[m], generated: valuesOf(generated[m]), ...(bases ? { base: bases[m] } : {}) }),
   );
   const missing = colorModes.flatMap((mode) => missingTokens(layers[mode]).map((token) => ({ mode, token })));
   for (const { mode, token } of missing) {
@@ -277,7 +285,9 @@ async function compile(input: CompileInput, { presets }: CompileOptions, privile
   if (!metaValid || missing.length) return { report };
 
   // Tenant systems may only claim exceptions for unmodified values of the preset they extend.
-  const trust: VendorTrust | undefined = privileges ? privileges.trust : preset ? { kind: 'extends', preset: preset.manifest.id } : undefined;
+  let trust: VendorTrust | undefined;
+  if (privileges) trust = privileges.trust;
+  else if (preset) trust = { kind: 'extends', preset: preset.manifest.id };
   const generators = modeRecord((m) =>
     Object.fromEntries(Object.entries(generated[m]).map(([n, g]) => [n, g!.provenance])) as Partial<Record<CanonicalTokenName, GeneratorProvenance>>,
   );

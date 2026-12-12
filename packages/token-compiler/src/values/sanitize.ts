@@ -34,7 +34,7 @@ const forbidden: [RegExp, (match: string) => string][] = [
   [/\p{Cc}/u, () => 'control characters are not allowed'],
   [/\p{Cf}/u, () => 'invisible formatting characters (bidi overrides, zero-width) are not allowed'],
   [/\p{Cs}/u, () => 'lone surrogate characters are not allowed'],
-  [/\\/, () => 'escapes (\\) are not allowed'],
+  [/\\/, () => String.raw`escapes (\) are not allowed`],
   [/\/\*|\*\//, () => 'comments are not allowed'],
   [/url\s*\(/i, () => 'url() is not allowed'],
   [/@import/i, () => '@import is not allowed'],
@@ -71,7 +71,9 @@ const PLAIN_DECIMAL = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
 /** Numeric tokens must be finite plain decimals; other tokens pass. */
 function isPlainNumber(t: CssToken): boolean {
   if (t.type !== 'number' && t.type !== 'percentage' && t.type !== 'dimension') return true;
-  const digits = t.type === 'number' ? t.raw : t.type === 'percentage' ? t.raw.slice(0, -1) : t.raw.slice(0, t.raw.length - t.unit.length);
+  let digits = t.raw;
+  if (t.type === 'percentage') digits = t.raw.slice(0, -1);
+  else if (t.type === 'dimension') digits = t.raw.slice(0, t.raw.length - t.unit.length);
   return PLAIN_DECIMAL.test(digits) && Number.isFinite(t.value);
 }
 
@@ -142,6 +144,31 @@ interface ParsedColor {
 
 const ANGLE_UNITS = new Set(['deg', 'rad', 'grad', 'turn']);
 
+/** True for the tokens a colour function may contain: numbers, percentages, angles, commas, `/` and `none`. */
+function isColorArgument(a: CssToken): boolean {
+  switch (a.type) {
+    case 'number':
+    case 'percentage':
+    case ',':
+      return true;
+    case 'delim':
+      return a.raw === '/';
+    case 'ident':
+      return a.value.toLowerCase() === 'none';
+    case 'dimension':
+      return ANGLE_UNITS.has(a.unit);
+    default:
+      return false;
+  }
+}
+
+/** The source spelling of a plain-number alpha in an rgb()/rgba() call, if it has one. */
+function plainAlpha(fn: string, args: CssToken[]): string | undefined {
+  const last = args.at(-1);
+  const alphaGiven = args.length > 1 && ['/', ','].includes(args.at(-2)!.raw) && last?.type === 'number';
+  return fn.startsWith('rgb') && alphaGiven ? last.raw : undefined;
+}
+
 /** Reads one colour starting at `parts[i]` (significant tokens). */
 function readColor(parts: CssToken[], i: number): { color: ParsedColor; end: number } | { reason: string } {
   const t = parts[i];
@@ -158,22 +185,12 @@ function readColor(parts: CssToken[], i: number): { color: ParsedColor; end: num
   const close = parts.findIndex((p, j) => j > i && p.type === ')');
   if (close === -1) return { reason: `${t.value}() is not closed` };
   const args = parts.slice(i + 1, close);
-  for (const a of args) {
-    const allowed =
-      a.type === 'number' ||
-      a.type === 'percentage' ||
-      a.type === ',' ||
-      (a.type === 'delim' && a.raw === '/') ||
-      (a.type === 'ident' && a.value.toLowerCase() === 'none') ||
-      (a.type === 'dimension' && ANGLE_UNITS.has(a.unit));
-    if (!allowed) return { reason: `unexpected "${a.raw}" in ${t.value}()` };
-  }
-  const text = `${t.value}(${args.map((a) => a.raw).join(' ').replace(/ ,/g, ',')})`;
+  const unexpected = args.find((a) => !isColorArgument(a));
+  if (unexpected) return { reason: `unexpected "${unexpected.raw}" in ${t.value}()` };
+  const text = `${t.value}(${args.map((a) => a.raw).join(' ').replaceAll(' ,', ',')})`;
   const rgba = parseColor(text);
   if (!rgba) return { reason: `"${serialize(parts.slice(i, close + 1))}" is not a valid colour` };
-  const last = args[args.length - 1];
-  const alphaGiven = args.length > 1 && ['/', ','].includes(args[args.length - 2].raw) && last.type === 'number';
-  const alphaRaw = t.value.startsWith('rgb') && alphaGiven ? last.raw : undefined;
+  const alphaRaw = plainAlpha(t.value, args);
   return { color: { rgba, ...(alphaRaw ? { alphaRaw } : {}) }, end: close + 1 };
 }
 
@@ -201,38 +218,58 @@ function formatShadowColor({ rgba, alphaRaw }: ParsedColor): string {
 
 // ---------------------------------------------------------------------------- shadow
 
+type Layer = { css: string } | { reason: string };
+
+interface ShadowLayerParts {
+  inset: boolean;
+  color?: string;
+  lengths: string[];
+}
+
+/** Reads the part at `i` (inset, a length or the colour) into `layer`; returns the index after it. */
+function readShadowPart(parts: CssToken[], i: number, layer: ShadowLayerParts): { end: number } | { reason: string } {
+  const t = parts[i];
+  if (t.type === 'ident' && t.value.toLowerCase() === 'inset') {
+    if (layer.inset) return { reason: '"inset" given twice' };
+    layer.inset = true;
+    return { end: i + 1 };
+  }
+  if (t.type === 'number' || t.type === 'dimension' || t.type === 'percentage') {
+    // Offsets and spread may be negative; the blur radius (third length) may not.
+    const blur = layer.lengths.length === 2;
+    const length = parseLength(blur ? 'shadow blur' : 'shadow length', { negative: !blur })(t);
+    if (!length.ok) return { reason: length.reason };
+    layer.lengths.push(length.value);
+    return { end: i + 1 };
+  }
+  if (layer.color) return { reason: `shadow layer has more than one colour ("${t.raw}")` };
+  const read = readColor(parts, i);
+  if ('reason' in read) return read;
+  layer.color = formatShadowColor(read.color);
+  return { end: read.end };
+}
+
+function parseShadowLayer(parts: CssToken[]): Layer {
+  const layer: ShadowLayerParts = { inset: false, lengths: [] };
+  for (let i = 0; i < parts.length; ) {
+    const step = readShadowPart(parts, i, layer);
+    if ('reason' in step) return step;
+    i = step.end;
+  }
+  const { inset, color, lengths } = layer;
+  if (lengths.length < 2 || lengths.length > 4) return { reason: `shadow layer needs 2 to 4 lengths, got ${lengths.length}` };
+  if (!color) return { reason: 'shadow layer needs an explicit colour' };
+  return { css: [...(inset ? ['inset'] : []), ...lengths, color].join(' ') };
+}
+
 function parseShadow(tokens: CssToken[]): Sanitized {
   const layers: string[] = [];
   for (const group of splitTopLevelCommas(tokens)) {
     const parts = significant(group);
     if (parts.length === 0) return fail('empty shadow layer');
-    let inset = false;
-    let color: string | undefined;
-    const lengths: string[] = [];
-    for (let i = 0; i < parts.length; ) {
-      const t = parts[i];
-      if (t.type === 'ident' && t.value.toLowerCase() === 'inset') {
-        if (inset) return fail('"inset" given twice');
-        inset = true;
-        i++;
-      } else if (t.type === 'number' || t.type === 'dimension' || t.type === 'percentage') {
-        // Offsets and spread may be negative; the blur radius (third length) may not.
-        const blur = lengths.length === 2;
-        const length = parseLength(blur ? 'shadow blur' : 'shadow length', { negative: !blur })(t);
-        if (!length.ok) return length;
-        lengths.push(length.value);
-        i++;
-      } else {
-        if (color) return fail(`shadow layer has more than one colour ("${t.raw}")`);
-        const read = readColor(parts, i);
-        if ('reason' in read) return fail(read.reason);
-        color = formatShadowColor(read.color);
-        i = read.end;
-      }
-    }
-    if (lengths.length < 2 || lengths.length > 4) return fail(`shadow layer needs 2 to 4 lengths, got ${lengths.length}`);
-    if (!color) return fail('shadow layer needs an explicit colour');
-    layers.push([...(inset ? ['inset'] : []), ...lengths, color].join(' '));
+    const layer = parseShadowLayer(parts);
+    if ('reason' in layer) return fail(layer.reason);
+    layers.push(layer.css);
   }
   return ok(layers.join(', '));
 }
@@ -268,7 +305,7 @@ function parseFontFamily(tokens: CssToken[]): Sanitized {
 function parseCubicBezier(tokens: CssToken[]): Sanitized {
   const parts = significant(tokens);
   const [fn, ...rest] = parts;
-  if (fn?.type !== 'function' || fn.value !== 'cubic-bezier' || rest[rest.length - 1]?.type !== ')') {
+  if (fn?.type !== 'function' || fn.value !== 'cubic-bezier' || rest.at(-1)?.type !== ')') {
     return fail('expected cubic-bezier(x1, y1, x2, y2)');
   }
   const args = splitTopLevelCommas(rest.slice(0, -1));

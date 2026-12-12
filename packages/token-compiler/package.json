@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Bring-your-own design system compiler: importers, sanitizer, mode generator, publish gate and emitters (Node only).",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./converters": "./src/converters/index.ts"
   },
   "scripts": {
     "test": "vitest run",

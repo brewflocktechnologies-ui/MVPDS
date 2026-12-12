@@ -52,9 +52,21 @@ export function isLoopbackOrigin(origin: string | undefined): boolean {
   }
 }
 
-/** A test-only flag is on: outside production, or in production on a loopback PLATFORM_ORIGIN only. */
+/**
+ * True only in a build made for the e2e suite: `DS_E2E_BUILD=1` when `next build` ran (playwright.config.ts). It is
+ * read from `process.env` by its literal name, never from the `env` argument, because next.config.ts always defines it:
+ * Next then writes the build's value into the code, and no setting at run time can change it. A release build is
+ * built without it.
+ */
+export const isE2eBuild = (): boolean => process.env.DS_E2E_BUILD === '1';
+
+/**
+ * A test-only flag is on: outside production, or in production in an e2e build on a loopback PLATFORM_ORIGIN only.
+ * A release build never turns one on, whatever its environment. `pnpm start` also listens on loopback
+ * (`-H 127.0.0.1`), so a server reachable from elsewhere is an explicit `-H`.
+ */
 function testOnly(env: Env, flag: (typeof TEST_ONLY_FLAGS)[number]): boolean {
-  return env[flag] === '1' && (!isProduction(env) || isLoopbackOrigin(env.PLATFORM_ORIGIN));
+  return env[flag] === '1' && (!isProduction(env) || (isE2eBuild() && isLoopbackOrigin(env.PLATFORM_ORIGIN)));
 }
 
 /** Local origins are accepted outside production, or by the loopback-bound e2e opt-in. */
@@ -94,8 +106,17 @@ function parseJson(name: string, text: string): unknown {
   }
 }
 
+/** Throws when a test-only flag is set in production in a release build (any build not made for the e2e suite). */
+export function refuseTestOnlyFlagsInRelease(env: Env): void {
+  const set = TEST_ONLY_FLAGS.filter((flag) => env[flag] === '1');
+  if (isProduction(env) && set.length && !isE2eBuild()) {
+    throw new Error(`[embed] ${set.join(', ')} are test-only: refused in production, and this release build never accepts them`);
+  }
+}
+
 export function embedConfig(env: Env): EmbedConfig {
   if (isProduction(env)) {
+    refuseTestOnlyFlagsInRelease(env);
     const misplaced = TEST_ONLY_FLAGS.filter((flag) => env[flag] === '1' && !isLoopbackOrigin(env.PLATFORM_ORIGIN));
     if (misplaced.length) throw new Error(`[embed] ${misplaced.join(', ')} are test-only: refused in production unless PLATFORM_ORIGIN is loopback`);
     if (env.TRUSTED_PROXY_HOPS === undefined || env.TRUSTED_PROXY_HOPS === '') {

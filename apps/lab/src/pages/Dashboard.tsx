@@ -5,6 +5,8 @@ import { useLabSelection } from '../selection';
 type Trend = 'up' | 'down' | 'flat';
 type Status = 'success' | 'warning' | 'danger' | 'info';
 
+const TREND_TONE: Record<Trend, string> = { up: 'success', down: 'danger', flat: 'neutral' };
+
 const kpis: { label: string; value: string; delta: string; trend: Trend; note: string }[] = [
   { label: 'Monthly recurring revenue', value: '$48,290', delta: '+12.4%', trend: 'up', note: 'vs. last month' },
   { label: 'Active users', value: '3,184', delta: '+5.1%', trend: 'up', note: 'last 30 days' },
@@ -67,7 +69,7 @@ export function DashboardPage() {
             <div className="kpi__value">{k.value}</div>
             <div className="kpi__meta">
               <span
-                className={`badge badge--${k.trend === 'up' ? 'success' : k.trend === 'down' ? 'danger' : 'neutral'}`}
+                className={`badge badge--${TREND_TONE[k.trend]}`}
               >
                 {k.delta}
               </span>
@@ -151,16 +153,12 @@ export function DashboardPage() {
                 <span>Seats</span>
                 <span className="muted">34 / 50</span>
               </div>
-              <div className="meter" role="meter" aria-valuenow={68} aria-valuemin={0} aria-valuemax={100} aria-label="Seats used">
-                <span className="meter__fill" style={{ width: '68%' }} />
-              </div>
+              <meter className="meter" value={68} min={0} max={100} aria-label="Seats used" />
               <div className="usage__row">
                 <span>API calls</span>
                 <span className="muted">1.2M / 2M</span>
               </div>
-              <div className="meter" role="meter" aria-valuenow={60} aria-valuemin={0} aria-valuemax={100} aria-label="API calls used">
-                <span className="meter__fill" style={{ width: '60%' }} />
-              </div>
+              <meter className="meter" value={60} min={0} max={100} aria-label="API calls used" />
             </div>
           </Card>
         </div>

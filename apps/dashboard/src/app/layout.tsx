@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { documentAttributes, systemModeScript, tokensStylesheetHref } from '@ds/engine/next';
 import { resolvePublished } from '../server/design-systems';
 import { publishedFontFaces } from '../server/published-font';
-import { requestModePreference, requestTenant } from '../server/request';
+import { requestModePreference, requestSystemId, requestTenant } from '../server/request';
 import { findStudioTenant } from '../server/studio-access';
 import { ColorModeProvider } from './color-mode';
 import { NavLink } from './nav-link';
@@ -11,7 +11,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Canonical DS Dashboard',
-  description: 'Product dashboard themed by the tenant design system.',
+  description: 'Workspace overview: monthly recurring revenue, active users, churn and open tickets, themed by the tenant design system.',
 };
 
 /**
@@ -21,9 +21,9 @@ export const metadata: Metadata = {
  * version whose manifest lists web fonts also gets their `@font-face` rules.
  * Reading headers and cookies makes every route dynamic (Cache Components off).
  */
-export default async function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   const [tenant, preference] = await Promise.all([requestTenant(), requestModePreference()]);
-  const published = await resolvePublished(tenant.systemId);
+  const published = await resolvePublished(await requestSystemId(tenant));
   const { systemId, version } = published;
   const [fontFaces, studioTenant] = await Promise.all([publishedFontFaces(published), findStudioTenant()]);
 
@@ -47,6 +47,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               <NavLink href="/">Overview</NavLink>
               <NavLink href="/settings">Settings</NavLink>
               {studioTenant ? <NavLink href="/studio">Studio</NavLink> : null}
+              {studioTenant ? <NavLink href="/studio/customisation">Customisation</NavLink> : null}
             </nav>
           </header>
           <main className="mx-auto flex max-w-300 flex-col gap-xxl px-xxl py-xxxl">{children}</main>

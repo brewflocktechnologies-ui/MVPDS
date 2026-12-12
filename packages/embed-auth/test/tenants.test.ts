@@ -8,9 +8,9 @@ describe('tenant embed config', () => {
   it('parses valid tenants and looks them up by id and by design system', async () => {
     const registry = InMemoryEmbedTenantRegistry.fromJson(JSON.stringify([acme, globex]));
     expect(await registry.byId('acme')).toEqual(acme);
-    expect(await registry.bySystem('globex--material3')).toEqual(globex);
+    expect(await registry.bySystem('globex')).toEqual(globex);
     expect(await registry.byId('initech')).toBeUndefined();
-    expect(await registry.bySystem('acme--material3')).toBeUndefined();
+    expect(await registry.bySystem('acme-other')).toBeUndefined();
   });
 
   it.each([
@@ -62,5 +62,41 @@ describe('frameAncestorsFor', () => {
   it('never emits a value that is not an exact origin, whatever the registry returns', () => {
     const unvalidated: EmbedTenant = { ...acme, allowedOrigins: ["https://ok.test; script-src 'unsafe-inline'", 'https://ok.test', '*'] };
     expect(frameAncestorsFor(unvalidated)).toBe('https://ok.test');
+  });
+});
+
+describe('several design systems per tenant', () => {
+  const multi: EmbedTenant = { ...acme, systemIds: ['acme--dark', 'acme--kids'] };
+
+  it('resolves the default and every variant to the same tenant, and unknown ones to nothing', async () => {
+    const registry = new InMemoryEmbedTenantRegistry([multi, globex]);
+    expect(await registry.bySystem('acme')).toEqual(multi);
+    expect(await registry.bySystem('acme--dark')).toEqual(multi);
+    expect(await registry.bySystem('acme--kids')).toEqual(multi);
+    expect(await registry.bySystem('globex')).toEqual(globex);
+    expect(await registry.bySystem('acme--other')).toBeUndefined();
+    expect(await registry.byId('acme')).toEqual(multi);
+  });
+
+  it('rejects a design system claimed by two different tenants, whether as default or as a variant', () => {
+    expect(() => parseEmbedTenants([multi, { ...globex, systemIds: ['acme--dark'] }])).toThrow(/duplicate systemId "acme--dark"/);
+    expect(() => parseEmbedTenants([multi, { ...globex, systemId: 'acme--kids' }])).toThrow(/duplicate systemId "acme--kids"/);
+    expect(() => parseEmbedTenants([{ ...globex, systemIds: ['acme'] }, acme])).toThrow(/duplicate systemId "acme"/);
+  });
+
+  it('accepts one tenant listing a system twice (it is the same tenant) and drops the repeat', () => {
+    const [parsed] = parseEmbedTenants([{ ...acme, systemIds: ['acme--dark', 'acme--dark', 'acme'] }]);
+    expect(parsed.systemIds).toEqual(['acme--dark']);
+  });
+
+  it('rejects invalid variant ids and a non-array list', () => {
+    expect(() => parseEmbedTenants([{ ...acme, systemIds: ['../x'] }])).toThrow();
+    expect(() => parseEmbedTenants([{ ...acme, systemIds: [42] }])).toThrow(/non-string/);
+    expect(() => parseEmbedTenants([{ ...acme, systemIds: 'acme--dark' }])).toThrow(/array/);
+  });
+
+  it('stays compatible: a tenant without systemIds behaves as before', async () => {
+    expect(parseEmbedTenants([acme])[0]).toEqual(acme);
+    expect(await new InMemoryEmbedTenantRegistry([acme]).bySystem('acme--dark')).toBeUndefined();
   });
 });

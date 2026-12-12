@@ -9,6 +9,9 @@ export interface FormActionOptions {
   focusOnSuccess?: string;
 }
 
+/** One empty object for every render without field errors, so what depends on `errors` stays the same. */
+const NO_ERRORS: Readonly<Record<string, string>> = {};
+
 /**
  * A Server Action bound to a form, for `<form action={action} onSubmit={onSubmit}>`:
  *  - without JavaScript the form posts (POST, multipart) to the action, so it works and
@@ -37,7 +40,8 @@ export function useFormAction(action: (state: ActionState, form: FormData) => Pr
     submitted.current = false;
     if (!form || state.status === 'idle') return;
     if (state.status === 'error') {
-      (form.querySelector<HTMLElement>('[aria-invalid="true"]') ?? form.querySelector<HTMLElement>('[role="status"]'))?.focus();
+      // The form's own status (FormStatus), not another live region in it (the preview's warning, a contrast note).
+      (form.querySelector<HTMLElement>('[aria-invalid="true"]') ?? form.querySelector<HTMLElement>('[data-testid="form-status"]'))?.focus();
     } else if (focusOnSuccess) {
       document.getElementById(focusOnSuccess)?.focus();
     }
@@ -49,5 +53,5 @@ export function useFormAction(action: (state: ActionState, form: FormData) => Pr
     const form = new FormData(event.currentTarget);
     startTransition(() => dispatch(form));
   };
-  return { state, pending, action: dispatch, onSubmit, formRef, errors: state.fieldErrors ?? {} };
+  return { state, pending, action: dispatch, onSubmit, formRef, errors: state.fieldErrors ?? NO_ERRORS };
 }
