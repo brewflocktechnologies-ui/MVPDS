@@ -2,7 +2,13 @@
   "allowedOrigins": [
     "https://mvpds-gsxp.vercel.app"
   ],
-  "keys": [],
+  "keys": [
+    {
+      "id": "demo-key",
+      "sha256": "U0gzXSgVWruT7ejiAUIdgLdvE6bGM7n9_1P9Xd5awHo",
+      "createdAt": "2026-12-12T11:35:22.154Z"
+    }
+  ],
   "widgetSaved": true,
   "widget": {
     "layout": {
