@@ -1,10 +1,12 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
 import { builtInStoreRoot, embedDistRoot } from './src/server/built-in-root';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const workspaceRoot = join(here, '..', '..');
+// Vercel builds and runs in different directories, so there the build outputs are named from the app directory.
+const buildOutput = (path: string) => (process.env.VERCEL ? relative(here, path) : path);
 
 const nextConfig: NextConfig = {
   // Workspace packages export TypeScript source.
@@ -12,9 +14,13 @@ const nextConfig: NextConfig = {
   // Workspace packages live outside this app: trace and bundle from the monorepo root.
   outputFileTracingRoot: workspaceRoot,
   turbopack: { root: workspaceRoot },
+  // Read from disk at request time, so file tracing cannot find them: the built-in token store and the embed build.
+  outputFileTracingIncludes: {
+    '/**': ['../../packages/tokens/dist/ds/**/*', '../../packages/embed/dist/embed/**/*'],
+  },
   env: {
-    DS_BUILTIN_STORE_ROOT: builtInStoreRoot(),
-    DS_EMBED_DIST_ROOT: embedDistRoot(),
+    DS_BUILTIN_STORE_ROOT: buildOutput(builtInStoreRoot()),
+    DS_EMBED_DIST_ROOT: buildOutput(embedDistRoot()),
     // Always defined, so Next writes the build's value into the code: only a build made with DS_E2E_BUILD=1 (the e2e
     // suite's, playwright.config.ts) accepts the test-only flags; a release build never does (server/embed/config.ts).
     DS_E2E_BUILD: process.env.DS_E2E_BUILD === '1' ? '1' : '',
