@@ -77,7 +77,8 @@ describe('loader', () => {
     await vi.waitFor(() => expect(mountChatWidget).toHaveBeenCalledTimes(1));
     const options = mountChatWidget.mock.calls[0][0];
     expect(options).toMatchObject({ system: 'acme', mode: 'dark', dir: 'rtl', version: '2026.11.3', tokens: TOKENS, base: 'https://cdn.example/' });
-    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init])).toEqual([
+    expect(fetchMock.mock.calls.map(([url, init]) => [String(url), { credentials: init?.credentials }])).toEqual([
+      ['https://cdn.example/api/embed/config?system=acme', { credentials: 'omit' }],
       ['https://cdn.example/ds/acme/current.json', { credentials: 'omit' }],
       ['https://cdn.example/ds/acme/2026.11.3/tokens.json', { credentials: 'omit' }],
     ]);
@@ -106,7 +107,7 @@ describe('loader', () => {
     await runLoader(loaderScript({ system: 'acme' }));
     await new Promise((done) => setTimeout(done, 20));
     expect(mountChatWidget).toHaveBeenCalledTimes(1);
-    expect(fetchMock).toHaveBeenCalledTimes(2); // the first boot's two requests only
+    expect(fetchMock).toHaveBeenCalledTimes(3); // the first boot's three requests only (current.json, tokens.json, settings)
   });
 
   it('does nothing without a classic current script (e.g. loaded as a module)', async () => {
@@ -159,7 +160,7 @@ describe('loader', () => {
     serve({ 'https://cdn.example/ds/acme/current.json': pointer });
     await runLoader(loaderScript({ system: 'acme' }));
     await expectStartFailure(message);
-    expect(fetchMock).toHaveBeenCalledTimes(1); // no tokens.json request
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContain('https://cdn.example/ds/acme/2026.11.3/tokens.json'); // no tokens.json request
   });
 
   it('refuses a tokens.json without string maps for both modes', async () => {

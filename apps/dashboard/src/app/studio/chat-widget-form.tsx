@@ -473,8 +473,8 @@ function Row({ row, context }: Readonly<{ row: CatalogRow; context: RowContext }
     return (
       <div className="flex flex-col gap-s">
         <p className="text-300 text-foreground-2">
-          Paste this before the closing body tag of every page that shows the chat. It carries the saved settings (save to update it); allow each site&apos;s origin and issue a secret on the
-          Studio&apos;s Embed card.
+          Paste this before the closing body tag of every page that shows the chat, once. The look is saved here and reaches the live chat within about a minute, without a new paste.
+          Allow each site&apos;s origin and issue a secret on the Studio&apos;s Embed card.
         </p>
         <CodeBlock code={context.snippet} label="the snippet" testid="chat-widget-snippet" />
       </div>

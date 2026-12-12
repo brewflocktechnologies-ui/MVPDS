@@ -105,8 +105,8 @@ export function createEmbedSettingsService({ repository, allowLocalhost, now = (
     async saveWidget(tenant: Tenant, widget: EmbedWidget, systemId = tenant.systemId): Promise<void> {
       const variant = widgetVariant(tenant, systemId);
       await update(tenant, (current) => {
-        if (variant) return { ...current, systemWidgets: { ...current.systemWidgets, [variant]: widget } };
-        return embedAttributes(widget).length ? { ...withoutWidget(current), widget } : withoutWidget(current);
+        if (variant) return { ...current, systemWidgets: { ...current.systemWidgets, [variant]: widget }, widgetSaved: true };
+        return { ...(embedAttributes(widget).length ? { ...withoutWidget(current), widget } : withoutWidget(current)), widgetSaved: true };
       });
     },
 
@@ -116,7 +116,7 @@ export function createEmbedSettingsService({ repository, allowLocalhost, now = (
      */
     async resetWidget(tenant: Tenant, systemId = tenant.systemId): Promise<void> {
       const variant = variantOf(tenant, systemId);
-      await update(tenant, (current) => (variant ? withoutSystemWidget(current, variant) : withoutWidget(current)));
+      await update(tenant, (current) => ({ ...(variant ? withoutSystemWidget(current, variant) : withoutWidget(current)), widgetSaved: true }));
     },
 
     async revokeKey(tenant: Tenant, keyId: string): Promise<void> {

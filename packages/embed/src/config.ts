@@ -8,6 +8,7 @@
  *   embed/v1/assets/*-<hash>.js        immutable
  *   ds/<system>/current.json           { "version": … }, short TTL (60 s)
  *   ds/<system>/<version>/tokens.*     immutable
+ *   api/embed/config?system=<id>       the chat widget settings (GET, 60 s): see `configUrl`
  *   api/embed/session                  the panel's session check (POST, never cached)
  */
 import {
@@ -942,6 +943,58 @@ export function cdnBase(loaderUrl: string): URL {
 export const sessionUrl = (base: URL) => new URL('api/embed/session', base);
 
 export const pointerUrl =(base: URL, system: string) => new URL(`ds/${system}/current.json`, base);
+
+/**
+ * The widget settings endpoint: the chat widget settings the Studio saved for `system`, as the `data-*` attributes
+ * the snippet would carry (`embedAttributes`). Public, like `current.json`; it holds no secret.
+ */
+export function configUrl(base: URL, system: string): URL {
+  const url = new URL('api/embed/config', base);
+  url.searchParams.set('system', system);
+  return url;
+}
+
+/** A `data-*` attribute name as its dataset key (`data-hint-tone` → `hintTone`); undefined for any other name. */
+export function datasetKeyOf(attribute: string): string | undefined {
+  if (!attribute.startsWith('data-')) return undefined;
+  return attribute.slice('data-'.length).replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
+}
+
+/**
+ * The response of the settings endpoint, checked: `{ "attributes": { "data-…": "…" } }` gives those attributes, and
+ * `{ "attributes": null }` (the Studio never saved this system's settings) gives undefined, so the snippet's own apply.
+ * Throws on any other shape: the loader then uses the snippet's attributes too.
+ */
+export function readWidgetSettingsResponse(body: unknown): Record<string, string> | undefined {
+  if (!isRecord(body) || !('attributes' in body)) throw new Error('[ds-chat] the chat settings are not an attributes object');
+  if (body.attributes === null) return undefined;
+  if (!isRecord(body.attributes)) throw new Error('[ds-chat] the chat settings are not an attributes object');
+  const attributes: Record<string, string> = {};
+  for (const [name, value] of Object.entries(body.attributes)) {
+    if (typeof value !== 'string' || datasetKeyOf(name) === undefined) throw new Error(`[ds-chat] the chat settings carry an invalid attribute "${name}"`);
+    attributes[name] = value;
+  }
+  return attributes;
+}
+
+/** The snippet's own attributes: they say which system and how the widget is shown, not how it looks. */
+const SNIPPET_KEYS = ['system', 'mode', 'dir'] as const;
+
+/**
+ * The dataset the loader reads its config from. Without fetched settings it is the snippet's own (the attributes are the
+ * settings). With them, the fetched settings replace every look-and-feel attribute of the snippet (a setting the Studio
+ * no longer sets goes back to its default, even if the snippet still carries it), and `system`, `mode` and `dir` still
+ * come from the snippet.
+ */
+export function effectiveDataset(snippet: DOMStringMap, fetched: Readonly<Record<string, string>> | undefined): Record<string, string | undefined> {
+  if (!fetched) return { ...snippet };
+  const dataset: Record<string, string | undefined> = Object.fromEntries(SNIPPET_KEYS.map((key) => [key, snippet[key]]));
+  for (const [attribute, value] of Object.entries(fetched)) {
+    const key = datasetKeyOf(attribute);
+    if (key !== undefined && !(SNIPPET_KEYS as readonly string[]).includes(key)) dataset[key] = value;
+  }
+  return dataset;
+}
 
 export function tokensUrl(base: URL, system: string, version: string, file: 'tokens.json' | 'tokens.css' | 'manifest.json'): URL {
   assertValidSystemId(system);

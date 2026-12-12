@@ -119,6 +119,9 @@ export function createCdnServer({ api, origin, generatedRoot }: CdnServerOptions
     [EMBED_API_PATHS.token]: (req) => api.token(toRequest(req, origin)),
     [EMBED_API_PATHS.session]: (req) => api.session(toRequest(req, origin)),
     [EMBED_API_PATHS.jwks]: (req) => api.jwks(toRequest(req, origin)),
+    // The chat widget settings (`api/embed/config`): the fixture has none saved, so the snippet's own attributes apply.
+    '/api/embed/config': async () =>
+      Response.json({ attributes: null }, { headers: { 'Cache-Control': 'public, max-age=60, stale-while-revalidate=600', 'Access-Control-Allow-Origin': '*', 'X-Content-Type-Options': 'nosniff' } }),
     '/robots.txt': robots,
   };
 

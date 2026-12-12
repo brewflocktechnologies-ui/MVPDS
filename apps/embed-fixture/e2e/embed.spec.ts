@@ -159,6 +159,7 @@ test('loads only the loader, the pointer, the tokens, the manifest and the launc
     await page.waitForLoadState('networkidle');
     page.off('request', record);
     expect(requests.map((path) => path.replace(/-[\w-]{8}\.js$/, '-[hash].js')).sort()).toEqual([
+      '/api/embed/config', // the chat widget settings (none saved: the snippet applies)
       '/ds/acme/1.0.0/manifest.json', // web fonts (the launcher chunk reads them)
       '/ds/acme/1.0.0/tokens.json',
       '/ds/acme/current.json',

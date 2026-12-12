@@ -60,3 +60,20 @@ export async function widgetField(page: Page, key: string): Promise<Locator> {
   if (where.accordion) await page.getByTestId(where.accordion).locator('summary').click();
   return field;
 }
+
+/**
+ * The chat widget attributes the live chat reads for the snippet `snippetText` on `page`: the Studio's saved settings,
+ * as the settings endpoint sends them (`/api/embed/config`), written as `data-x="value"` text. The snippet carries none.
+ * The system must be published (an unpublished tenant's endpoint answers 404).
+ */
+export async function servedSettings(page: Page, snippetText: string): Promise<string> {
+  const system = /data-system="([^"]+)"/.exec(snippetText)?.[1] ?? '';
+  // Node does not resolve *.localhost everywhere: the loopback address with the tenant's Host header, as the Studio tests do.
+  const here = new URL(page.url());
+  const response = await page.request.get(`http://127.0.0.1:${here.port}/api/embed/config?system=${encodeURIComponent(system)}`, { headers: { host: here.host } });
+  expect(response.status(), `the settings of ${system}`).toBe(200);
+  const { attributes } = (await response.json()) as { attributes: Record<string, string> | null };
+  return Object.entries(attributes ?? {})
+    .map(([name, value]) => `${name}="${value}"`)
+    .join(' ');
+}

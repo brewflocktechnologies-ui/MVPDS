@@ -12,8 +12,7 @@ import { mappingChoices, sourcePaths } from '../../server/studio/inputs';
 import type { StudioDraft, VersionRecord } from '../../server/studio/repository';
 import { MAPPING_FIELD_PREFIX } from '../../server/studio/validation';
 import { nextVersion, publishBumps } from '../../server/studio/versions';
-import { systemWidget } from '../../server/studio/embed-settings';
-import { storedWidget, widgetSnippet } from '../../server/studio/widget';
+import { widgetSnippet } from '../../server/studio/widget';
 import { fontStacks } from '../../studio/options';
 import {
   ApplyAllFixesForm,
@@ -382,7 +381,7 @@ async function EmbedSection({ tenant, systemId }: Readonly<{ tenant: Tenant; sys
   const variant = systemId !== tenant.systemId && isVariantOf(tenant.id, systemId) ? systemId : undefined;
   const embedded = variant && tenant.systems.includes(variant) ? variant : tenant.systemId;
   // Each system's own widget settings (a variant follows the default's until it has its own).
-  const snippet = widgetSnippet(origin, embedded, storedWidget(systemWidget(settings, tenant, embedded).widget));
+  const snippet = widgetSnippet(origin, embedded);
   const own = tenant.systemId === tenant.id;
   let systemNote = `Until the first publish, ${tenant.host} renders the built-in ${tenant.systemId}. Publishing switches it, once, to its own id "${tenant.id}", which then never changes: update the snippet after the first publish.`;
   if (own) systemNote = `data-system="${tenant.id}" is this tenant's own design system id. It never changes: publishing and rollbacks change what it renders, not the id.`;

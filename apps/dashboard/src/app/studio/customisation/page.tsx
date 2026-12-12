@@ -100,7 +100,7 @@ export default async function CustomisationPage({ searchParams }: Readonly<{ sea
             defaults={widgetValues(variant ? storedWidget(settings.widget) : defaultWidget())}
             emptied={emptyFieldValues()}
             system={system}
-            snippet={widgetSnippet(origin, systemId, widget)}
+            snippet={widgetSnippet(origin, systemId)}
             follows={variant ? { systemId: tenant.systemId, own } : undefined}
           />
         </SystemProvider>

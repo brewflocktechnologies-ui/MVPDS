@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { E2E_PLATFORM_ORIGIN, E2E_STORE_ROOT } from '../playwright.config';
-import { host, onboard, submit, widgetField } from './studio-helpers';
+import { host, onboard, publish, servedSettings, submit, widgetField } from './studio-helpers';
 
 test.describe.configure({ timeout: 90_000 });
 test.use({ colorScheme: 'light' });
@@ -19,7 +19,18 @@ const BARE = `<script src="${E2E_PLATFORM_ORIGIN}/embed/v1/loader.js" data-syste
 
 const field = widgetField;
 const snippet = (page: Page) => page.getByTestId('chat-widget-snippet');
-const save = (page: Page) => submit(page, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+/** The attributes the live chat reads for this page's snippet: the Studio's saved settings, from the settings endpoint. */
+const served = async (page: Page) => servedSettings(page, (await snippet(page).textContent()) ?? '');
+/** The loader tag once a tenant is published: its snippet names its own id, not `default`. */
+const bare = (id: string) => `<script src="${E2E_PLATFORM_ORIGIN}/embed/v1/loader.js" data-system="${id}" async></script>`;
+/** Publishes the tenant once (its own design system, from the brand basics), then back on its Chat widget page. */
+async function publishTenant(page: Page, id: string) {
+  await page.goto(`${host(id)}/studio`);
+  await submit(page, 'Brand basics', 'Use these basics', 'Draft generated from your brand basics.');
+  await publish(page, '1.0.0');
+  await openChatTab(page, id);
+}
+const save = (page: Page) => submit(page, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Live chats pick them up within about a minute.');
 
 async function openChatTab(page: Page, id: string) {
   await page.goto(`${host(id)}/studio/customisation`);
@@ -415,9 +426,10 @@ test('the preview shows the images, the unread badge, the team, the quick replie
 
   // Saved, the snippet carries them.
   await save(page);
-  await expect(snippet(page)).toContainText('data-launcher-image="https://images.example/logo.svg"');
+  await publishTenant(page, 'pendant');
+  expect(await served(page)).toContain('data-launcher-image="https://images.example/logo.svg"');
   for (const attribute of ['data-launcher-icon-fill="true"', 'data-badge-tone="brand"', 'data-welcome-team="Sarah Chen|Omar Haddad"', 'data-quick-replies="Pricing|Talk to sales"', 'data-prechat="true"', 'data-voice-call="true"', 'data-postchat="true"']) {
-    await expect(snippet(page)).toContainText(attribute);
+    expect(await served(page)).toContain(attribute);
   }
 });
 
@@ -514,10 +526,12 @@ test('saving: the snippets carry the changed settings only, and the form shows t
     'data-presence="away"',
     'data-attachments="false"',
   ];
-  for (const attribute of expected) await expect(snippet(page)).toContainText(attribute);
-  // Defaults stay out of the snippet.
-  for (const absent of ['data-agent-name', 'data-hint-tone', 'data-greet-delay', 'data-emoji', 'data-welcome-layout']) await expect(snippet(page)).not.toContainText(absent);
-  expect((await snippet(page).textContent())!.match(/data-/g)).toHaveLength(expected.length + 1);
+  await publishTenant(page, 'vandelay');
+  for (const attribute of expected) expect(await served(page)).toContain(attribute);
+  // Defaults stay out of the settings the live chat reads.
+  for (const absent of ['data-agent-name', 'data-hint-tone', 'data-greet-delay', 'data-emoji', 'data-welcome-layout']) expect(await served(page)).not.toContain(absent);
+  // The snippet is the bare tag: its only attribute is data-system, the settings are fetched.
+  expect((await snippet(page).textContent())!.match(/data-/g)).toHaveLength(1);
 
   // The Embed card on the design tab shows the same snippet.
   const text = await snippet(page).textContent();
@@ -535,8 +549,8 @@ test('saving: the snippets carry the changed settings only, and the form shows t
   await (await field(page, 'presence')).selectOption('none');
   await save(page);
   await page.reload();
-  await expect(snippet(page)).not.toContainText('data-presence');
-  await expect(snippet(page)).toContainText('data-brand="Vandelay Industries"');
+  expect(await served(page)).not.toContain('data-presence');
+  expect(await served(page)).toContain('data-brand="Vandelay Industries"');
 });
 
 test('the welcome card: a gradient or solid background, in the design system’s colours or custom ones per mode, checked for contrast', async ({ page }) => {
@@ -582,10 +596,11 @@ test('the welcome card: a gradient or solid background, in the design system’s
 
   // Saved, the snippet carries them, and a reload shows them again.
   await save(page);
+  await publishTenant(page, 'honeydukes');
   for (const attribute of ['data-welcome-colors="custom"', 'data-welcome-top="#0b4f8a"', 'data-welcome-bottom="#1d4ed8"', 'data-welcome-top-dark="#1e293b"']) {
-    await expect(snippet(page)).toContainText(attribute);
+    expect(await served(page)).toContain(attribute);
   }
-  await expect(snippet(page)).not.toContainText('data-welcome-fill');
+  expect(await served(page)).not.toContain('data-welcome-fill');
   await page.reload();
   await expect(await field(page, 'welcomeTop')).toHaveValue('#0b4f8a');
 
@@ -598,7 +613,7 @@ test('the welcome card: a gradient or solid background, in the design system’s
   // No field is invalid: the status itself takes the focus, so the reason is read out.
   await expect(form.getByRole('status')).toBeFocused();
   await page.reload();
-  await expect(snippet(page)).toContainText('data-welcome-bottom="#1d4ed8"');
+  expect(await served(page)).toContain('data-welcome-bottom="#1d4ed8"');
 
   // Back to the design system's colours: the custom ones are kept (hidden) but no longer apply.
   await (await field(page, 'welcomeColors')).selectOption('system');
@@ -620,7 +635,7 @@ test('the welcome card: a gradient or solid background, in the design system’s
   await expect(page.getByTestId('chat-widget-preset-emerald')).toHaveAttribute('aria-pressed', 'false');
   await page.getByTestId('chat-widget-preset-emerald').click();
   await save(page);
-  await expect(snippet(page)).toContainText('data-welcome-top="#064e3b"');
+  expect(await served(page)).toContain('data-welcome-top="#064e3b"');
 });
 
 test('an invalid value is a field error, and nothing is saved', async ({ page }) => {
@@ -653,9 +668,10 @@ test('an invalid value is a field error, and nothing is saved', async ({ page })
   await expect(image).toBeFocused();
   await expect(page.getByTestId('chat-widget-tab-appearance')).toHaveAttribute('aria-selected', 'true');
   await page.reload();
-  await expect(snippet(page)).toContainText('data-brand="Gringotts"');
-  await expect(snippet(page)).not.toContainText('Gringotts Bank');
-  await expect(snippet(page)).not.toContainText('data-powered-by-link');
+  await publishTenant(page, 'gringotts');
+  expect(await served(page)).toContain('data-brand="Gringotts"');
+  expect(await served(page)).not.toContain('Gringotts Bank');
+  expect(await served(page)).not.toContain('data-powered-by-link');
 });
 
 test('reset clears the widget only: the origins, the secrets and the design system stay', async ({ page }) => {
@@ -676,21 +692,22 @@ test('reset clears the widget only: the origins, the secrets and the design syst
   await (await field(page, 'hint')).fill('Yippee');
   await save(page);
   await page.reload();
-  await expect(snippet(page)).toContainText('data-brand="Nakatomi"');
+  await publishTenant(page, 'nakatomi');
+  expect(await served(page)).toContain('data-brand="Nakatomi"');
 
   await page.getByTestId('chat-widget-reset-confirm').check();
-  await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.');
+  await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Live chats pick them up within about a minute.');
   await expect(await field(page, 'brand')).toHaveValue('Chat');
   await expect(await field(page, 'hint')).toHaveValue('');
   await page.reload();
-  await expect(snippet(page)).toHaveText(BARE);
+  await expect(snippet(page)).toHaveText(bare('nakatomi'));
   await expect(await field(page, 'brand')).toHaveValue('Chat');
 
   await page.goto(`${host('nakatomi')}/studio`);
   await expect(page.getByTestId('embed-origins')).toContainText('https://plaza.example.com');
   await expect(page.getByTestId('embed-keys')).toHaveText(keysBefore!);
   await expect(page.getByTestId('gate-status')).toHaveText('The draft passes the publish gate.');
-  await expect(page.getByTestId('embed-snippet')).toHaveText(BARE);
+  await expect(page.getByTestId('embed-snippet')).toHaveText(bare('nakatomi'));
 });
 
 test('after a reset, the next save shows what was saved, not the defaults (no reload in between)', async ({ page }) => {
@@ -699,13 +716,14 @@ test('after a reset, the next save shows what was saved, not the defaults (no re
   await (await field(page, 'brand')).fill('Weyland');
   await save(page);
   await page.getByTestId('chat-widget-reset-confirm').check();
-  await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.');
+  await submit(page, 'Reset to defaults', 'Reset to defaults', 'Chat widget settings are back to the defaults. Live chats pick them up within about a minute.');
   await expect(await field(page, 'brand')).toHaveValue('Chat');
 
   await (await field(page, 'brand')).fill('Weyland-Yutani');
   await save(page);
   // The saved settings have arrived (the snippet is rendered from them) ...
-  await expect(snippet(page)).toContainText('data-brand="Weyland-Yutani"');
+  await publishTenant(page, 'weyland');
+  expect(await served(page)).toContain('data-brand="Weyland-Yutani"');
   // ... and an edit after that (React runs the effects of that render first) finds the field as saved.
   await (await field(page, 'hint')).fill('Building better worlds');
   await expect(await field(page, 'brand')).toHaveValue('Weyland-Yutani');
@@ -747,7 +765,7 @@ test('a snippet is copied with the copy button in its corner, and the button say
   await expect(copy).toHaveAccessibleName('Copy: the snippet', { timeout: 5000 });
 });
 
-test('text that looks like markup is escaped in the snippet, and nothing runs', async ({ page }) => {
+test('text that looks like markup never reaches the snippet, and nothing runs', async ({ page }) => {
   await onboard(page, 'initrode', 'Initrode');
   await openChatTab(page, 'initrode');
   const hostile = {
@@ -764,18 +782,9 @@ test('text that looks like markup is escaped in the snippet, and nothing runs', 
 
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
   await expect(page.locator('img[src=x]')).toHaveCount(0);
+  // The snippet is the bare loader tag: the settings never enter a page as markup (the live chat fetches them as data).
   await expect(snippet(page).locator('*')).toHaveCount(1); // only its <code>
-  const text = (await snippet(page).textContent())!;
-  expect(text).toContain('data-brand="&quot;&gt;&lt;script&gt;window.__xss=1&lt;/script&gt;"');
-  // Pasted into a page, it is one script element whose attributes are exactly the text entered.
-  const parsed = await page.evaluate((html) => {
-    const doc = new DOMParser().parseFromString(`<!doctype html><head>${html}</head>`, 'text/html');
-    const scripts = [...doc.querySelectorAll('script')];
-    return { count: scripts.length, other: doc.querySelectorAll('img').length, dataset: { ...scripts[0]!.dataset } };
-  }, text);
-  expect(parsed.count).toBe(1);
-  expect(parsed.other).toBe(0);
-  expect(parsed.dataset).toEqual({ system: 'default', ...hostile });
+  expect((await snippet(page).textContent())!).toBe(BARE);
 });
 
 test('a tenant changes its own widget only: another tenant’s settings and snippet stay', async ({ page }) => {
@@ -802,10 +811,11 @@ test('a tenant changes its own widget only: another tenant’s settings and snip
   await submit(page, 'Reset to defaults', 'Reset to defaults', /back to the defaults/);
 
   await openChatTab(page, 'massive');
-  await expect(snippet(page)).toContainText('data-brand="Massive"');
+  await publishTenant(page, 'massive');
+  expect(await served(page)).toContain('data-brand="Massive"');
   await expect(await field(page, 'brand')).toHaveValue('Massive');
   await openChatTab(page, 'globodyne');
-  await expect(snippet(page)).toHaveText(BARE);
+  await expect(snippet(page)).toHaveText(BARE); // Globodyne is not published: its snippet is still the default's
 
   // A host that is no tenant's has no Studio and no actions.
   // Sent to the loopback address with the Host header: Node does not resolve *.localhost on every machine.
@@ -830,10 +840,11 @@ test('the Chat widget form works without JavaScript, by POST', async ({ browser,
   await expect(noJs.getByRole('form', { name: 'Chat widget' }).getByRole('status')).toHaveText(/saved/);
   expect(new URL(noJs.url()).pathname).toBe('/studio/customisation');
   await noJs.goto(`${host('nojs-chat')}/studio/customisation`);
-  await expect(noJs.getByTestId('chat-widget-snippet')).toContainText('data-brand="No JS"');
-  await expect(noJs.getByTestId('chat-widget-snippet')).toContainText('data-emoji="false"');
-  // Flags left checked are not sent as off.
-  await expect(noJs.getByTestId('chat-widget-snippet')).not.toContainText('data-attachments');
+  await expect(noJs.getByTestId('chat-widget-snippet')).toHaveText(BARE);
+  // The saved look is what the live chat fetches (checked on the settings endpoint, not in the snippet).
+  const here = new URL(noJs.url());
+  const settings = await noJs.request.get(`http://127.0.0.1:${here.port}/api/embed/config?system=nojs-chat`, { headers: { host: here.host } });
+  expect(settings.status()).toBe(404); // not published yet: the settings are served once the tenant embeds
   await context.close();
 });
 

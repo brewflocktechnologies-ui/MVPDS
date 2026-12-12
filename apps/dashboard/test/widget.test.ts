@@ -4,7 +4,7 @@
  * and saving or resetting them touches nothing else of the tenant's embed settings.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, GREET_DEFAULTS, HINT_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, readWidget, type EmbedWidget } from '@ds/embed/config';
+import { BADGE_DEFAULTS, CHAT_DEFAULTS, CHATBAR_DEFAULTS, embedAttributes, GREET_DEFAULTS, HINT_DEFAULTS, LAUNCHER_DEFAULTS, LAYOUT_DEFAULTS, readWidget, type EmbedWidget } from '@ds/embed/config';
 import { createEmbedSettingsService } from '../src/server/studio/embed-settings';
 import { parseWidget } from '../src/server/studio/validation';
 import { datasetKey, defaultWidget, emptyFieldValues, escapeAttribute, readStoredWidget, storedWidget, WIDGET_FIELDS, WIDGET_FLAGS, widgetSnippet, widgetValues } from '../src/server/studio/widget';
@@ -207,43 +207,19 @@ describe('parseWidget (the loader readers decide)', () => {
 });
 
 describe('widgetSnippet', () => {
-  it('is the bare loader tag for the defaults, also when every default is submitted explicitly', () => {
-    const bare = `<script src="${ORIGIN}/embed/v1/loader.js" data-system="acme" async></script>`;
-    expect(widgetSnippet(ORIGIN, 'acme', defaultWidget())).toBe(bare);
-    expect(widgetSnippet(ORIGIN, 'acme', parsed(submitted(widgetValues(defaultWidget()))))).toBe(bare);
+  it('is the bare loader tag, whatever the settings: the look is fetched at runtime, never pasted', () => {
+    expect(widgetSnippet(ORIGIN, 'acme')).toBe(`<script src="${ORIGIN}/embed/v1/loader.js" data-system="acme" async></script>`);
   });
 
-  it('adds exactly the changed attributes, and drops one set back to its default', () => {
-    const one = widgetSnippet(ORIGIN, 'acme', parsed(form({ agentName: 'Sarah' })));
-    expect(one).toBe(`<script src="${ORIGIN}/embed/v1/loader.js" data-system="acme"\n  data-agent-name="Sarah"\n  async></script>`);
-    expect(widgetSnippet(ORIGIN, 'acme', parsed(form({ agentName: CHAT_DEFAULTS.agentName })))).not.toContain('data-agent-name');
-  });
-
-  it('escapes values so text can never end an attribute or open a tag', () => {
-    const hostile = {
-      brand: '"><script>alert(1)</script>',
-      consent: "a & b ' onload='x </pre>",
-      greet: '<img src=x onerror=alert(1)>',
-      hint: '" data-system="evil',
-    };
-    const snippet = widgetSnippet(ORIGIN, 'acme', parsed(form(hostile)));
-    expect(snippet).not.toMatch(/<script>|<img|<\/pre>/);
+  it('escapes the system id so it can never end the attribute', () => {
+    const snippet = widgetSnippet(ORIGIN, 'acme" data-x="y');
     expect(snippet.match(/<script /g)).toHaveLength(1);
-    expect(snippet).toContain('data-brand="&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
-    expect(snippet).toContain('a &amp; b');
-    const attributes = attributesOf(snippet);
-    expect(attributes['data-system']).toBe('acme');
-    expect(attributes['data-brand']).toBe(hostile.brand);
-    expect(attributes['data-consent']).toBe(hostile.consent);
-    expect(attributes['data-greet']).toBe(hostile.greet);
-    expect(attributes['data-hint']).toBe(hostile.hint);
-    expect(escapeAttribute('&amp;')).toBe('&amp;amp;');
+    expect(snippet).toContain('data-system="acme&quot; data-x=&quot;y"');
   });
 
-  it('round-trips: the snippet\'s attributes read back to the saved settings', () => {
+  it('the settings the endpoint sends read back to the saved settings', () => {
     const saved = parsed(form({ brand: 'Acme', hint: 'Need help?', hintPlacement: 'top', launcherShape: 'rounded', launcherHoverDots: 'true', greetHeading: 'Hi', greetInput: 'true', welcome: 'false' }));
-    expect(widgetSnippet(ORIGIN, 'acme', saved)).toContain('data-launcher-hover-dots="true"');
-    const dataset = Object.fromEntries(Object.entries(attributesOf(widgetSnippet(ORIGIN, 'acme', saved))).filter(([n]) => n.startsWith('data-')).map(([n, v]) => [datasetKey(n), v]));
+    const dataset = Object.fromEntries(embedAttributes(saved).map(([n, v]) => [datasetKey(n), v]));
     expect(readWidget(dataset)).toEqual(saved);
   });
 });
@@ -308,6 +284,7 @@ describe('embed settings: the widget', () => {
     const saved = await service.get(tenant);
     expect(saved.widget).toEqual(widget);
     expect({ allowedOrigins: saved.allowedOrigins, keys: saved.keys }).toEqual(before);
+    expect(saved.widgetSaved).toBe(true);
 
     // Changing an origin keeps the widget.
     await service.addOrigin(tenant, 'https://www.example.com');
@@ -316,7 +293,7 @@ describe('embed settings: the widget', () => {
 
     await service.resetWidget(tenant);
     const reset = await service.get(tenant);
-    expect(reset).toEqual(before);
+    expect(reset).toEqual({ ...before, widgetSaved: true });
     expect(reset).not.toHaveProperty('widget');
   });
 
@@ -325,6 +302,18 @@ describe('embed settings: the widget', () => {
     const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: false });
     await service.saveWidget(tenant, parsed(form({ brand: 'Acme' })));
     await service.saveWidget(tenant, defaultWidget());
+    expect(await service.get(tenant)).not.toHaveProperty('widget');
+  });
+
+  it('saving or resetting the widget marks it saved, even as the defaults, so the live widget takes the Studio’s settings', async () => {
+    ctx = tempStudio();
+    const service = createEmbedSettingsService({ repository: ctx.repository, allowLocalhost: false });
+    expect((await service.get(tenant)).widgetSaved).toBeUndefined();
+    await service.saveWidget(tenant, defaultWidget());
+    expect(await service.get(tenant)).toMatchObject({ widgetSaved: true });
+    await service.saveWidget(tenant, parsed(form({ brand: 'Acme' })));
+    await service.resetWidget(tenant);
+    expect(await service.get(tenant)).toMatchObject({ widgetSaved: true });
     expect(await service.get(tenant)).not.toHaveProperty('widget');
   });
 

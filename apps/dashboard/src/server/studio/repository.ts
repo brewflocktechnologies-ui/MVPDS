@@ -74,6 +74,12 @@ export interface EmbedSettings {
   widget?: EmbedWidget;
   /** Each published variant's own customisation (`<tenant>--<variant>` ids); a variant without one uses `widget`. */
   systemWidgets?: Record<string, EmbedWidget>;
+  /**
+   * Set once the Studio has saved or reset the tenant's chat widget settings, even to the defaults (which are then stored as
+   * none). From then on the live widget takes its settings from the Studio (`/api/embed/config`); before, the snippet's own
+   * attributes apply, so a hand-written snippet keeps working.
+   */
+  widgetSaved?: true;
 }
 
 export const emptyEmbedSettings = (): EmbedSettings => ({ allowedOrigins: [], keys: [] });

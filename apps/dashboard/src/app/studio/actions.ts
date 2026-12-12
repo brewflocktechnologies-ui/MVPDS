@@ -289,7 +289,7 @@ export async function saveWidgetAction(_prev: ActionState, form: FormData): Prom
     const problem = welcomeContrastProblem(widget.chat, await publishedSystem(systemId));
     if (problem) throw new StudioError(problem);
     await embedSettings.saveWidget(tenant, widget, systemId);
-    return isOwnSystem(tenant, systemId) ? 'Chat widget settings saved. Copy the updated snippet to your sites.' : `Chat widget settings of ${systemId} saved. Copy the updated snippet to your sites.`;
+    return isOwnSystem(tenant, systemId) ? 'Chat widget settings saved. Live chats pick them up within about a minute.' : `Chat widget settings of ${systemId} saved. Live chats pick them up within about a minute.`;
   });
 }
 
@@ -298,8 +298,8 @@ export async function resetWidgetAction(_prev: ActionState, form: FormData): Pro
   return run(form, () => parseResetWidget(form), async (tenant, _value, systemId) => {
     await embedSettings.resetWidget(tenant, systemId);
     return isOwnSystem(tenant, systemId)
-      ? 'Chat widget settings are back to the defaults. Copy the updated snippet to your sites.'
-      : `Chat widget settings of ${systemId} follow ${tenant.systemId}'s again. Copy the updated snippet to your sites.`;
+      ? 'Chat widget settings are back to the defaults. Live chats pick them up within about a minute.'
+      : `Chat widget settings of ${systemId} follow ${tenant.systemId}'s again. Live chats pick them up within about a minute.`;
   });
 }
 

@@ -165,7 +165,7 @@ test('Customisation: each system has its own widget settings, its own look and s
 
   // Saved here, the settings are the variant's own: the default's snippet does not change.
   await (await widgetField(page, 'brand')).fill('Zenith Night');
-  await submit(page, 'Chat widget', 'Save chat widget', `Chat widget settings of ${VARIANT} saved. Copy the updated snippet to your sites.`);
+  await submit(page, 'Chat widget', 'Save chat widget', `Chat widget settings of ${VARIANT} saved. Live chats pick them up within about a minute.`);
   await expect(snippet).toContainText(`data-system="${VARIANT}"`);
   await expect(snippet).toContainText('data-brand="Zenith Night"');
   await page.reload();
@@ -178,7 +178,7 @@ test('Customisation: each system has its own widget settings, its own look and s
   await expect(await widgetField(page, 'brand')).toHaveValue('Chat');
   // The default's own settings: the variant keeps its own.
   await (await widgetField(page, 'brand')).fill('Zenith Support');
-  await submit(page, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await submit(page, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Live chats pick them up within about a minute.');
   await expect(snippet).toContainText('data-brand="Zenith Support"');
   await page.goto(`${host(TENANT)}/studio?system=${VARIANT}`);
   await expect(page.getByTestId('embed-snippet')).toContainText('data-brand="Zenith Night"');
@@ -186,7 +186,7 @@ test('Customisation: each system has its own widget settings, its own look and s
   // Reset sends the variant back to following the default's settings.
   await page.goto(`${host(TENANT)}/studio/customisation?system=${VARIANT}`);
   await page.getByTestId('chat-widget-reset-confirm').check();
-  await submit(page, 'Reset to defaults', `Reset to ${TENANT}'s settings`, `Chat widget settings of ${VARIANT} follow ${TENANT}'s again. Copy the updated snippet to your sites.`);
+  await submit(page, 'Reset to defaults', `Reset to ${TENANT}'s settings`, `Chat widget settings of ${VARIANT} follow ${TENANT}'s again. Live chats pick them up within about a minute.`);
   await page.reload();
   await expect(snippet).toContainText('data-brand="Zenith Support"');
   await expect(page.getByTestId('chat-widget-follows')).toBeVisible();

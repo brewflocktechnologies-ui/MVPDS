@@ -119,9 +119,10 @@ export function emptyFieldValues(): Record<string, string> {
 
 export const escapeAttribute = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-/** The loader tag for `system` with `widget`'s attributes (one per line when there are any). */
-export function widgetSnippet(origin: string, system: string, widget: EmbedWidget): string {
-  const head = `<script src="${origin}/embed/v1/loader.js" data-system="${escapeAttribute(system)}"`;
-  const attributes = embedAttributes(widget).map(([name, value]) => `  ${name}="${escapeAttribute(value)}"`);
-  return attributes.length ? `${head}\n${attributes.join('\n')}\n  async></script>` : `${head} async></script>`;
+/**
+ * The only thing a site pastes: the loader tag for `system`. The chat widget's look is the Studio's saved settings, which the
+ * loader fetches at runtime (`/api/embed/config`), so a change reaches the live chat without a new paste.
+ */
+export function widgetSnippet(origin: string, system: string): string {
+  return `<script src="${origin}/embed/v1/loader.js" data-system="${escapeAttribute(system)}" async></script>`;
 }

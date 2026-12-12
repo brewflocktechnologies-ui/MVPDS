@@ -425,7 +425,8 @@ describe('chat widget', () => {
     expect(await ctx.repository.getEmbedSettings('initech')).toEqual(before);
     expect(await actions.resetWidgetAction(idle, form({ confirm: 'reset' }))).toMatchObject({ status: 'success', message: expect.stringMatching(/defaults/) });
     const after = await ctx.repository.getEmbedSettings('initech');
-    expect(after).toEqual({ allowedOrigins: before.allowedOrigins, keys: before.keys });
+    // The reset is recorded (widgetSaved): the live widget takes the defaults, not the snippet's attributes.
+    expect(after).toEqual({ allowedOrigins: before.allowedOrigins, keys: before.keys, widgetSaved: true });
     expect(after.keys).toHaveLength(2);
     expect(await ctx.tenants.forHost(tenant.host)).toEqual(tenantBefore);
     expect(await ctx.store.getCurrent('initech')).toBe(currentBefore);

@@ -7,7 +7,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { E2E_EMBED_HOST_PORT, E2E_PLATFORM_ORIGIN } from '../playwright.config';
-import { host, onboard, publish, submit, tokensOf, widgetField } from './studio-helpers';
+import { host, onboard, publish, servedSettings, submit, tokensOf, widgetField } from './studio-helpers';
 
 const TENANT = 'wonka';
 const HOST_ORIGIN = `http://localhost:${E2E_EMBED_HOST_PORT}`;
@@ -163,15 +163,15 @@ test('the Studio’s Chat widget snippet drives the real widget: the hint, the g
   await (await widgetField(studio, 'attachments')).uncheck();
   await (await widgetField(studio, 'emoji')).uncheck();
   await (await widgetField(studio, 'transcript')).uncheck();
-  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Live chats pick them up within about a minute.');
 
   // The site pastes the snippet exactly as the Studio shows it (the Embed card shows the same one).
   await studio.reload();
   const snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
   await studio.goto(`${host(TENANT)}/studio`);
   expect(await studio.getByTestId('embed-snippet').textContent()).toBe(snippet);
-  expect(snippet).toContain('data-greet-input="true"');
-  expect(snippet).toContain('data-launcher-hide-on-open="true"');
+  expect(await servedSettings(studio, snippet)).toContain('data-greet-input="true"');
+  expect(await servedSettings(studio, snippet)).toContain('data-launcher-hide-on-open="true"');
   site.snippet = snippet;
 
   const context = await browser.newContext({ colorScheme: 'light' });
@@ -259,11 +259,11 @@ test('the Studio’s chat card drives the real widget: the card in the start cor
     else await field.fill(value);
   }
   await (await widgetField(studio, 'welcomeClamp')).check();
-  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Live chats pick them up within about a minute.');
   await studio.reload();
   const snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
-  expect(snippet).toContain('data-trigger="chatcard"');
-  expect(snippet).toContain('data-chatbar-cta="Ask an Oompa"');
+  expect(await servedSettings(studio, snippet)).toContain('data-trigger="chatcard"');
+  expect(await servedSettings(studio, snippet)).toContain('data-chatbar-cta="Ask an Oompa"');
   site.snippet = snippet;
 
   const context = await browser.newContext({ colorScheme: 'light' });
@@ -337,7 +337,7 @@ test('the Studio preview draws what the real widget draws for the same saved set
     if ((await field.evaluate((el) => el.tagName)) === 'SELECT') await field.selectOption(value);
     else await field.fill(value);
   }
-  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Live chats pick them up within about a minute.');
   await studio.reload();
   site.snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
 
@@ -429,7 +429,7 @@ test('in dark mode too, the Studio preview paints what the real widget paints: l
   await (await widgetField(studio, 'welcomeTopDark')).fill(topDark);
   await (await widgetField(studio, 'welcomeBottomDark')).fill('#2563eb');
   expect(topLight).not.toBe(topDark);
-  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Copy the updated snippet to your sites.');
+  await submit(studio, 'Chat widget', 'Save chat widget', 'Chat widget settings saved. Live chats pick them up within about a minute.');
   await studio.reload();
   site.snippet = (await studio.getByTestId('chat-widget-snippet').textContent())!;
   // The snippet names no mode: the widget follows the visitor's colour scheme (dark below).
