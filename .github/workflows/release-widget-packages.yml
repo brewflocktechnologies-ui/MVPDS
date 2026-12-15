@@ -1,0 +1,53 @@
+# Attaches @ds/tokens, @ds/engine and @ds/lit to a GitHub release, for the standalone chat widget
+# (platform-widget) to install by URL. Run it by pushing a tag such as widget-packages-v0.2.0, or from the
+# Actions tab (that button appears once this file is on the default branch).
+name: Release widget packages
+
+on:
+  push:
+    tags: ['widget-packages-v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Package version, for example 0.2.0
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4 # the version comes from "packageManager" in package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Inputs go through env, never into the script text.
+      - name: Work out the version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="${INPUT_VERSION:-${GITHUB_REF_NAME#widget-packages-v}}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=widget-packages-v$version" >> "$GITHUB_ENV"
+
+      - name: Pack
+        run: node scripts/pack-widget-packages.mjs "$VERSION"
+
+      # A release is never overwritten: a changed package needs a new version, or lock files break.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$TAG" release-packages/*.tgz \
+            --target "$GITHUB_SHA" \
+            --title "Widget packages $VERSION" \
+            --notes "Built from $GITHUB_SHA."
